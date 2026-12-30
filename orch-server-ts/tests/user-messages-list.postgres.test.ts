@@ -41,6 +41,7 @@ describe("EventReadRepository.listUserMessages (real Postgres)", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
+    await h.sql`ALTER TABLE sessions ADD COLUMN summary_run boolean NOT NULL DEFAULT false`;
     repository = new EventReadRepository(h.sql);
     await h.sql`INSERT INTO sessions(session_id, display_name, node_id, agent_id)
       VALUES ('sess-a', '세션 A', 'node-m', 'agent-q'), ('sess-b', NULL, 'session-b-node', NULL)`;

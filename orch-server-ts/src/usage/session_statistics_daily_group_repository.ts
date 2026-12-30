@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import type { FolderContentQuerySql, FolderContentSql } from "../board/folder_content_sql.js";
 import { createSessionStatisticsDailyGroups, dailyFolderPair } from "./session_statistics_daily_groups.js";
 import type { DailyBatch } from "./session_statistics_daily_repository.js";
@@ -35,6 +36,17 @@ export class SessionStatisticsDailyGroupRepository {
   async loadOverview(since: string, before: string, version: number,
     input: SessionStatisticsReadRequest, sessionIds: readonly string[]): Promise<DailyBatch[]> {
     const stale = await this.staleDays(since, before, version);
+    const viewer = summaryViewer(input.access);
+    if (viewer !== undefined) {
+      const hiddenDays = await this.sql<readonly { day: string }[]>`
+        SELECT DISTINCT cell.day::text
+        FROM session_statistics_daily_sessions cell JOIN sessions s USING (session_id)
+        WHERE cell.aggregation_version = ${version}
+          AND cell.day >= ${since}::date AND cell.day < ${before}::date
+          AND s.summary_run AND s.agent_owner_user_id::text IS DISTINCT FROM ${viewer}
+      `;
+      stale.push(...hiddenDays.map(({ day }) => day));
+    }
     const rows = await this.sql<readonly {
       day: string; computed_at: string | Date; source_max_event_id: string;
       sessions: DailySessionState[]; groups: NonNullable<DailyBatch["groups"]>;

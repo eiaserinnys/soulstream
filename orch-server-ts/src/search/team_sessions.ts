@@ -19,11 +19,13 @@ export async function searchSessions(
   signal: AbortSignal,
   deadlineAt: number,
   exclude?: string,
+  summaryViewer?: string,
 ) {
   const params = {
     q,
     top_k: exclude ? 11 : 10,
     allowedFolderIds: ids,
+    summaryViewer,
     signal,
     deadlineAt,
     search_session_id: true,
@@ -64,6 +66,7 @@ export async function searchSessions(
       SELECT session_id FROM sessions
       WHERE session_id=ANY(${sql.array(sessions.map((session) => String(session.session_id)))}::text[])
         AND folder_id=ANY(${sql.array(ids)}::text[]) AND coalesce(session_type,'')<>'llm'
+        AND (${summaryViewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${summaryViewer ?? null})
     `));
     const eligibleIds = new Set(eligible.map(({ session_id }) => session_id));
     for (const s of sessions) {
@@ -99,6 +102,7 @@ export async function searchSessions(
         SELECT session_id,folder_id,display_name,updated_at,left(prompt,2000) AS prompt,
           display_name_search_key,prompt_search_key
         FROM sessions WHERE folder_id=ANY(${folders}::text[]) AND coalesce(session_type,'')<>'llm'
+          AND (${summaryViewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${summaryViewer ?? null})
           AND session_id IS DISTINCT FROM ${exclude ?? null}::text
       ), metadata AS MATERIALIZED (
         SELECT s.session_id,m.priority,m.matched,
@@ -155,7 +159,7 @@ export async function searchSessions(
         FROM visible v WHERE v.display_name IS NULL AND v.session_id=ANY(${lexicalIds}::text[])
         UNION ALL
         SELECT s.session_id,5,s.session_id,NULL,true,ARRAY[]::text[],0
-        FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[]) s
+        FROM session_id_search(${q},${types}::text[],NULL,${folders}::text[], p_summary_viewer => ${summaryViewer ?? null}::text) s
         JOIN visible v USING(session_id) CROSS JOIN query q
         WHERE strpos(lower(s.session_id),q.phrase)>0
         UNION ALL

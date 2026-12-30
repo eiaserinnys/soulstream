@@ -168,7 +168,7 @@ export async function teamSearch(
       },
       async session() {
         if (!q) return empty;
-        return searchSessions(sql, sessions, q, activeFolderIds, signal, deadlineAt, exclude);
+        return searchSessions(sql, sessions, q, activeFolderIds, signal, deadlineAt, exclude, access.restricted ? access.summaryViewer ?? "" : undefined);
       },
     },
     limit,

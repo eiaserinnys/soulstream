@@ -30,6 +30,7 @@ export type CogitoSearchParams = {
   session_search_mode?: "lexical" | "expanded";
   session_filters?: CogitoSessionSearchFilters;
   readonly allowedFolderIds?: readonly string[];
+  readonly summaryViewer?: string;
   /** Internal PAS hint: use saved summary/answer/title instead of first-request excerpts. */
   readonly exclude_session_request_excerpt?: boolean;
   event_types?: string;
@@ -110,6 +111,7 @@ export type CogitoSearchAccessFilter = {
 export type CogitoSearchAccess = {
   restricted: boolean;
   allowedFolderIds?: readonly string[];
+  summaryViewer?: string;
 };
 
 export type CogitoSearchAccessProvider = {
@@ -236,7 +238,7 @@ export async function executeCogitoSearch(
         signal: controller.signal,
         deadlineAt,
         ...(access.restricted
-          ? { allowedFolderIds: access.allowedFolderIds ?? [] }
+          ? { allowedFolderIds: access.allowedFolderIds ?? [], summaryViewer: access.summaryViewer ?? "" }
           : {}),
       });
       const filtered = access.restricted

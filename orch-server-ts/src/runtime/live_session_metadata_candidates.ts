@@ -59,7 +59,10 @@ export async function loadSessionMetadataCandidateRows(
       values.push(value);
       return `$${values.length}::${type}`;
     };
+    const viewer = params.summaryViewer === undefined ? undefined : bind(params.summaryViewer, "text");
     return {
+      visibleSummary: (alias: "candidate" | "session") => viewer === undefined ? "TRUE"
+        : `(NOT ${alias}.summary_run OR ${alias}.agent_owner_user_id::text = ${viewer})`,
       branches: [] as string[],
       values,
       bind,
@@ -119,6 +122,7 @@ export async function loadSessionMetadataCandidateRows(
           FROM sessions candidate
           WHERE ${compactQuery} <> ''
             AND (${prefixGroup.allowedFolders} IS NULL OR candidate.folder_id = ANY(${prefixGroup.allowedFolders}) OR (candidate.folder_id IS NULL AND '' = ANY(${prefixGroup.allowedFolders})))
+            AND ${prefixGroup.visibleSummary("candidate")}
             AND (${prefixGroup.nodeId} IS NULL OR candidate.node_id = ${prefixGroup.nodeId})
             AND (${prefixGroup.statuses} IS NULL OR candidate.status = ANY(${prefixGroup.statuses}))
             AND (${prefixGroup.updatedAfter} IS NULL OR candidate.updated_at >= ${prefixGroup.updatedAfter})
@@ -172,6 +176,7 @@ export async function loadSessionMetadataCandidateRows(
               AND ${candidateTerms} && ${queryTerms}
               AND ${overlappingTerms} >= GREATEST(2, CEIL(cardinality(${queryTerms}) * 0.6))
               AND (${tokenGroup.allowedFolders} IS NULL OR candidate.folder_id = ANY(${tokenGroup.allowedFolders}) OR (candidate.folder_id IS NULL AND '' = ANY(${tokenGroup.allowedFolders})))
+            AND ${tokenGroup.visibleSummary("candidate")}
               AND (${tokenGroup.nodeId} IS NULL OR candidate.node_id = ${tokenGroup.nodeId})
               AND (${tokenGroup.statuses} IS NULL OR candidate.status = ANY(${tokenGroup.statuses}))
               AND (${tokenGroup.updatedAfter} IS NULL OR candidate.updated_at >= ${tokenGroup.updatedAfter})
@@ -239,6 +244,7 @@ export async function loadSessionMetadataCandidateRows(
               AND cardinality(query.terms) >= 2
               AND session_search_tokens(candidate.prompt) && query.terms
               AND (${promptTokens.allowedFolders} IS NULL OR candidate.folder_id = ANY(${promptTokens.allowedFolders}) OR (candidate.folder_id IS NULL AND '' = ANY(${promptTokens.allowedFolders})))
+            AND ${promptTokens.visibleSummary("candidate")}
               AND (${promptTokens.nodeId} IS NULL OR candidate.node_id = ${promptTokens.nodeId})
               AND (${promptTokens.statuses} IS NULL OR candidate.status = ANY(${promptTokens.statuses}))
               AND (${promptTokens.updatedAfter} IS NULL OR candidate.updated_at >= ${promptTokens.updatedAfter})
@@ -253,6 +259,7 @@ export async function loadSessionMetadataCandidateRows(
             FROM sessions candidate
             WHERE session_search_tokens(candidate.prompt) @> combination.selected_terms
               AND (${promptTokens.allowedFolders} IS NULL OR candidate.folder_id = ANY(${promptTokens.allowedFolders}) OR (candidate.folder_id IS NULL AND '' = ANY(${promptTokens.allowedFolders})))
+            AND ${promptTokens.visibleSummary("candidate")}
               AND (${promptTokens.nodeId} IS NULL OR candidate.node_id = ${promptTokens.nodeId})
               AND (${promptTokens.statuses} IS NULL OR candidate.status = ANY(${promptTokens.statuses}))
               AND (${promptTokens.updatedAfter} IS NULL OR candidate.updated_at >= ${promptTokens.updatedAfter})
@@ -266,6 +273,7 @@ export async function loadSessionMetadataCandidateRows(
           FROM indexed_prompt_candidates candidate
           JOIN sessions session ON session.session_id = candidate.session_id
           WHERE (${promptTokens.allowedFolders} IS NULL OR COALESCE(session.folder_id,'') = ANY(${promptTokens.allowedFolders}))
+            AND ${promptTokens.visibleSummary("session")}
             AND (${promptTokens.nodeId} IS NULL OR session.node_id = ${promptTokens.nodeId})
             AND (${promptTokens.statuses} IS NULL OR session.status = ANY(${promptTokens.statuses}))
             AND (${promptTokens.updatedAfter} IS NULL OR session.updated_at >= ${promptTokens.updatedAfter})

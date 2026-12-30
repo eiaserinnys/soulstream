@@ -1,6 +1,5 @@
 import { MainPas } from "./session/main_pas.js";
-import { createSummaryInvocation } from "./summary-agent/summary_invocation.js";
-import { setTimeout as waitForSummary } from "node:timers/promises";
+import { createSummaryInvocation, waitForSummaryTerminal } from "./summary-agent/summary_invocation.js";
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
 import { WebSseNotificationChannel } from "./notifications/web_sse_notification_channel.js";
@@ -1445,17 +1444,7 @@ export async function createLiveProductionApplication(
       }, app.log,
         launch.sessionId, launch.actor, undefined, home?.id);
       if (started.status !== 201) return { status: "failed", raw: null };
-      const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        const [row] = await productionSql<{ status: string; last_assistant_text: string | null }[]>`
-          SELECT status, last_assistant_text FROM sessions WHERE session_id = ${launch.sessionId} AND summary_run
-        `;
-        if (row && isTerminalSessionStatus(row.status)) return {
-          status: row.status === "completed" ? "completed" : "failed", raw: row.last_assistant_text,
-        };
-        await waitForSummary(500);
-      }
-      return { status: "failed", raw: null };
+      return waitForSummaryTerminal(productionSql, launch.sessionId);
     },
   });
   const app: ReturnType<typeof createApp> = createApp({

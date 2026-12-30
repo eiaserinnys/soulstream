@@ -149,3 +149,111 @@ it("holds cross-person messages for member and Admin owners and keeps own messag
     }
   } finally { await db.cleanup(); }
 }, 60_000);
+
+it("forces the production worker profile decision for an Admin-owned summary", async () => {
+  const { fileURLToPath } = await import("node:url");
+  const { createSandboxSessionMcpToken } = await import("@soulstream/mcp-contract");
+  const { createLiveProductionApplication, loadOrchServerEnvironment } = await import("../src/index.js");
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  let production: Awaited<ReturnType<typeof createLiveProductionApplication>> | undefined;
+  try {
+    const [owner] = await sql<{ id: string }[]>`INSERT INTO users(email,is_admin)
+      VALUES ('summary-admin@test.local', true) RETURNING id`;
+    const [profile] = await sql<{ principal_id: string }[]>`INSERT INTO agent_profiles
+      (agent_id, name, owner_user_id, backend, summary_mode, summary_result_form)
+      VALUES ('summary-agent','Summary',${owner!.id},'claude',true,'{"done":{"type":"boolean"}}') RETURNING principal_id`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',${profile!.principal_id} FROM roles WHERE system_key='admin'`;
+    await sql`INSERT INTO sessions(session_id,agent_id,agent_owner_user_id,created_by_user_id,
+      registered_starter_user_id,node_id,session_type,summary_run,status)
+      VALUES ('10000000-0000-4000-8000-000000000050','summary-agent',${owner!.id},${owner!.id},${owner!.id},'local','claude',true,'running'),
+        ('ordinary-run','summary-agent',${owner!.id},${owner!.id},${owner!.id},'local','claude',false,'running')`;
+    production = await createLiveProductionApplication(loadOrchServerEnvironment({
+      HOST: "127.0.0.1", SOULSTREAM_PUBLIC_URL: "https://summary.example.test",
+      DATABASE_URL: db.url, LEGACY_SERVICE_ACCESS: "off", ENVIRONMENT: "production",
+      CORS_ALLOWED_ORIGINS: "http://127.0.0.1",
+      DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
+      AUTH_BEARER_TOKEN: "summary-worker-fixture", DASHBOARD_ADMIN_PASSWORD: "test-password",
+      JWT_SECRET: "summary-test-jwt", CLAUDE_OAUTH_CLIENT_ID: "fixture",
+      CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",
+    }), { warn() {} }, { sqlResolver: { resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} } });
+    const turn = async (id: string) => production!.app.inject({
+      url: "/api/agent-profiles/runtime?turn_session=" + id,
+      headers: { authorization: "Bearer summary-worker-fixture", "x-soulstream-node-id": "local" },
+    });
+    const summary = await turn("10000000-0000-4000-8000-000000000050");
+    expect(summary.statusCode, summary.body).toBe(200);
+    expect(summary.json()).toMatchObject({ summaryRun: true, requiredTier: "restricted", profileAllowListed: false });
+    expect(summary.json()).not.toHaveProperty("adminOwnerEmail");
+    const ordinary = await turn("ordinary-run");
+    expect(ordinary.statusCode, ordinary.body).toBe(200);
+    expect(ordinary.json()).toMatchObject({ nonAdminOwner: false, adminOwnerEmail: "summary-admin@test.local" });
+    expect(ordinary.json()).not.toHaveProperty("requiredTier");
+    const call = (tool: string, args: Record<string, unknown>) => production!.app.inject({
+      method: "POST", url: "/api/mcp/host/" + tool,
+      headers: { authorization: "Bearer summary-worker-fixture", "x-soulstream-node-id": "local" },
+      payload: { args, context: { principal: "internal", node_id: "local", caller_session_id: "10000000-0000-4000-8000-000000000050" } },
+    });
+    for (const [tool, args] of [
+      ["set_session_name", { session_id: "ordinary-run", name: "Should not persist" }],
+      ["create_remote_agent_session", { node_id: "local", agent_id: "summary-agent", prompt: "Should not launch" }],
+    ] as const) {
+      const denied = await call(tool, args);
+      expect(denied.statusCode, denied.body).toBe(200);
+      expect(denied.json()).toMatchObject({ isError: true, structuredContent: { error: "Folder access denied" } });
+    }
+    const summarySession = "10000000-0000-4000-8000-000000000050";
+    const restrictedCall = await production.app.inject({
+      method: "POST", url: "/api/mcp/host/invoke_summary_agent",
+      headers: {
+        authorization: "Bearer summary-worker-fixture", "x-soulstream-node-id": "local",
+        "x-soulstream-session-authorization": "Bearer " + createSandboxSessionMcpToken(summarySession, "summary-worker-fixture"),
+      },
+      payload: { args: { agent_id: "summary-agent", request: "Should not launch" },
+        context: { principal: "internal", node_id: "local", caller_session_id: summarySession } },
+    });
+    expect(restrictedCall.statusCode, restrictedCall.body).toBe(403);
+    expect(restrictedCall.json()).toEqual({ detail: "Tool unavailable to restricted sessions" });
+    const [ordinaryRow] = await sql`SELECT display_name FROM sessions WHERE session_id = 'ordinary-run'`;
+    expect(ordinaryRow?.display_name).toBeNull();
+    const { default: Fastify } = await import("fastify");
+    const { registerMcpHostRoutes } = await import("../src/mcp/mcp_host_routes.js");
+    const { SessionReadRepository } = await import("../src/control_plane/repositories/session_read_repository.js");
+    const host = Fastify();
+    const reads = new SessionReadRepository(sql);
+    // The summary gate must still deny writes if a write-capable access policy reaches the host.
+    registerMcpHostRoutes(host, {
+      authBearerToken: "summary-worker-fixture", environment: "production",
+      nodeCredentials: { resolve: () => ({ node_id: "local" }) },
+      cluster: { readSession: (id: string) => reads.getSession(id) },
+      resolveOwnerAccess: async () => ({ restricted: false }),
+      resolveSessionOwner: async (id: string) => ({
+        ownerEmail: "summary-admin@test.local", callerInfo: {},
+        summaryRun: (await reads.getSession(id))?.summary_run,
+        access: { restricted: false },
+      }),
+      cards: {},
+    } as unknown as Parameters<typeof registerMcpHostRoutes>[1]);
+    try {
+      for (const [tool, args] of [
+        ["set_session_name", { session_id: "ordinary-run", name: "Should not persist" }],
+        ["create_remote_agent_session", { node_id: "local", agent_id: "summary-agent", prompt: "Should not launch" }],
+      ] as const) {
+        const response = await host.inject({
+          method: "POST", url: "/api/mcp/host/" + tool,
+          headers: { authorization: "Bearer summary-worker-fixture", "x-soulstream-node-id": "local" },
+          payload: { args, context: { principal: "internal", node_id: "local", caller_session_id: summarySession } },
+        });
+        expect(response.json()).toMatchObject({ isError: true, structuredContent: { error: "Folder access denied" } });
+      }
+    } finally {
+      await host.close();
+    }
+    await sql`UPDATE agent_profiles SET allow_host_and_knowledge = true WHERE agent_id = 'summary-agent'`;
+    expect((await turn("10000000-0000-4000-8000-000000000050")).statusCode).toBeGreaterThanOrEqual(400);
+  } finally {
+    await production?.app.close();
+    await db.cleanup();
+  }
+}, 60_000);

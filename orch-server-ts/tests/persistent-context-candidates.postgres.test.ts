@@ -61,6 +61,13 @@ describe("persistent context candidates in PostgreSQL", () => {
         "jev-fewer-events-ended-later",
         "jev-many-events-ended-earlier",
       ]);
+      await db.sql`UPDATE sessions SET summary_run = true WHERE session_id = 'jev-fewer-events-ended-later'`;
+      const visible = await repositories.readSessionAndBoundedCandidates(
+        "jev-time-current", "input-current", new AbortController().signal, Date.now() + 3_000,
+      );
+      expect(visible.recentCompletedSessions.map(({ sessionId }) => sessionId)).toEqual([
+        "jev-many-events-ended-earlier",
+      ]);
     } finally {
       await db.cleanup();
     }

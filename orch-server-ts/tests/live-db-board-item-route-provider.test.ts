@@ -12,7 +12,7 @@ describe("live DB board item route provider", () => {
       .resolves.toMatchObject({ id: "item-target", folderId: "folder-a", itemType: "asset", x: 12, y: 34 });
     expect(harness.calls).toHaveLength(1);
     expect(harness.normalizedCalls()[0]).toContain("WHERE bi.id = ?");
-    expect(harness.calls[0]?.values).toEqual(["item-target"]);
+    expect(harness.calls[0]?.values).toEqual(["item-target", null, null]);
   });
 
   it("lists folder documents through the flat SQL projection", async () => {
@@ -68,7 +68,7 @@ describe("live DB board item route provider", () => {
     expect(harness.normalizedCalls()).toEqual([
       expect.stringContaining("FROM sessions WHERE session_id = ? AND folder_id IS NOT NULL"),
     ]);
-    expect(harness.calls[0]?.values).toEqual(["session-a"]);
+    expect(harness.calls[0]?.values).toEqual(["session-a", null, null]);
   });
 });
 

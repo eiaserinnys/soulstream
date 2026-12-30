@@ -301,7 +301,7 @@ export function createLiveCogitoSearchProvider(
                 50,
               );
               expandedSessionResults = finalizeSessionResults(titleOnlyPool, null);
-              const documentHits = documentSearch.index.search(params.q, 300)
+              const documentHits = documentSearch.index.search(params.q, 300, params.summaryViewer)
                 .filter((hit) => options.typesafeApiKey || hit.score > 0);
               const documentById = new Map(documentHits.map((hit) => [hit.session_id, hit]));
               const documentQueryStartedAt = Date.now();

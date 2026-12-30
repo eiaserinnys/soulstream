@@ -1,5 +1,5 @@
 import { requireTurn } from "../session/turn_access.js";
-import { SessionResourceAccessError } from "../session/session_resource_access.js";
+import { SessionResourceAccessError, summaryViewer } from "../session/session_resource_access.js";
 import { summaryReadTools, type McpToolName } from "@soulstream/mcp-contract";
 import { folderPolicy } from "../board/board_access.js";
 import type { McpCallContext, McpHostOptions } from "./types.js";
@@ -41,7 +41,7 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
       ...(cogito && { cogito: { ...cogito, accessProvider: {
         ...cogito.accessProvider,
         resolveAccess: () => access.restricted
-          ? { restricted: true, allowedFolderIds: folderPolicy(access)!.visible }
+          ? { restricted: true, summaryViewer: summaryViewer(access), allowedFolderIds: folderPolicy(access)!.visible }
           : { restricted: false },
       } } }),
     } }),

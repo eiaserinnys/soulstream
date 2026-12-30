@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
 import { zonedDate } from "./system_timezone.js";
@@ -186,6 +187,7 @@ async function readAuthorizedSessions(
   sql: FolderContentQuerySql,
   input: SessionStatisticsReadRequest,
 ): Promise<SessionStatisticsScopeSession[]> {
+  const viewer = summaryViewer(input.access);
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
   if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
   const rows = await sql<readonly SessionSqlRow[]>`
@@ -194,6 +196,7 @@ async function readAuthorizedSessions(
       FROM sessions
       WHERE (NOT ${input.access.restricted}
         OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
+      AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
     )
     SELECT s.session_id, s.folder_id, s.card_id,
       card.folder_id AS card_folder_id
@@ -265,6 +268,7 @@ async function readAuthorizedEarliest(
   sql: FolderContentQuerySql,
   input: SessionStatisticsReadRequest,
 ): Promise<string | null> {
+  const viewer = summaryViewer(input.access);
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
   if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
   const rows = await sql<readonly EarliestSqlRow[]>`
@@ -272,6 +276,7 @@ async function readAuthorizedEarliest(
     FROM sessions
     WHERE (NOT ${input.access.restricted}
       OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
+      AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
       AND created_at < ${input.asOf}::timestamptz
   `;
   const value = rows[0]?.earliest_created_at ?? null;

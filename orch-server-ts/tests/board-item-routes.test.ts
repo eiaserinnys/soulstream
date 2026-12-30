@@ -229,8 +229,8 @@ describe("board item route harness", () => {
     expect(response.json()).toEqual({ boardItems: [membership] });
     expect(calls).toEqual([
       ["listFolders"],
-      ["listBoardItems", { sessionId: "session-a" }],
       ["access"],
+      ["listBoardItems", { sessionId: "session-a" }],
     ]);
     await app.close();
   });

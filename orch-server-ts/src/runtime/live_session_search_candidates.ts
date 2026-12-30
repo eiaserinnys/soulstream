@@ -107,7 +107,8 @@ export async function loadCandidateRows(
             ${sessionFilters?.statuses?.length ? sessionFilters.statuses : null}::text[],
             ${sessionFilters?.updated_after ?? null}::timestamptz,
             ${backendFilters}::text[],
-            ${backendCatalogJson}::text::jsonb
+            ${backendCatalogJson}::text::jsonb,
+            ${params.summaryViewer ?? null}::text
           )
         ) event
         UNION ALL
@@ -129,7 +130,8 @@ export async function loadCandidateRows(
           ${sessionFilters?.statuses?.length ? sessionFilters.statuses : null}::text[],
           ${sessionFilters?.updated_after ?? null}::timestamptz,
           ${backendFilters}::text[],
-          ${backendCatalogJson}::text::jsonb
+          ${backendCatalogJson}::text::jsonb,
+            ${params.summaryViewer ?? null}::text
         ) session_match
         WHERE ${params.search_session_id}
         UNION ALL
@@ -160,6 +162,8 @@ export async function loadCandidateRows(
           WHERE ${params.include_story}
         ) matches
         WHERE matches.position > 0
+          AND (${params.summaryViewer ?? null}::text IS NULL OR NOT digest_session.summary_run
+            OR digest_session.agent_owner_user_id::text = ${params.summaryViewer ?? null})
           AND (${allowedFolderIds}::text[] IS NULL
             OR COALESCE(digest_session.folder_id,'') = ANY(${allowedFolderIds}::text[]))
           AND (${sessionFilters?.node_id ?? null}::text IS NULL

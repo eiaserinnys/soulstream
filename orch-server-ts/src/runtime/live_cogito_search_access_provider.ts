@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { visibleBoardFolderIds } from "../board/board_access.js";
 import type {
   CogitoSearchAccessProvider,
@@ -27,6 +28,7 @@ export function createLiveCogitoSearchAccessProvider(
         : await options.repository.listFoldersForSearchAccess(SEARCH_ACCESS_STATEMENT_TIMEOUT_MS);
       return {
         restricted: true,
+        summaryViewer: summaryViewer(access),
         allowedFolderIds: [...visibleBoardFolderIds(access, folders)],
       };
     },

@@ -36,11 +36,11 @@ export class FlatFolderContentHost {
   }
 
   async previewMove(input: { kind: "card" | "session" | "board_item" | "folder" | "document"; ids: string[]; folderId: string | null },
-    allows: (folderId: string | null, action: "edit" | "manage") => boolean) {
+    allows: (folderId: string | null, action: "edit" | "manage") => boolean, viewer?: string) {
     const sql = await this.sqlResolver.resolveSql();
     const { ids, folderId } = input;
     if (!allows(folderId, "edit")) throw Object.assign(new Error("Folder access denied"), { statusCode: 403 });
-    const boardItem = input.kind === "board_item" ? await this.reads.getBoardItemById(ids[0]!) : null;
+    const boardItem = input.kind === "board_item" ? await this.reads.getBoardItemById(ids[0]!, viewer) : null;
     const sources = input.kind === "board_item"
       ? boardItem && (boardItem.membershipKind ?? "primary") === "primary"
         ? [{ id: boardItem.id, folder_id: boardItem.folderId, item_type: boardItem.itemType, item_id: boardItem.itemId }]
@@ -48,6 +48,7 @@ export class FlatFolderContentHost {
       : await sql<{ id: string; folder_id: string | null; item_type: string | null; item_id: string | null }[]>`
       SELECT id, folder_id, NULL AS item_type, NULL AS item_id FROM cards WHERE ${input.kind} = 'card' AND id = ANY(${sql.array(ids)}::text[])
       UNION ALL SELECT session_id, folder_id, 'session', session_id FROM sessions WHERE ${input.kind} = 'session' AND session_id = ANY(${sql.array(ids)}::text[])
+        AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
       UNION ALL SELECT id, id, 'subfolder', id FROM folders WHERE ${input.kind} = 'folder' AND id = ANY(${sql.array(ids)}::text[])
       UNION ALL SELECT id, folder_id, NULL, NULL FROM markdown_documents WHERE ${input.kind} = 'document' AND id = ANY(${sql.array(ids)}::text[])
     `;

@@ -11,7 +11,7 @@ import { registerSummaryInvocationRoutes } from "../src/summary-agent/summary_in
 import { registerAuditRoutes } from "../src/audit/audit_routes.js";
 import { createProfileUseAccess } from "../src/session/profile_use_access.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
-import { createSummaryInvocation } from "../src/summary-agent/summary_invocation.js";
+import { createSummaryInvocation, waitForSummaryTerminal } from "../src/summary-agent/summary_invocation.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 
 it("filters links against the invoking person's live permissions and protects audit payloads", async () => {
@@ -128,6 +128,40 @@ it("filters links against the invoking person's live permissions and protects au
     expect((await raw(caller!.id)).statusCode).toBe(404);
     expect((await raw(admin!.id)).json().raw_result).toBe("Raw confidential prose");
     expect((await raw(owner!.id)).json().raw_result).toBe("Raw confidential prose");
+
+    await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
+      VALUES (${role!.id}, 'user', ${caller!.id})`;
+    let lateSessionId = "";
+    let acknowledgeStart!: () => void;
+    const started = new Promise<void>(resolve => { acknowledgeStart = resolve; });
+    const late = createSummaryInvocation({
+      sql, profileUse: profiles, responseTimeoutMs: 50,
+      run: async launch => {
+        await run(launch);
+        lateSessionId = launch.sessionId;
+        acknowledgeStart();
+        return waitForSummaryTerminal(sql, launch.sessionId, 5);
+      },
+    });
+    const queued = late("summary-agent", "Late result", actor, "web");
+    await started;
+    expect(await queued).toEqual({ status: 504, error: "Summary response timed out" });
+    expect(await sql`SELECT id FROM summary_invocations WHERE id = ${lateSessionId}`).toHaveLength(0);
+    const output = JSON.stringify({ available: true, link: { kind: "folder", id: "secret-folder" } });
+    await sql`UPDATE sessions SET status = 'completed', last_assistant_text = ${output} WHERE session_id = ${lateSessionId}`;
+    await vi.waitFor(async () => {
+      const outcomes = await sql`SELECT e.result, i.raw_result, i.validated_result FROM audit_entries e
+        JOIN summary_invocations i ON (i.audit_entry_id, i.audit_occurred_at) = (e.id, e.occurred_at)
+        WHERE e.action = 'summary.invoke' AND i.id = ${lateSessionId}`;
+      expect(outcomes).toEqual([{ result: "allowed", raw_result: output, validated_result: { available: true } }]);
+    });
+    const readLate = (id: string) => app.inject({
+      url: "/api/audit/summary-invocations/" + lateSessionId,
+      headers: { "x-fixture-person": id },
+    });
+    expect((await readLate(caller!.id)).statusCode).toBe(404);
+    expect((await readLate(owner!.id)).json().raw_result).toBe(output);
+    expect((await readLate(admin!.id)).json().raw_result).toBe(output);
   } finally {
     await app.close();
     await db.cleanup();

@@ -31,6 +31,10 @@ export type SessionAccessRecord = {
   readonly sessionType?: string | null;
 };
 
+export function summaryViewer(access: BoardAccess): string | undefined {
+  return access.restricted ? folderPolicy(access)?.userId ?? "" : undefined;
+}
+
 export function canReadSummarySession(access: BoardAccess, session: SessionAccessRecord): boolean {
   return !session.summaryRun || !access.restricted ||
     (session.summaryOwnerId != null && folderPolicy(access)?.userId === session.summaryOwnerId);

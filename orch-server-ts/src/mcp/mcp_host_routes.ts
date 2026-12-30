@@ -63,6 +63,8 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     if (worker && (system || restricted?.ok || (!developmentScope && !isWorkerRequest(request.headers, authorization)) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
       return reply.code(403).send({ detail: "Worker credential required" });
     if (!definition && !worker) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
+    if (restricted?.ok && !restrictedSessionTools.has(request.params.tool) && !summaryReadTools.has(request.params.tool))
+      return reply.code(403).send({ detail: "Tool unavailable to restricted sessions" });
     const { args, context } = parsed.data;
     const sessionId = restricted?.ok ? restricted.sessionId : context.caller_session_id?.trim() ?? null;
     const header = request.headers["x-soulstream-agent-session-id"];
