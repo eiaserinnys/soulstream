@@ -71,6 +71,7 @@ export function AutomationRuleSections({
     setDefinition(current => {
       const next: RuleDefinition = { ...current, plane };
       if (plane === "guard") {
+        next.onUnknown = "deny";
         if (next.trigger.type !== "event") {
           next.trigger = { id: next.trigger.id, type: "event", event: triggerEvent };
         }
@@ -216,7 +217,7 @@ export function AutomationRuleSections({
           </div>
           <div className="automation-field">
             <span className="automation-label">{t("automation.editor.onUnknown")}</span>
-            <ChoiceSelect label={t("automation.editor.onUnknown")} value={definition.onUnknown ?? "deny"} fieldPath="definition.onUnknown"
+            <ChoiceSelect label={t("automation.editor.onUnknown")} value={definition.onUnknown ?? "allow"} fieldPath="definition.onUnknown"
               options={[
                 { value: "deny", label: t("automation.editor.onUnknownDeny") },
                 { value: "allow", label: t("automation.editor.onUnknownAllow") },

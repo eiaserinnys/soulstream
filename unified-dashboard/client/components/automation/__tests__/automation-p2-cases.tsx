@@ -190,9 +190,114 @@ it("blocks empty Guard deny guidance and saves only the strict deny action field
   await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/rules"))).toBe(true));
   const create = server.calls.find(call => call.method === "POST" && call.path.endsWith("/rules"))!;
   expect(create.body!.definition.plane).toBe("guard");
+  expect(create.body!.definition.onUnknown).toBe("deny");
   expect(create.body!.definition.trigger).toEqual({ id: "event", type: "event", event: "card.status_entered" });
   expect(create.body!.definition.then).toEqual([{ type: "deny", guidance: "검토가 필요해 차단합니다." }]);
   expect(create.body!.definition.then[0]).not.toHaveProperty("terminal");
+});
+
+it("shows omitted onUnknown as allow and writes explicit deny for a new Guard rule", async () => {
+  const existingGuard: RuleDefinition = {
+    ...definition(),
+    plane: "guard",
+    trigger: { id: "event", type: "event", event: "card.status_entered" },
+    then: [{ type: "deny", guidance: "기존 차단" }],
+  };
+  const server = new FakeAutomation({ rules: [makeRule({
+    id: "rule-existing-guard", name: "기존 Guard", plane: "guard",
+    revision: revision({ definition: existingGuard }),
+  })] });
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("기존 Guard")).toBeTruthy());
+  const advanced = () => q<HTMLDetailsElement>('[data-testid="automation-advanced"]')!;
+  const openAdvanced = async () => {
+    if (!advanced().open) await click(advanced().querySelector("summary")!);
+    await waitUntil(() => expect(advanced().open).toBe(true));
+  };
+  const onUnknown = () => q<HTMLButtonElement>('[aria-label="판정 불가 시"]')!;
+  await openAdvanced();
+  await waitUntil(() => expect(onUnknown().textContent).toContain("허용"));
+  expect(onUnknown().textContent).not.toContain("거부");
+  expect(q<HTMLElement>('[data-testid="automation-json-preview"]')!.textContent).not.toContain("onUnknown");
+
+  await click(buttonByText("새 규칙", view.container));
+  await waitUntil(() => expect(q<HTMLInputElement>('input[aria-label="이름"]')?.value).toBe(""));
+  await openAdvanced();
+  await waitUntil(() => expect(onUnknown().textContent).toContain("허용"));
+  await pickSelect(q<HTMLButtonElement>('[aria-label="실행 평면"]')!, "Guard(동기 보호)");
+  await waitUntil(() => expect(onUnknown().textContent).toContain("거부"));
+  expect(q<HTMLElement>('[data-testid="automation-json-preview"]')!.textContent).toContain('"onUnknown": "deny"');
+  await typeInto(q<HTMLInputElement>('input[aria-label="이름"]')!, "새 Guard");
+  await typeInto(q<HTMLInputElement>('input[aria-label="차단 안내 문구 (필수)"]')!, "차단합니다.");
+  await click(buttonByText("만들기", view.container));
+  await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/rules"))).toBe(true));
+  const create = server.calls.find(call => call.method === "POST" && call.path.endsWith("/rules"))!;
+  expect(create.body!.definition.plane).toBe("guard");
+  expect(create.body!.definition.onUnknown).toBe("deny");
+});
+
+it("keeps option ID focus while typing and labels the required choices group", async () => {
+  const askDefinition: RuleDefinition = {
+    ...definition(),
+    then: [{
+      type: "ask_question", terminal: true, to: "folder.owner",
+      questionTitleTemplate: "승인할까요?", questionTextTemplate: "검토해 주세요.",
+      options: [
+        { id: "option-1", label: "승인" },
+        { id: "option-2", label: "거절" },
+        { id: "option-3", label: "보류" },
+      ],
+    }],
+  };
+  const server = new FakeAutomation({ rules: [makeRule({
+    id: "rule-ask-options", name: "선택지 규칙", revision: revision({ definition: askDefinition }),
+  })] });
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(all('[data-field-path^="definition.then.0.options."]').length).toBeGreaterThan(0));
+  const group = q<HTMLElement>(".automation-option-list")!;
+  expect(group.getAttribute("role")).toBe("group");
+  expect(group.getAttribute("aria-label")).toBe("선택지 (필수)");
+  expect(group.querySelector("h5")?.textContent).toBe("선택지 (필수)");
+  const rows = () => all<HTMLElement>('.automation-option-list > .automation-field-row[data-field-path^="definition.then.0.options."]');
+  expect(rows().length).toBe(3);
+  const labels = () => all<HTMLInputElement>('input[aria-label="표시 이름 (필수)"]');
+  const ids = () => all<HTMLInputElement>('input[aria-label="ID (필수)"]');
+  expect(labels().length).toBe(3);
+  expect(ids().length).toBe(3);
+  expect(rows()[0]!.querySelector(".automation-label")?.textContent).toBe("표시 이름 (필수)");
+  ids()[0]!.focus();
+  await typeInto(ids()[0]!, "");
+  await waitUntil(() => expect(document.activeElement).toBe(ids()[0]!));
+  let current = "";
+  for (const char of "custom-1") {
+    current += char;
+    await typeInto(ids()[0]!, current);
+    expect(document.activeElement).toBe(ids()[0]!);
+    expect(ids()[0]!.value).toBe(current);
+  }
+  const remove = [...rows()[1]!.querySelectorAll("button")].find(button => button.textContent?.trim() === "선택지 삭제")!;
+  await click(remove);
+  await waitUntil(() => expect(rows().length).toBe(2));
+  expect(labels().map(input => input.value)).toEqual(["승인", "보류"]);
+  expect(ids().map(input => input.value)).toEqual(["custom-1", "option-3"]);
+  await typeInto(labels()[0]!, "");
+  await click(buttonByText("저장", view.container));
+  await waitUntil(() => {
+    expect(q('[data-error-path="definition.then.0.options.0.label"]')?.textContent).toContain("필수 항목을 입력해 주세요.");
+    expect(document.activeElement).toBe(labels()[0]!);
+  });
+  expect(server.calls.some(call => call.method === "PUT" && call.path.endsWith("/rules/rule-ask-options"))).toBe(false);
+});
+
+it("renders an unmapped server error under the action section", async () => {
+  const server = new FakeAutomation({ rules: [makeRule({ id: "rule-unknown-field", name: "알 수 없는 오류 규칙" })] });
+  server.intercept = (method, path) => method === "POST" && path.endsWith("/validate")
+    ? Response.json({ valid: false, errors: [{ path: "definition.then.0.unknownField", message: "알 수 없는 필드 오류" }] })
+    : undefined;
+  await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+  await waitUntil(() => expect(rowByName("알 수 없는 오류 규칙")).toBeTruthy());
+  await click(buttonByText("저장", view.container));
+  await waitUntil(() => expect(q('[data-error-path="definition.then.0.unknownField"]')?.textContent).toContain("알 수 없는 필드 오류"));
 });
 
 it("saves every automation action with strict fields and clears previous action fields", async () => {
@@ -239,7 +344,7 @@ it("saves every automation action with strict fields and clears previous action 
   expect(q('input[aria-label="인계 메시지 틀"]')).toBeNull();
   await typeInto(q<HTMLInputElement>('input[aria-label="질문 제목 틀 (필수)"]')!, "승인할까요?");
   await typeInto(q<HTMLInputElement>('input[aria-label="질문 본문 틀 (필수)"]')!, "카드를 검토해 주세요.");
-  const labels = () => all<HTMLInputElement>('input[aria-label="표시 이름"]');
+  const labels = () => all<HTMLInputElement>('input[aria-label="표시 이름 (필수)"]');
   expect(labels().length).toBe(1);
   const addOption = () => buttonByText("선택지 추가", view.container);
   await click(addOption());
@@ -267,7 +372,7 @@ it("saves every automation action with strict fields and clears previous action 
   await pickSelect(actionSelect(), "연결 카드 만들기");
   await waitUntil(() => expect(q('[aria-label="링크 종류"]')).toBeTruthy());
   expect(q('input[aria-label="질문 제목 틀 (필수)"]')).toBeNull();
-  expect(all('input[aria-label="표시 이름"]').length).toBe(0);
+  expect(all('input[aria-label="표시 이름 (필수)"]').length).toBe(0);
   await save(4);
   expect(puts()[3]!.body!.expectedVersion).toBe(4);
   expect(puts()[3]!.body!.definition.then).toEqual([{

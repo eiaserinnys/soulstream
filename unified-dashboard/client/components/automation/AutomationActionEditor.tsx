@@ -12,7 +12,6 @@ import { catalogActionLabel, catalogLinkTypeLabel, catalogRoleLabel } from "./au
 import { BINDING_ROLES, defaultActionForType, numberFrom } from "./automation-rule-model";
 
 const THEN_FIELDS = [
-  "definition.then",
   "definition.then.0.type",
   "definition.then.0.linkType",
   "definition.then.0.assigneeBinding",
@@ -267,18 +266,19 @@ export function AutomationActionEditor({
               <span>{t("automation.editor.deliverToAssigneeSession")}</span>
             </label>
           </div>
-          <div className="automation-option-list" data-field-path="definition.then.0.options">
+          <div className="automation-option-list" role="group" aria-label={t("automation.editor.optionsRequired")} data-field-path="definition.then.0.options">
+            <h5>{t("automation.editor.optionsRequired")}</h5>
             {(action.options ?? []).map((option, index) => (
-              <div key={`${option.id}-${index}`} className="automation-field-row" data-field-path={`definition.then.0.options.${index}`}>
+              <div key={index} className="automation-field-row" data-field-path={`definition.then.0.options.${index}`}>
                 <div className="automation-field">
-                  <span className="automation-label">{t("automation.editor.optionLabel")}</span>
-                  <Input aria-label={t("automation.editor.optionLabel")} data-field-path={`definition.then.0.options.${index}.label`}
+                  <span className="automation-label">{t("automation.editor.optionLabelRequired")}</span>
+                  <Input aria-label={t("automation.editor.optionLabelRequired")} data-field-path={`definition.then.0.options.${index}.label`}
                     value={option.label} onChange={event => updateOption(index, { label: event.target.value })} />
                   {fieldError(`definition.then.0.options.${index}.label`)}
                 </div>
                 <div className="automation-field">
-                  <span className="automation-label">{t("automation.editor.optionId")}</span>
-                  <Input aria-label={t("automation.editor.optionId")} data-field-path={`definition.then.0.options.${index}.id`}
+                  <span className="automation-label">{t("automation.editor.optionIdRequired")}</span>
+                  <Input aria-label={t("automation.editor.optionIdRequired")} data-field-path={`definition.then.0.options.${index}.id`}
                     value={option.id} onChange={event => updateOption(index, { id: event.target.value })} />
                   {fieldError(`definition.then.0.options.${index}.id`)}
                 </div>

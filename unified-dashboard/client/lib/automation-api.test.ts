@@ -195,11 +195,11 @@ describe("automation API client", () => {
       "simulation.decisionSuppressedHopLimit", "simulation.guardProtectedActive", "simulation.guardProtectedIdle",
       "revisions.fieldAdditionalTriggers", "revisions.fieldOnUnknown", "revisions.fieldCooldownSeconds",
       "revisions.fieldMaxPerDay", "revisions.compareAgainstCurrent", "revisions.beforeCurrent",
-      "revisions.serverDefaultUnknown", "revisions.noneValue",
+      "revisions.onUnknownDefaultAllow", "revisions.noneValue",
       "runs.shadowFieldTriggerId", "runs.shadowFieldWouldFire", "runs.shadowFieldReason",
       "runs.shadowFieldTargetSessionId", "runs.shadowFieldNextRunAt",
       "editor.actionGuidanceRequired", "editor.messageTemplate", "editor.questionTitleTemplate",
-      "editor.questionTextTemplate", "editor.options", "editor.optionEffect",
+      "editor.questionTextTemplate", "editor.optionsRequired", "editor.optionLabelRequired", "editor.optionIdRequired", "editor.options", "editor.optionEffect",
       "catalog.roles.advisor", "catalog.roles.implementer", "catalog.roles.repoPusher",
     ]) {
       expect(korean).toContain(key);

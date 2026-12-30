@@ -615,9 +615,10 @@ it("compares a proposed revision, blocks approval on base conflict, rechecks the
   expect(diffPanel().textContent).toContain("일일 최대 실행");
   expect(diffPanel().textContent).toContain("하루 10회");
   expect(diffPanel().textContent).toContain("하루 12회");
-  expect(diffPanel().textContent).toContain("판정 불가 시");
-  expect(diffPanel().textContent).toContain("서버 기본값 확인 필요");
-  expect(diffPanel().textContent).toContain("허용");
+  const unknownDiff = () => diffPanel().querySelector<HTMLElement>('.automation-diff-change[data-field="onUnknown"]')!;
+  expect(unknownDiff().textContent).toContain("판정 불가 시");
+  expect(unknownDiff().querySelectorAll("pre")[0]!.textContent).toBe("허용 (기본값)");
+  expect(unknownDiff().querySelectorAll("pre")[1]!.textContent).toBe("허용");
   await click(q<HTMLButtonElement>('[data-testid="automation-proposal-reject"]')!);
   await waitUntil(() => expect(confirm()).toBeTruthy());
   const rejectText = () => confirm()!.querySelector<HTMLTextAreaElement>('textarea[aria-label="거절 사유"]')!;

@@ -206,7 +206,7 @@ export function formatChangeValue(t: Translate, field: string, value: unknown, f
   if (value === undefined || value === null) {
     if (root === "mode") return t("automation.editor.modeLive");
     if (root === "requireApproval") return booleanLabel(t, false);
-    if (root === "onUnknown") return t("automation.revisions.serverDefaultUnknown");
+    if (root === "onUnknown") return t("automation.revisions.onUnknownDefaultAllow");
     if (root === "processStage") return t("automation.editor.processStageNone");
     if (root === "additionalTriggers") return t("automation.revisions.noneValue");
     return t("automation.revisions.noValue");
