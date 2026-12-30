@@ -75,7 +75,21 @@ export const automationContextSchema = z.strictObject({
 });
 export type AutomationContext = z.infer<typeof automationContextSchema>;
 export const automationSettingsSchema = z.strictObject({
-  killSwitch: z.strictObject({ global: z.boolean(), folders: z.array(z.string()) }),
+  killSwitch: z.strictObject({
+    global: z.boolean(),
+    folders: z.array(z.string()),
+    folderEntries: z
+      .record(
+        z.string(),
+        z.strictObject({
+          stopped: z.boolean(),
+          updatedBy: z.string().optional(),
+          updatedAt: z.string().optional(),
+          reason: z.string().optional(),
+        }),
+      )
+      .optional(),
+  }),
   maxHop: z.int().nonnegative(),
   globalMaxPerDay: positive,
 });
@@ -83,57 +97,121 @@ export type AutomationSettings = z.infer<typeof automationSettingsSchema>;
 export const folderAutomationBindingsSchema = z.strictObject({ triage: z.string().min(1).optional() });
 export type FolderAutomationBindings = z.infer<typeof folderAutomationBindingsSchema>;
 export type Sql = import("postgres").ISql<{}>;
+export type AutomationRuleHealthState = "healthy" | "tripped" | "setup_required" | "needs_review";
+export type AutomationRevisionStatus = "draft" | "proposed" | "approved" | "rejected" | "superseded";
+export type AutomationRunState =
+  | "queued"
+  | "running"
+  | "accepted"
+  | "completed"
+  | "failed"
+  | "unknown"
+  | "suppressed"
+  | "permission_revoked"
+  | "superseded";
 export type RuleRow = {
   rule_id: string;
   name: string;
   description: string;
-  version: number;
-  enabled: boolean;
+  plane: "guard" | "automation";
   scope_kind: "system" | "folder" | "personal";
   scope_target_id: string | null;
   folder_id: string | null;
+  inherit_to_children: boolean;
   owner_kind: "system" | "user" | "group";
+  owner_id: string | null;
   active_revision_id: string | null;
+  preset_id: string | null;
+  preset_version: number | null;
+  preset_mode: "managed" | "customized" | "forked" | null;
+  enabled: boolean;
+  health_state: AutomationRuleHealthState;
+  consecutive_failures: number;
+  last_error: string | null;
+  tripped_at: Date | null;
   archived_at: Date | null;
+  version: number;
+  created_by_user_id: string | null;
+  created_at: Date;
+  updated_at: Date;
 };
 export type RevisionRow = {
   revision_id: string;
   rule_id: string;
   revision_no: number;
+  base_revision_id: string | null;
+  schema_version: number;
+  status: AutomationRevisionStatus;
   definition: RuleDefinition;
-  status: "draft" | "proposed" | "approved" | "rejected" | "superseded";
+  execution_binding: Record<string, unknown>;
+  authored_by_kind: "user" | "agent" | "system";
+  authored_by_user_id: string | null;
+  authored_by_session_id: string | null;
+  approved_by_user_id: string | null;
+  approved_at: Date | null;
+  reason: string | null;
+  created_at: Date;
 };
 export type EventRow = {
   event_id: string;
   event_uuid: string;
+  source_dedupe_key: string;
   event_type: keyof typeof events;
+  source: "core" | "engine" | "external";
+  payload_version: number;
+  folder_id: string | null;
   subject_kind: string;
   subject_id: string;
+  card_id: string | null;
+  session_id: string | null;
+  unit_key: string | null;
+  actor_kind: "user" | "agent" | "system" | "llm" | "rule";
+  actor_id: string | null;
+  actor_user_id: string | null;
+  actor_session_id: string | null;
   root_event_id: string;
+  causation_run_id: string | null;
   hop: number;
+  terminal_reached: boolean;
   rule_lineage: AutomationContext["ruleLineage"];
   payload: Record<string, unknown>;
   occurred_at: Date;
   processed_at: Date | null;
+  attempts: number;
+  last_error: string | null;
 };
 export type RunRow = {
   run_id: string;
   rule_id: string;
   revision_id: string;
   trigger_id: string;
+  event_id: string | null;
+  dedupe_key: string;
+  folder_id: string | null;
+  subject_kind: string;
+  subject_id: string;
   subject_key: string;
+  card_id: string | null;
+  unit_key: string | null;
+  execution_principal: Record<string, unknown>;
   root_event_id: string;
+  hop: number;
+  rule_lineage: AutomationContext["ruleLineage"];
+  generation: string;
+  state: AutomationRunState;
+  suppress_reason: string | null;
+  error: string | null;
+  attempts: number;
+  execute_after: Date;
+  completed_step_index: number;
+  input_snapshot: Record<string, unknown>;
+  result_ref: import("postgres").JSONValue | null;
+  replay_of_run_id: string | null;
+  superseded_by_run_id: string | null;
   created_at: Date;
-  state:
-    | "queued"
-    | "running"
-    | "accepted"
-    | "completed"
-    | "failed"
-    | "unknown"
-    | "suppressed"
-    | "permission_revoked"
-    | "superseded";
+  started_at: Date | null;
+  finished_at: Date | null;
+  updated_at: Date;
 };
 export type StateRow = {
   rule_id: string;
@@ -142,11 +220,12 @@ export type StateRow = {
   generation: string;
   attempts: import("./threshold.js").WindowState["attempts"];
   data: Record<string, unknown>;
-  version: number;
   next_run_at: Date | null;
+  pending_since: Date | null;
   coalesced_fire_at: Date | null;
   timer_due_at: Date | null;
-  pending_since: Date | null;
   last_event_id: string | null;
   last_fired_at: Date | null;
+  version: number;
+  updated_at: Date;
 };

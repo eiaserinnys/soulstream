@@ -11,6 +11,33 @@
   },
   "machines": [
     {
+      "id": "automation-revisions-status",
+      "kind": "sql",
+      "store": "pg:automation_revisions.status",
+      "values": "orch-server-ts/src/automation/types.ts#AutomationRevisionStatus",
+      "writers": [
+        "orch-server-ts/src/automation/**"
+      ]
+    },
+    {
+      "id": "automation-rules-health-state",
+      "kind": "sql",
+      "store": "pg:automation_rules.health_state",
+      "values": "orch-server-ts/src/automation/types.ts#AutomationRuleHealthState",
+      "writers": [
+        "orch-server-ts/src/automation/**"
+      ]
+    },
+    {
+      "id": "automation-runs-state",
+      "kind": "sql",
+      "store": "pg:automation_runs.state",
+      "values": "orch-server-ts/src/automation/types.ts#AutomationRunState",
+      "writers": [
+        "orch-server-ts/src/automation/**"
+      ]
+    },
+    {
       "id": "card-decision",
       "kind": "xstate",
       "store": "orch-server-ts/src/cards/state/card_decision_machine.ts"

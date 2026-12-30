@@ -43,6 +43,10 @@ VALUES (${r.ruleId},${r.revisionId},${r.revisionNo},${r.baseRevisionId ?? null},
   return row!;
 }
 type RulePatch = {
+  healthState?: RuleRow["health_state"];
+  consecutiveFailures?: number;
+  lastError?: string | null;
+  trippedAt?: Date | null;
   name?: string;
   description?: string;
   enabled?: boolean;
@@ -52,6 +56,10 @@ type RulePatch = {
 };
 export async function updateRule(sql: Sql, id: string, version: number, p: RulePatch) {
   const [row] = await sql<RuleRow[]>`UPDATE automation_rules SET
+health_state=COALESCE(${p.healthState ?? null},health_state),
+consecutive_failures=COALESCE(${p.consecutiveFailures ?? null},consecutive_failures),
+last_error=CASE WHEN ${p.lastError !== undefined} THEN ${p.lastError ?? null} ELSE last_error END,
+tripped_at=CASE WHEN ${p.trippedAt !== undefined} THEN ${p.trippedAt ?? null} ELSE tripped_at END,
 name=COALESCE(${p.name ?? null},name), description=COALESCE(${p.description ?? null},description),
 enabled=COALESCE(${p.archived ? false : (p.enabled ?? null)},enabled),
 inherit_to_children=COALESCE(${p.inheritToChildren ?? null},inherit_to_children),

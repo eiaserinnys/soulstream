@@ -1,3 +1,4 @@
+import { automationSettingsSchema } from "../../src/automation/types.js";
 import { test, expect } from "vitest";
 import { openIsolatedPostgres } from "../isolated_postgres_harness.js";
 import {
@@ -29,6 +30,33 @@ test("transactional automation", async () => {
     });
     await repo.updateRule(sql, "r", 1, { activeRevisionId: "v" });
     await expect(repo.updateRule(sql, "r", 1, { enabled: true })).rejects.toThrow(/version/);
+    const trippedAt = new Date();
+    const tripped = await repo.updateRule(sql, "r", 2, {
+      healthState: "tripped",
+      consecutiveFailures: 3,
+      lastError: "failed",
+      trippedAt,
+    });
+    expect(tripped).toMatchObject({
+      health_state: "tripped",
+      consecutive_failures: 3,
+      last_error: "failed",
+      tripped_at: trippedAt,
+    });
+    const kept = await repo.updateRule(sql, "r", tripped.version, { enabled: false });
+    expect(kept).toMatchObject({ last_error: "failed", tripped_at: trippedAt });
+    const reset = await repo.updateRule(sql, "r", kept.version, {
+      healthState: "healthy",
+      consecutiveFailures: 0,
+      lastError: null,
+      trippedAt: null,
+    });
+    expect(reset).toMatchObject({
+      health_state: "healthy",
+      consecutive_failures: 0,
+      last_error: null,
+      tripped_at: null,
+    });
     const event = {
       sourceDedupeKey: "k",
       eventType: "card.completed",
@@ -66,7 +94,29 @@ test("transactional automation", async () => {
     await updateSettings(sql, 0, settings, "tester");
     expect(await readSettings(sql)).toMatchObject({ version: 1, value: settings });
     await expect(updateSettings(sql, 0, settings, "tester")).rejects.toThrow(/version/);
+    const killSwitch = {
+      ...settings.killSwitch,
+      folderEntries: {
+        sample: { stopped: true, updatedBy: "tester", updatedAt: new Date().toISOString(), reason: "pause" },
+      },
+    };
+    await updateSettings(sql, 1, { ...settings, killSwitch }, "tester");
+    expect(await readSettings(sql)).toMatchObject({ version: 2, value: { killSwitch } });
   } finally {
     await cleanup();
   }
+});
+test("folder entries require a boolean stop flag", () => {
+  const settings = {
+    killSwitch: { global: false, folders: [], folderEntries: { sample: { stopped: true } } },
+    maxHop: 3,
+    globalMaxPerDay: 10,
+  };
+  expect(automationSettingsSchema.parse(settings)).toEqual(settings);
+  expect(
+    automationSettingsSchema.safeParse({
+      ...settings,
+      killSwitch: { ...settings.killSwitch, folderEntries: { sample: { stopped: "yes" } } },
+    }).success,
+  ).toBe(false);
 });
