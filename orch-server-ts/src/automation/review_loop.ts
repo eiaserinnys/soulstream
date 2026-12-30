@@ -111,7 +111,7 @@ export async function emitCardReviewOutcomeTx(
     unitKey,
     headSha,
     verdict,
-    reviewerCardId: input.card.id,
+    reviewerCardId: head ? input.card.id : null,
     reviewerSessionId: input.card.assignee_session_id ?? null,
   });
   const consecutiveFailsSincePass = await countConsecutiveReviewFailsSincePass(sql, target.id, unitKey);
@@ -133,7 +133,7 @@ export async function emitCardReviewOutcomeTx(
       headShaMatchesCardHead,
       consecutiveFailsSincePass,
       targetCardId: target.id,
-      reviewerCardId: input.card.id,
+      reviewerCardId: head ? input.card.id : null,
     },
   });
 }

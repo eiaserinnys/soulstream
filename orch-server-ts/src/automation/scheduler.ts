@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AutomationContext,
-  AutomationSettings,
-  EventRow,
-  RuleDefinition,
-  RuleRow,
-  StateRow,
-  Sql,
+import {
+  events,
+  type AutomationContext,
+  type AutomationSettings,
+  type EventRow,
+  type RuleDefinition,
+  type RuleRow,
+  type StateRow,
+  type Sql,
 } from "./types.js";
-import { events } from "./types.js";
 import * as repo from "./repository.js";
 import { emitAutomationEventTx } from "./outbox.js";
 import type { CreateLinkedCardEvent } from "./actions/create_linked_card.js";

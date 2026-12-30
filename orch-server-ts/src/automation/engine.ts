@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
-import type {
-  Action,
-  AutomationContext,
-  EventRow,
-  RevisionRow,
-  RuleDefinition,
-  RuleRow,
-  RunRow,
-  Sql,
-  StateRow,
-  Trigger,
+import {
+  listDefinitionTriggers,
+  type Action,
+  type AutomationContext,
+  type EventRow,
+  type RevisionRow,
+  type RuleDefinition,
+  type RuleRow,
+  type RunRow,
+  type Sql,
+  type StateRow,
+  type Trigger,
 } from "./types.js";
-import { listDefinitionTriggers } from "./types.js";
 import * as repo from "./repository.js";
 import { matches } from "./ast.js";
 import { advance } from "./threshold.js";

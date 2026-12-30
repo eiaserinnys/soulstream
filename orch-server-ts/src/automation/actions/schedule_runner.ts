@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { Action, AutomationContext, RevisionRow, RuleRow, Sql, StateRow } from "../types.js";
-import { listDefinitionTriggers } from "../types.js";
+import {
+  listDefinitionTriggers,
+  type Action,
+  type AutomationContext,
+  type RevisionRow,
+  type RuleRow,
+  type Sql,
+  type StateRow,
+} from "../types.js";
 import * as repo from "../repository.js";
 import { matches } from "../ast.js";
 import { nextContext } from "../lineage.js";
