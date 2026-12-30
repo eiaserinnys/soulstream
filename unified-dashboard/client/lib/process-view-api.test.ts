@@ -76,7 +76,7 @@ describe("process view api", () => {
 
   it("reads the recurring facade and toggles a job with its expected version", async () => {
     const item = {
-      jobId: "job-1", title: "아침 정리", folderId: "folder-a", scheduleKind: "cron", scheduleSummary: "매일 09:00",
+      jobId: "job-1", title: "아침 정리", folderId: "folder-a", scheduleKind: "cron", scheduleSummary: "0 9 * * * (Asia/Seoul)",
       enabled: true, healthState: "healthy", lastRunAt: null, lastError: null, ownerEmail: "qa@example.test",
       version: 4, pausedByKillSwitch: false, source: "recurring_jobs",
     };
@@ -93,7 +93,7 @@ describe("process view api", () => {
 
     await expect(api.getRecurringFacade()).resolves.toEqual({ items: [item] });
     await expect(api.getRecurringFacade("folder a")).resolves.toEqual({ items: [item] });
-    await expect(api.setRecurringEnabled("job-1", { expectedVersion: 4, enabled: false }))
+    await expect(api.setRecurringEnabled("job-1", { expectedVersion: 4, enabled: false, ownerEmail: "qa@example.test" }))
       .resolves.toEqual({ item: { ...item, enabled: false, version: 5 } });
 
     expect(calls).toEqual([
@@ -102,7 +102,7 @@ describe("process view api", () => {
       {
         url: "/api/settings/automation/recurring-facade/job-1/enabled",
         method: "PUT",
-        body: { expectedVersion: 4, enabled: false },
+        body: { expectedVersion: 4, enabled: false, ownerEmail: "qa@example.test" },
         credentials: "same-origin",
       },
     ]);

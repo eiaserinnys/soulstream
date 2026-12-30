@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
+import { processErrorText, type ProcessErrorInfo } from "./process-format";
 
 const PREFIX = "automation.processControl";
 
@@ -9,7 +10,7 @@ export function ProcessLoadingState() {
     <div className="process-loading" data-testid="process-loading" role="status" aria-busy="true" aria-label={t(`${PREFIX}.loading`)}>
       <p className="process-muted">{t(`${PREFIX}.loading`)}</p>
       <div className="process-loading-flow" data-testid="process-loading-flow" aria-hidden="true">
-        {[0, 1, 2].map(index => (
+        {Array.from({ length: 7 }, (_, index) => (
           <div key={index} className="process-loading-stage">
             <div className="automation-skeleton-bar" />
             <div className="automation-skeleton-line" />
@@ -17,21 +18,38 @@ export function ProcessLoadingState() {
           </div>
         ))}
       </div>
-      <div className="process-loading-detail" data-testid="process-loading-detail" aria-hidden="true">
+      <div className="process-loading-columns" data-testid="process-loading-columns" aria-hidden="true">
+        <div className="process-loading-panel" data-testid="process-loading-detail">
+          <div className="automation-skeleton-bar" />
+          <div className="automation-skeleton-line" />
+          <div className="automation-skeleton-line" />
+        </div>
+        <div className="process-loading-panel">
+          <div className="automation-skeleton-bar" />
+          <div className="automation-skeleton-line" />
+          <div className="automation-skeleton-line" />
+        </div>
+      </div>
+      <div className="process-loading-facade" data-testid="process-loading-facade" aria-hidden="true">
         <div className="automation-skeleton-bar" />
-        <div className="automation-skeleton-line" />
-        <div className="automation-skeleton-line" />
+        <div className="process-loading-row">
+          <div className="process-loading-row-copy">
+            <div className="automation-skeleton-line" />
+            <div className="automation-skeleton-line" />
+          </div>
+          <div className="automation-skeleton-bar process-loading-toggle" />
+        </div>
       </div>
     </div>
   );
 }
 
-export function ProcessErrorState({ detail, onRetry }: { detail: string; onRetry(): void }) {
+export function ProcessErrorState({ detail, onRetry }: { detail: ProcessErrorInfo | null; onRetry(): void }) {
   const { t } = useTranslation();
   return (
     <div className="automation-load-error process-error" data-testid="process-error" role="alert">
       <p className="automation-load-error-title">{t(`${PREFIX}.errors.loadTitle`)}</p>
-      <p className="automation-load-error-detail">{detail || t(`${PREFIX}.errors.unknown`)}</p>
+      <p className="automation-load-error-detail" data-v3-selectable-content="true">{processErrorText(t, detail)}</p>
       <Button variant="outline" size="sm" onClick={onRetry} data-testid="process-retry">{t(`${PREFIX}.errors.retry`)}</Button>
     </div>
   );

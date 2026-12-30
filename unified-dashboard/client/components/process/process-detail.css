@@ -30,6 +30,18 @@
   background: var(--v3-glass-panel);
 }
 
+.process-detail-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-detail .process-detail-back {
+  display: none;
+}
+
 .process-detail-head {
   display: flex;
   flex-wrap: wrap;
@@ -37,6 +49,14 @@
   justify-content: space-between;
   gap: var(--v3-space-2);
   min-width: 0;
+}
+
+.process-health-guidance {
+  margin: 0;
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .process-detail-name {
@@ -93,6 +113,7 @@
 .process-affected-cards {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--v3-space-2);
   margin: 0;
   padding: 0;
@@ -122,6 +143,7 @@
 
 .process-recovery-copy {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--v3-space-1);
   min-width: 0;
@@ -136,10 +158,9 @@
   margin: 0;
 }
 
-.process-recovery-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--v3-space-2);
+.process-replay-blocked {
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
 }
 
 .process-inline-confirm {
@@ -155,4 +176,21 @@ html:not([data-solarized-light]) .process-inline-confirm [data-testid="process-r
 .process-inline-notice {
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .process-detail .process-detail-back {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 767px) {
+  .process-recovery-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .process-recovery-row > button {
+    width: 100%;
+  }
 }

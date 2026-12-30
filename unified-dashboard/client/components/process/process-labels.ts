@@ -20,15 +20,25 @@ export function planeLabel(t: Translate, plane: ProcessPlane): string {
   return t(`${PREFIX}.rule.${plane === "guard" ? "planeGuard" : "planeAutomation"}`);
 }
 
+const RULE_HEALTH_KEYS: Record<ProcessRuleHealthState, string> = {
+  healthy: "healthHealthy",
+  tripped: "healthTripped",
+  setup_required: "healthSetupRequired",
+  needs_review: "healthNeedsReview",
+};
+
 export function ruleHealthLabel(t: Translate, health: ProcessRuleHealthState): string {
-  const key = health === "healthy" ? "healthHealthy" : health === "degraded" ? "healthDegraded" : "healthTripped";
-  return t(`${PREFIX}.rule.${key}`);
+  return t(`${PREFIX}.rule.${RULE_HEALTH_KEYS[health]}`);
 }
 
 export function ruleHealthVariant(health: ProcessRuleHealthState): BadgeVariant {
   if (health === "healthy") return "success";
-  if (health === "degraded") return "warning";
-  return "error";
+  if (health === "tripped") return "error";
+  return "warning";
+}
+
+export function healthGuidance(t: Translate, health: ProcessRuleHealthState): string {
+  return t(`${PREFIX}.detail.healthGuidance.${health}`);
 }
 
 export function stageLaneLabel(t: Translate, lane: ProcessPlane): string {

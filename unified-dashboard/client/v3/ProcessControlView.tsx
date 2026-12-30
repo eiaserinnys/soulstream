@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, LiquidGlassProvider, initTheme } from "@seosoyoung/soul-ui";
+import { LiquidGlassProvider, initTheme } from "@seosoyoung/soul-ui";
 import { navigateDashboard } from "../dashboard-navigation";
 import { ChoiceSelect } from "../components/automation/automation-controls";
 import { ProcessDetailPanel } from "../components/process/ProcessDetailPanel";
@@ -22,6 +22,12 @@ import "../components/process/process-facade.css";
 const ConfigModal = lazy(() => import("../components/ConfigModal").then(mod => ({ default: mod.ConfigModal })));
 const GLOBAL_SCOPE_VALUE = "__global__";
 
+function isNarrowLayout(): boolean {
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 1100px)").matches;
+}
+
 export function ProcessControlView({ api }: { api?: ProcessViewApi } = {}) {
   return (
     <LiquidGlassProvider renderDefaultCanvas={false}>
@@ -37,14 +43,87 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
   useEffect(() => { initTheme(); }, []);
   const state = useProcessControl(api);
   const [configOpen, setConfigOpen] = useState(false);
-  const openSettings = () => setConfigOpen(true);
+  const [revealNonce, setRevealNonce] = useState(0);
+  const mainRef = useRef<HTMLElement>(null);
+  const revealRef = useRef(false);
+  const ruleTriggerRef = useRef<HTMLElement | null>(null);
+  const settingsOpenerRef = useRef<HTMLElement | null>(null);
+  const savedScrollRef = useRef<number | null>(null);
+  const configOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (!revealRef.current) return;
+    revealRef.current = false;
+    const detail = mainRef.current?.querySelector<HTMLElement>('[data-testid="process-detail"]');
+    detail?.scrollIntoView?.({ block: "start" });
+  }, [revealNonce]);
+
+  const selectRuleAndReveal = (ruleId: string, trigger?: HTMLElement) => {
+    ruleTriggerRef.current = trigger ?? null;
+    state.selectRule(ruleId);
+    if (isNarrowLayout()) {
+      revealRef.current = true;
+      setRevealNonce(nonce => nonce + 1);
+    }
+  };
+
+  const returnToRule = () => {
+    const main = mainRef.current;
+    if (!main) return;
+    let target = ruleTriggerRef.current;
+    if (!target || !target.isConnected) {
+      target = state.selectedRuleId
+        ? [...main.querySelectorAll<HTMLElement>("[data-rule-id]")].find(el => el.getAttribute("data-rule-id") === state.selectedRuleId) ?? null
+        : null;
+    }
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus({ preventScroll: true });
+  };
+
+  const openSettings = () => {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      settingsOpenerRef.current = document.activeElement;
+    }
+    savedScrollRef.current = mainRef.current?.scrollTop ?? null;
+    configOpenRef.current = true;
+    setConfigOpen(true);
+  };
+
+  const handleConfigOpenChange = (open: boolean) => {
+    if (open) {
+      configOpenRef.current = true;
+      setConfigOpen(true);
+      return;
+    }
+    if (!configOpenRef.current) return;
+    configOpenRef.current = false;
+    setConfigOpen(false);
+    const opener = settingsOpenerRef.current;
+    const scrollTop = savedScrollRef.current;
+    window.setTimeout(() => {
+      if (mainRef.current && scrollTop !== null) mainRef.current.scrollTop = scrollTop;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }, 0);
+    void state.refreshAll().then(() => {
+      if (mainRef.current && scrollTop !== null) mainRef.current.scrollTop = scrollTop;
+    });
+  };
+
+  useEffect(() => {
+    if (state.phase !== "ready") ruleTriggerRef.current = null;
+  }, [state.phase]);
+
   const view = state.view;
   const scopeOptions = useMemo(() => [
     { value: GLOBAL_SCOPE_VALUE, label: t("automation.processControl.scopeGlobal") },
     ...state.folders.map(folder => ({ value: folder.id, label: folder.name })),
   ], [state.folders, t]);
   const problemRules = view ? collectProblemRules(view) : [];
-  const hasRules = Boolean(view && (view.stages.length > 0 || view.unassignedRules.length > 0));
+  const hasRules = Boolean(view && (
+    view.summary.totalRules > 0
+    || view.stages.some(stage => stage.rules.length > 0)
+    || view.unassignedRules.length > 0
+  ));
   const summary = view?.summary;
   const metaText = summary
     ? t("automation.processControl.meta", {
@@ -58,7 +137,10 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
     })
     : null;
   const killActive = view?.killSwitch.active === true;
-  const selectScope = (value: string) => state.selectScope(value === GLOBAL_SCOPE_VALUE ? null : value);
+  const selectScope = (value: string) => {
+    ruleTriggerRef.current = null;
+    state.selectScope(value === GLOBAL_SCOPE_VALUE ? null : value);
+  };
 
   return (
     <div className="v3-shell process-control" data-testid="process-control-view">
@@ -69,7 +151,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
         onOpenHome={() => navigateDashboard("/")}
         onOpenConfig={openSettings}
       />
-      <main className="process-control-main">
+      <main ref={mainRef} className="process-control-main" data-testid="process-control-main">
         <header className="process-control-head">
           <div className="process-control-head-row">
             <h1 className="process-control-title">{t("automation.processControl.title")}</h1>
@@ -87,7 +169,6 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
         </header>
         {state.phase === "ready" && view?.killSwitch.active ? (
           <section className="process-kill-banner" data-testid="process-kill-banner" aria-label={t("automation.processControl.killSwitch.activeTitle")}>
-            <Badge size="sm" variant="warning">{t("automation.processControl.killSwitch.badge")}</Badge>
             <div className="process-kill-copy">
               <p className="process-kill-title">{t("automation.processControl.killSwitch.activeTitle")}</p>
               <p className="process-kill-summary">
@@ -100,7 +181,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
           </section>
         ) : null}
         {state.phase === "loading" ? <ProcessLoadingState /> : null}
-        {state.phase === "error" ? <ProcessErrorState detail={state.loadError ?? ""} onRetry={state.reload} /> : null}
+        {state.phase === "error" ? <ProcessErrorState detail={state.loadError} onRetry={state.reload} /> : null}
         {state.phase === "forbidden" ? <ProcessForbiddenState onBackHome={() => navigateDashboard("/")} /> : null}
         {state.phase === "ready" && view ? (
           !hasRules ? (
@@ -124,7 +205,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
                     stages={view.stages}
                     killSwitchActive={killActive}
                     selectedRuleId={state.selectedRuleId}
-                    onSelectRule={state.selectRule}
+                    onSelectRule={selectRuleAndReveal}
                   />
                 </section>
               ) : null}
@@ -140,7 +221,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
                               rule={rule}
                               killSwitchActive={killActive}
                               selected={state.selectedRuleId === rule.ruleId}
-                              onSelect={() => state.selectRule(rule.ruleId)}
+                              onSelect={trigger => selectRuleAndReveal(rule.ruleId, trigger)}
                               testId={`process-problem-${rule.ruleId}`}
                             />
                           </li>
@@ -160,7 +241,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
                               rule={rule}
                               killSwitchActive={killActive}
                               selected={state.selectedRuleId === rule.ruleId}
-                              onSelect={() => state.selectRule(rule.ruleId)}
+                              onSelect={trigger => selectRuleAndReveal(rule.ruleId, trigger)}
                               testId={`process-unassigned-rule-${rule.ruleId}`}
                             />
                           </li>
@@ -181,6 +262,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
                   onReplay={state.replayLastFailure}
                   onEdit={openSettings}
                   onGoPas={() => navigateDashboard("/persistent")}
+                  onBack={returnToRule}
                 />
               </div>
               <ProcessRecurringFacade
@@ -196,7 +278,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
         ) : null}
         {configOpen ? (
           <Suspense fallback={null}>
-            <ConfigModal open onOpenChange={setConfigOpen} initialTab="automation" />
+            <ConfigModal open onOpenChange={handleConfigOpenChange} initialTab="automation" />
           </Suspense>
         ) : null}
       </main>

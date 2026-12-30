@@ -4,7 +4,7 @@ import { Badge } from "@seosoyoung/soul-ui";
 import { ChevronRight } from "lucide-react";
 import type { ProcessStageRule, ProcessStageView } from "../../lib/process-view-api";
 import { KillStateBadge, RuleHealthBadge } from "./ProcessBadges";
-import { orderStages, stageHealthLabel, stageHealthVariant, stageLaneLabel } from "./process-labels";
+import { orderStages, ruleKillBadge, stageHealthLabel, stageHealthVariant, stageLaneLabel } from "./process-labels";
 
 export function ProcessRuleButton({
   rule, killSwitchActive, selected, onSelect, testId,
@@ -12,9 +12,11 @@ export function ProcessRuleButton({
   rule: ProcessStageRule;
   killSwitchActive: boolean;
   selected: boolean;
-  onSelect(): void;
+  onSelect(trigger: HTMLButtonElement): void;
   testId: string;
 }) {
+  const showHealthBadge = rule.healthState !== "healthy";
+  const showKillBadge = ruleKillBadge(rule, killSwitchActive) !== null;
   return (
     <button
       type="button"
@@ -22,13 +24,15 @@ export function ProcessRuleButton({
       data-testid={testId}
       data-rule-id={rule.ruleId}
       aria-pressed={selected}
-      onClick={onSelect}
+      onClick={event => onSelect(event.currentTarget)}
     >
       <span className="process-rule-name">{rule.name}</span>
-      <span className="process-rule-badges">
-        {rule.healthState !== "healthy" ? <RuleHealthBadge health={rule.healthState} /> : null}
-        <KillStateBadge rule={rule} killSwitchActive={killSwitchActive} />
-      </span>
+      {showHealthBadge || showKillBadge ? (
+        <span className="process-rule-badges">
+          {showHealthBadge ? <RuleHealthBadge health={rule.healthState} /> : null}
+          {showKillBadge ? <KillStateBadge rule={rule} killSwitchActive={killSwitchActive} /> : null}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -39,7 +43,7 @@ export function ProcessFlow({
   stages: ProcessStageView[];
   killSwitchActive: boolean;
   selectedRuleId: string | null;
-  onSelectRule(ruleId: string): void;
+  onSelectRule(ruleId: string, trigger: HTMLButtonElement): void;
 }) {
   const { t } = useTranslation();
   const ordered = orderStages(stages);
@@ -47,15 +51,18 @@ export function ProcessFlow({
     <ol className="process-flow" data-testid="process-flow">
       {ordered.map((stage, index) => (
         <Fragment key={stage.id}>
-          {index > 0 ? (
-            <li className="process-flow-connector" aria-hidden="true">
-              <ChevronRight className="size-5" strokeWidth={1.4} absoluteStrokeWidth />
-            </li>
-          ) : null}
           <li className="process-flow-stage" data-testid={`process-stage-${stage.id}`} data-stage-id={stage.id} data-health={stage.health}>
-            <div className="process-stage-head">
-              <Badge size="sm" variant={stage.lane === "guard" ? "info" : "secondary"}>{stageLaneLabel(t, stage.lane)}</Badge>
-              <Badge size="sm" variant={stageHealthVariant(stage.health)}>{stageHealthLabel(t, stage.health)}</Badge>
+            <div className="process-stage-top">
+              <span className="process-stage-order" data-testid={`process-stage-order-${stage.id}`}>{index + 1}</span>
+              {index > 0 ? (
+                <span className="process-stage-link" aria-hidden="true">
+                  <ChevronRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth />
+                </span>
+              ) : null}
+              <div className="process-stage-head">
+                <Badge size="sm" variant={stage.lane === "guard" ? "info" : "secondary"}>{stageLaneLabel(t, stage.lane)}</Badge>
+                <Badge size="sm" variant={stageHealthVariant(stage.health)}>{stageHealthLabel(t, stage.health)}</Badge>
+              </div>
             </div>
             <h3 className="process-stage-title">{stage.label}</h3>
             <p className="process-stage-desc">{stage.description}</p>
@@ -70,16 +77,19 @@ export function ProcessFlow({
                       rule={rule}
                       killSwitchActive={killSwitchActive}
                       selected={selectedRuleId === rule.ruleId}
-                      onSelect={() => onSelectRule(rule.ruleId)}
+                      onSelect={trigger => onSelectRule(rule.ruleId, trigger)}
                       testId={`process-rule-${rule.ruleId}`}
                     />
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="process-stage-empty">{t("automation.processControl.flow.noRules")}</p>
-            )}
+            ) : null}
           </li>
+          {index < ordered.length - 1 ? (
+            <li className="process-flow-connector" aria-hidden="true">
+              <ChevronRight className="size-5" strokeWidth={1.4} absoluteStrokeWidth />
+            </li>
+          ) : null}
         </Fragment>
       ))}
     </ol>

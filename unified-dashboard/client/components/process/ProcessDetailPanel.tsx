@@ -4,7 +4,8 @@ import { Badge, Button } from "@seosoyoung/soul-ui";
 import type { ProcessStageRule } from "../../lib/process-view-api";
 import { formatDateTime } from "../automation/automation-controls";
 import { KillStateBadge, RuleHealthBadge } from "./ProcessBadges";
-import { planeLabel, ruleHealthLabel } from "./process-labels";
+import { processErrorText, shortCardId } from "./process-format";
+import { healthGuidance, planeLabel } from "./process-labels";
 import type { ProcessActionError, ReplayNotice } from "./useProcessControl";
 
 const PREFIX = "automation.processControl";
@@ -12,7 +13,7 @@ const PREFIX = "automation.processControl";
 type ConfirmKind = "reset" | "replay";
 
 export function ProcessDetailPanel({
-  rule, killSwitchActive, pending, actionError, replayNotice, onReset, onReplay, onEdit, onGoPas,
+  rule, killSwitchActive, pending, actionError, replayNotice, onReset, onReplay, onEdit, onGoPas, onBack,
 }: {
   rule: ProcessStageRule | null;
   killSwitchActive: boolean;
@@ -20,9 +21,10 @@ export function ProcessDetailPanel({
   actionError: ProcessActionError | null;
   replayNotice: ReplayNotice | null;
   onReset(ruleId: string): Promise<boolean>;
-  onReplay(ruleId: string, runId: string): Promise<boolean>;
+  onReplay(ruleId: string, runId: string, failedAt: string | null): Promise<boolean>;
   onEdit(): void;
   onGoPas(): void;
+  onBack(): void;
 }) {
   const { t, i18n } = useTranslation();
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
@@ -32,11 +34,12 @@ export function ProcessDetailPanel({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const restoreRef = useRef<ConfirmKind | null>(null);
   const ruleId = rule?.ruleId ?? null;
+  const healthState = rule?.healthState ?? null;
 
   useEffect(() => {
     setConfirm(null);
     restoreRef.current = null;
-  }, [ruleId]);
+  }, [ruleId, healthState]);
 
   useEffect(() => {
     if (confirm) confirmOkRef.current?.focus();
@@ -79,7 +82,7 @@ export function ProcessDetailPanel({
 
   const confirmReplay = async () => {
     if (!rule?.lastFailedRunId) return;
-    const ok = await onReplay(rule.ruleId, rule.lastFailedRunId);
+    const ok = await onReplay(rule.ruleId, rule.lastFailedRunId, rule.lastErrorAt);
     if (!ok) return;
     restoreRef.current = null;
     setConfirm(null);
@@ -98,10 +101,30 @@ export function ProcessDetailPanel({
   const ruleError = actionError?.ruleId === rule.ruleId ? actionError : null;
   const ruleNotice = replayNotice?.ruleId === rule.ruleId ? replayNotice : null;
   const replayRunId = rule.lastFailedRunId;
+  const replayAllowed = rule.healthState === "healthy";
+  const replayBlocked = rule.healthState === "tripped"
+    ? t(`${PREFIX}.detail.replayBlockedTripped`)
+    : t(`${PREFIX}.detail.replayBlocked`);
+  const hasError = Boolean(rule.lastError);
+  const isPreviousFailure = hasError && rule.healthState === "healthy";
+  const hasFacts = rule.consecutiveFailures > 0
+    || Boolean(rule.trippedAt)
+    || Boolean(rule.lastErrorAt)
+    || rule.pendingProposalCount > 0;
+  const visibleCards = rule.affectedCards.slice(0, 5);
+  const hiddenCards = rule.affectedCards.length - visibleCards.length;
+  const replayConfirmText = rule.lastErrorAt
+    ? t(`${PREFIX}.detail.replayConfirm`, { date: formatDateTime(rule.lastErrorAt, i18n.language) })
+    : t(`${PREFIX}.detail.replayConfirmNoDate`);
 
   return (
-    <section className="process-detail" data-testid="process-detail" aria-labelledby="process-detail-heading">
-      <h2 id="process-detail-heading" className="process-section-title">{t(`${PREFIX}.detail.title`)}</h2>
+    <section className="process-detail" data-testid="process-detail" data-health={rule.healthState} aria-labelledby="process-detail-heading">
+      <div className="process-detail-head-row">
+        <h2 id="process-detail-heading" className="process-section-title">{t(`${PREFIX}.detail.title`)}</h2>
+        <Button variant="outline" size="sm" className="process-detail-back" data-testid="process-detail-back" onClick={onBack}>
+          {t(`${PREFIX}.detail.backToFlow`)}
+        </Button>
+      </div>
       <div className="process-detail-head">
         <h3 ref={headingRef} tabIndex={-1} className="process-detail-name" data-testid="process-detail-title">{rule.name}</h3>
         <div className="process-detail-badges">
@@ -110,29 +133,41 @@ export function ProcessDetailPanel({
           <KillStateBadge rule={rule} killSwitchActive={killSwitchActive} />
         </div>
       </div>
-      <ul className="process-detail-facts">
-        <li>{t(`${PREFIX}.detail.healthLabel`)}: <strong data-testid="process-detail-health">{ruleHealthLabel(t, rule.healthState)}</strong></li>
-        <li>{t(`${PREFIX}.rule.consecutiveFailures`, { count: rule.consecutiveFailures })}</li>
-        {rule.lastErrorAt ? <li>{t(`${PREFIX}.detail.lastErrorAt`, { date: formatDateTime(rule.lastErrorAt, i18n.language) })}</li> : null}
-        {rule.trippedAt ? <li>{t(`${PREFIX}.detail.trippedAt`, { date: formatDateTime(rule.trippedAt, i18n.language) })}</li> : null}
-        <li>{t(`${PREFIX}.rule.pendingProposals`, { count: rule.pendingProposalCount })}</li>
-        {replayRunId ? <li>{t(`${PREFIX}.detail.lastFailedRun`, { runId: replayRunId })}</li> : null}
-      </ul>
+      <p className={`process-health-guidance process-health-guidance--${rule.healthState}`} data-testid="process-health-guidance">
+        {healthGuidance(t, rule.healthState)}
+      </p>
+      {hasFacts ? (
+        <ul className="process-detail-facts">
+          {rule.consecutiveFailures > 0 ? <li>{t(`${PREFIX}.rule.consecutiveFailures`, { count: rule.consecutiveFailures })}</li> : null}
+          {rule.trippedAt ? <li>{t(`${PREFIX}.detail.trippedAt`, { date: formatDateTime(rule.trippedAt, i18n.language) })}</li> : null}
+          {rule.lastErrorAt ? <li>{t(`${PREFIX}.detail.lastFailedRun`, { date: formatDateTime(rule.lastErrorAt, i18n.language) })}</li> : null}
+          {rule.pendingProposalCount > 0 ? <li>{t(`${PREFIX}.rule.pendingProposals`, { count: rule.pendingProposalCount })}</li> : null}
+        </ul>
+      ) : null}
       <div className="process-detail-block">
-        <h4 className="process-detail-label">{t(`${PREFIX}.detail.lastError`)}</h4>
-        <p className={rule.lastError ? "process-error-text" : "process-muted"}>{rule.lastError ?? t(`${PREFIX}.detail.noError`)}</p>
+        <h4 className="process-detail-label">{isPreviousFailure ? t(`${PREFIX}.detail.previousFailure`) : t(`${PREFIX}.detail.lastError`)}</h4>
+        <p
+          className={hasError && !isPreviousFailure ? "process-error-text" : "process-muted"}
+          data-v3-selectable-content="true"
+          data-testid="process-last-error"
+        >
+          {rule.lastError ?? t(`${PREFIX}.detail.noError`)}
+        </p>
       </div>
       <div className="process-detail-block">
         <h4 className="process-detail-label">{t(`${PREFIX}.detail.affectedCards`)}</h4>
-        {rule.affectedCards.length > 0 ? (
+        {visibleCards.length > 0 ? (
           <ul className="process-affected-cards">
-            {rule.affectedCards.map(cardId => (
+            {visibleCards.map(cardId => (
               <li key={cardId}>
                 <a className="process-card-link" href={`/?card=${encodeURIComponent(cardId)}`} data-testid={`process-affected-card-${cardId}`}>
-                  {t(`${PREFIX}.detail.affectedCardLink`, { cardId })}
+                  {t(`${PREFIX}.detail.affectedCardLink`, { cardId: shortCardId(cardId) })}
                 </a>
               </li>
             ))}
+            {hiddenCards > 0 ? (
+              <li className="process-muted" data-testid="process-affected-more">{t(`${PREFIX}.detail.affectedCardsMore`, { count: hiddenCards })}</li>
+            ) : null}
           </ul>
         ) : (
           <p className="process-muted">{t(`${PREFIX}.detail.noAffectedCards`)}</p>
@@ -141,13 +176,14 @@ export function ProcessDetailPanel({
       <section className="process-recovery" aria-label={t(`${PREFIX}.detail.recoveryTitle`)}>
         <h4 className="process-detail-label">{t(`${PREFIX}.detail.recoveryTitle`)}</h4>
         {ruleError ? (
-          <p className="automation-alert process-inline-alert" role="alert" data-testid="process-action-error">
-            {t(`${PREFIX}.detail.actionFailed`, { detail: ruleError.detail })}
+          <p className="automation-alert process-inline-alert" role="alert" data-testid="process-action-error" data-v3-selectable-content="true">
+            {t(`${PREFIX}.detail.actionFailed`, { detail: processErrorText(t, ruleError.error) })}
           </p>
         ) : null}
         {ruleNotice ? (
-          <p className="automation-notice process-inline-notice" role="status" data-testid="process-replay-notice">
-            {t(`${PREFIX}.detail.replayNotice`, { runId: ruleNotice.runId })}
+          <p className="automation-notice process-inline-notice" role="status" data-testid="process-replay-notice" data-v3-selectable-content="true">
+            {ruleNotice.failedAt ? `${formatDateTime(ruleNotice.failedAt, i18n.language)} · ` : null}
+            {t(`${PREFIX}.detail.replayNotice`)}
           </p>
         ) : null}
         {rule.healthState === "tripped" ? (
@@ -158,7 +194,7 @@ export function ProcessDetailPanel({
               <div className="automation-confirm-actions">
                 <Button variant="outline" size="sm" disabled={pending} onClick={cancelConfirm}>{t(`${PREFIX}.detail.confirmCancel`)}</Button>
                 <Button ref={confirmOkRef} variant="destructive" size="sm" disabled={pending} data-testid="process-reset-confirm-ok" onClick={() => { void confirmReset(); }}>
-                  {pending ? t(`${PREFIX}.detail.resetPending`) : t(`${PREFIX}.detail.confirmOk`)}
+                  {pending ? t(`${PREFIX}.detail.resetPending`) : t(`${PREFIX}.detail.resetAction`)}
                 </Button>
               </div>
             </div>
@@ -175,14 +211,14 @@ export function ProcessDetailPanel({
           )
         ) : null}
         {replayRunId ? (
-          confirm === "replay" ? (
+          confirm === "replay" && replayAllowed ? (
             <div className="automation-confirm process-inline-confirm" role="group" aria-label={t(`${PREFIX}.detail.replayTitle`)} data-testid="process-replay-confirm">
               <p className="automation-confirm-title">{t(`${PREFIX}.detail.replayTitle`)}</p>
-              <p className="automation-confirm-desc">{t(`${PREFIX}.detail.replayConfirm`)}</p>
+              <p className="automation-confirm-desc">{replayConfirmText}</p>
               <div className="automation-confirm-actions">
                 <Button variant="outline" size="sm" disabled={pending} onClick={cancelConfirm}>{t(`${PREFIX}.detail.confirmCancel`)}</Button>
                 <Button ref={confirmOkRef} variant="outline" size="sm" disabled={pending} data-testid="process-replay-confirm-ok" onClick={() => { void confirmReplay(); }}>
-                  {pending ? t(`${PREFIX}.detail.replayPending`) : t(`${PREFIX}.detail.confirmOk`)}
+                  {pending ? t(`${PREFIX}.detail.replayPending`) : t(`${PREFIX}.detail.replayAction`)}
                 </Button>
               </div>
             </div>
@@ -191,23 +227,32 @@ export function ProcessDetailPanel({
               <div className="process-recovery-copy">
                 <h5 className="process-recovery-name">{t(`${PREFIX}.detail.replayTitle`)}</h5>
                 <p className="process-muted">{t(`${PREFIX}.detail.replayDescription`)}</p>
+                {!replayAllowed ? (
+                  <p className="process-replay-blocked" data-testid="process-replay-blocked">{replayBlocked}</p>
+                ) : null}
               </div>
-              <Button ref={openReplayRef} variant="outline" size="sm" disabled={pending} data-testid="process-replay-open" onClick={() => setConfirm("replay")}>
+              <Button ref={openReplayRef} variant="outline" size="sm" disabled={pending || !replayAllowed} data-testid="process-replay-open" onClick={() => setConfirm("replay")}>
                 {t(`${PREFIX}.detail.replayAction`)}
               </Button>
             </div>
           )
         ) : null}
-        <div className="process-recovery-actions">
-          <Button variant="outline" size="sm" data-testid="process-edit-rule" onClick={onEdit}>{t(`${PREFIX}.detail.editAction`)}</Button>
-        </div>
         <div className="process-recovery-row">
           <div className="process-recovery-copy">
-            <h5 className="process-recovery-name">{t(`${PREFIX}.detail.pasTitle`)}</h5>
-            <p className="process-muted">{t(`${PREFIX}.detail.pasDescription`)}</p>
+            <h5 className="process-recovery-name">{t(`${PREFIX}.detail.editTitle`)}</h5>
+            <p className="process-muted">{t(`${PREFIX}.detail.editDescription`)}</p>
           </div>
-          <Button variant="outline" size="sm" data-testid="process-pas" onClick={onGoPas}>{t(`${PREFIX}.detail.pasAction`)}</Button>
+          <Button variant="outline" size="sm" data-testid="process-edit-rule" onClick={onEdit}>{t(`${PREFIX}.detail.editAction`)}</Button>
         </div>
+        {rule.healthState !== "healthy" ? (
+          <div className="process-recovery-row">
+            <div className="process-recovery-copy">
+              <h5 className="process-recovery-name">{t(`${PREFIX}.detail.pasTitle`)}</h5>
+              <p className="process-muted">{t(`${PREFIX}.detail.pasDescription`)}</p>
+            </div>
+            <Button variant="outline" size="sm" data-testid="process-pas" onClick={onGoPas}>{t(`${PREFIX}.detail.pasAction`)}</Button>
+          </div>
+        ) : null}
       </section>
     </section>
   );

@@ -1,5 +1,5 @@
 export type ProcessPlane = "guard" | "automation";
-export type ProcessRuleHealthState = "healthy" | "degraded" | "tripped";
+export type ProcessRuleHealthState = "healthy" | "tripped" | "setup_required" | "needs_review";
 export type ProcessStageHealth = "empty" | "healthy" | "unhealthy";
 
 export type ProcessKillSwitchSummary = {
@@ -94,7 +94,7 @@ export type RuleVersionSnapshot = { id?: string; ruleId?: string; version: numbe
 export type RecurringFacadeToggle = {
   expectedVersion: number;
   enabled: boolean;
-  ownerEmail?: string;
+  ownerEmail: string;
   reason?: string;
 };
 

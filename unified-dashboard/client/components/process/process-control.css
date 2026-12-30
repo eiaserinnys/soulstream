@@ -1,10 +1,9 @@
 .process-control {
   display: flex;
   flex-direction: column;
-  height: auto;
-  min-height: 100dvh;
-  overflow: visible;
-  padding-bottom: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   min-width: 0;
   background: var(--persistent-session-paper, var(--background));
   color: var(--foreground);
@@ -23,6 +22,7 @@ html[data-solarized-light] .process-control {
 
 .process-control .persistent-session-header {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -81,9 +81,14 @@ html[data-solarized-light] .process-control {
   width: 100%;
   max-width: 1440px;
   min-width: 0;
+  min-height: 0;
   margin: 0 auto;
   padding: var(--v3-space-5) var(--v3-space-6) var(--v3-space-8);
   box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
 }
 
 .process-control-head {
@@ -182,9 +187,10 @@ html[data-solarized-light] .process-control {
 }
 
 .process-flow {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
   align-items: stretch;
-  gap: var(--v3-space-2);
+  gap: var(--v3-space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -193,7 +199,6 @@ html[data-solarized-light] .process-control {
 
 .process-flow-stage {
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
   gap: var(--v3-space-2);
   min-width: 0;
@@ -212,18 +217,50 @@ html[data-solarized-light] .process-control {
 }
 
 .process-flow-connector {
-  display: flex;
-  flex: none;
+  display: none;
   align-items: center;
   justify-content: center;
   color: var(--muted-foreground);
 }
 
+.process-stage-top {
+  display: flex;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-stage-order {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--v3-space-6);
+  height: var(--v3-space-6);
+  padding: 0 var(--v3-space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  color: var(--muted-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.process-stage-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+
 .process-stage-head {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--v3-space-1);
+  min-width: 0;
 }
 
 .process-stage-title {
@@ -258,18 +295,13 @@ html[data-solarized-light] .process-control {
   list-style: none;
 }
 
-.process-stage-empty {
-  margin: 0;
-  color: var(--muted-foreground);
-  font: var(--v3-type-meta) var(--v3-font-family);
-}
-
 .process-rule-button {
   display: flex;
   width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--v3-space-2);
+  gap: var(--v3-space-1) var(--v3-space-2);
   min-width: 0;
   padding: var(--v3-space-2) var(--v3-space-3);
   border: 1px solid var(--border);
@@ -296,6 +328,7 @@ html[data-solarized-light] .process-control {
 }
 
 .process-rule-name {
+  flex: 1 1 110px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -309,20 +342,34 @@ html[data-solarized-light] .process-control {
   gap: var(--v3-space-1);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .process-flow {
-    flex-direction: column;
+    grid-template-columns: repeat(3, minmax(220px, 1fr));
   }
+}
 
-  .process-flow-stage {
-    flex: none;
+@media (max-width: 820px) {
+  .process-flow {
+    grid-template-columns: repeat(2, minmax(220px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .process-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--v3-space-2);
   }
 
   .process-flow-connector {
-    align-self: center;
+    display: flex;
     width: var(--v3-space-5);
     height: var(--v3-space-5);
+    justify-self: center;
     transform: rotate(90deg);
+  }
+
+  .process-stage-link {
+    display: none;
   }
 }
 
@@ -362,10 +409,5 @@ html[data-solarized-light] .process-control {
 
   .process-rule-badges {
     justify-content: flex-start;
-  }
-
-  .process-recovery-row {
-    flex-direction: column;
-    align-items: stretch;
   }
 }

@@ -75,7 +75,7 @@ export function makeFacadeItem(overrides: Partial<RecurringFacadeItem> = {}): Re
     title: "정리 작업",
     folderId: null,
     scheduleKind: "cron",
-    scheduleSummary: "매일 09:00",
+    scheduleSummary: "0 9 * * * (Asia/Seoul)",
     enabled: true,
     healthState: "healthy",
     lastRunAt: null,
@@ -115,7 +115,7 @@ export class FakeProcessApi implements ProcessViewApi {
 
   replayRun = vi.fn(async (_runId: string): Promise<{ runId: string; replayOfRunId: string }> => clone(this.replayResult));
 
-  setRecurringEnabled = vi.fn(async (jobId: string, input: { expectedVersion: number; enabled: boolean; ownerEmail?: string; reason?: string }): Promise<{ item: RecurringFacadeItem }> => {
+  setRecurringEnabled = vi.fn(async (jobId: string, input: { expectedVersion: number; enabled: boolean; ownerEmail: string; reason?: string }): Promise<{ item: RecurringFacadeItem }> => {
     const items = this.facade.get(GLOBAL_SCOPE) ?? [];
     const found = items.find(item => item.jobId === jobId) ?? makeFacadeItem({ jobId });
     return { item: { ...found, ...input, version: input.expectedVersion + 1 } };

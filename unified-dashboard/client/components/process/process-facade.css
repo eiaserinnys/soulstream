@@ -78,14 +78,14 @@
 }
 
 .process-loading-flow {
-  display: flex;
-  gap: var(--v3-space-2);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--v3-space-3);
   min-width: 0;
 }
 
 .process-loading-stage {
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
   gap: var(--v3-space-2);
   min-width: 0;
@@ -95,7 +95,14 @@
   background: var(--v3-glass-panel);
 }
 
-.process-loading-detail {
+.process-loading-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--v3-space-4);
+  min-width: 0;
+}
+
+.process-loading-panel {
   display: flex;
   flex-direction: column;
   gap: var(--v3-space-2);
@@ -104,6 +111,38 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-floor);
   background: var(--v3-glass-panel);
+}
+
+.process-loading-facade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-loading-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--v3-space-3);
+  min-width: 0;
+  padding: var(--v3-space-3) var(--v3-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.process-loading-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.process-loading-toggle {
+  width: calc(var(--spacing) * 11);
+  height: calc(var(--spacing) * 6);
+  border-radius: 999px;
 }
 
 .process-loading .automation-skeleton-line {
@@ -111,12 +150,24 @@
   height: var(--v3-space-3);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .process-loading-flow {
-    flex-direction: column;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .process-loading-stage {
-    flex: none;
+  .process-loading-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .process-loading-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .process-loading-flow {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
