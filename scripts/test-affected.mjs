@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decidePostgresTests, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
+import { decidePostgresTests, excludeDockerOnlyPostgresTests, isDockerOnlyPostgresTestFile, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
 
 const TEST_FILE = /\.test\.(?:ts|tsx|mts|mjs|js)$/;
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git']);
@@ -283,6 +283,10 @@ function plan(root, base) {
   const matches = readerMatches(root, packages, changed);
   const postgres = decidePostgresTests();
   const deferred = new Set();
+  const deferredDockerOnly = new Set();
+  const excludeDockerOnly = !postgres.excludePostgres
+    && matches.some(({ testFile }) => isDockerOnlyPostgresTestFile(testFile))
+    && excludeDockerOnlyPostgresTests();
   const selected = new Map();
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
@@ -348,6 +352,7 @@ function plan(root, base) {
   }
   for (const { directory, testFile, file } of matches) {
     if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
+    else if (excludeDockerOnly && isDockerOnlyPostgresTestFile(testFile)) deferredDockerOnly.add(testFile);
     else select(directory, testFile, !existsSync(file) || config.test(path.basename(file)));
   }
 
@@ -397,10 +402,10 @@ function plan(root, base) {
        changed.some(source => path.dirname(source) === path.dirname(file)))).sort();
     if (tests.length) runs.push({ directory: scripts, cwd: root, command: ['node', '--test', '--test-concurrency=2', ...tests] });
   }
-  return { changed, matches, postgres, deferred: [...deferred].sort(), runs };
+  return { changed, matches, postgres, deferred: [...deferred].sort(), deferredDockerOnly: [...deferredDockerOnly].sort(), runs };
 }
 
-function printPlan(root, { changed, matches, postgres, deferred, runs }) {
+function printPlan(root, { changed, matches, postgres, deferred, deferredDockerOnly, runs }) {
   if (changed.length === 0) console.log('바뀐 파일이 없다');
   for (const file of changed) console.log(`changed ${rel(root, file)}`);
   for (const { testFile, file } of matches) console.log(`reads ${rel(root, testFile)} <- ${rel(root, file)}`);
@@ -408,6 +413,10 @@ function printPlan(root, { changed, matches, postgres, deferred, runs }) {
   if (postgres.excludePostgres) {
     console.log('postgres 시험은 이 노드에 시험 DB가 없어 CI에서만 돈다' + (deferred.length > 0 ? ':' : ''));
     for (const file of deferred) console.log(`  ${rel(root, file)}`);
+  }
+  if (deferredDockerOnly.length > 0) {
+    console.log('Docker 전용 postgres 시험은 이 노드에 Docker가 없어 CI에서만 돈다:');
+    for (const file of deferredDockerOnly) console.log(`  ${rel(root, file)}`);
   }
   for (const { directory, command } of runs) {
     console.log(`package ${rel(root, directory)}: ${command.join(' ')}`);
