@@ -66,7 +66,7 @@ import { readCardProgress } from "./card_progress_repository.js";
 import { randomUUID } from "node:crypto";
 import { cardPositionTx } from "./card_position.js";
 import { CardRepository } from "./control_plane/card_repository.js";
-import { readCardLinks, replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
+import { replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
 import { registerCardCreatedNoticeTx, registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
 import { dependentCards, readCardDependencies, replaceCardDependencies } from "./card_dependencies.js";
@@ -227,25 +227,15 @@ export class CardControlPlaneService {
     await this.syncReportsAfterCommit(id,{previousStatus,committedCard,questionChanged,cardChanged:true});
     return {...summary,card:(await this.getCard(id,allowedFolderIds))!.card};
   }
-  async detachedSessions(card:CardRow) {
-    const detachedSessions=await this.repoSql<Record<string,unknown>[]>
-      `SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
-        FROM sessions s JOIN card_detached_sessions d ON d.session_id=s.session_id WHERE d.card_id=${card.id}
-        ORDER BY d.detached_at,s.session_id`;
-    return detachedSessions;
-  }
+  async detachedSessions(card:CardRow) { return this.repo.detachedSessionsQuery(card.id); }
   detachSummary(card:CardRow) { return detachSummary(this.repoSql,card); }
+
   async getCard(cardId: string, allowedFolderIds: readonly string[] | null = null) {
-    const card=await this.repo.getCard(cardId);
-    if (!card) return null;
-    const [reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory]=await Promise.all([
-      this.repo.listReports(cardId),this.repo.listQuestions(cardId),this.repo.listComments(cardId),this.repo.listSessions(cardId),
-      this.repo.listDescendantSessions(cardId),
-      this.repo.listAllCardNotes(cardId),this.repo.listCardNowHistory(cardId),
-      this.repo.listCardStatusHistory(cardId),
-    ]);
-    return { detachedSessions:await this.detachedSessions(card),card:Object.assign((await this.repo.projectCards([card],allowedFolderIds))[0]!,{
-      links:await readCardLinks(this.repoSql,cardId,allowedFolderIds) }),reports,questions,comments,sessions,descendantSessions,notes,nowHistory:nowHistory.items,statusHistory,nowHistoryTotal:nowHistory.total,nowHistoryCursor:nowHistory.cursor };
+    return (await this.repo.openCard(cardId,allowedFolderIds))?.detail ?? null;
+  }
+  getCardForRoute(cardId: string, allowed: readonly string[] | null, actor: FolderActorParams | undefined,
+    authorize: (folderId: string) => boolean) {
+    return this.repo.openCard(cardId,allowed,actor,this.control?.presets,authorize);
   }
   getCardNowHistoryPage(cardId: string, cursor: string, limit: number) { return cardNowHistoryPage(this.repoSql,cardId,cursor,limit); }
   getCardAccessMeta(cardId: string) { return this.repo.getCardAccessMeta(cardId); }

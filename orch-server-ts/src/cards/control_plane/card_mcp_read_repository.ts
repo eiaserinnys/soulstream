@@ -1,9 +1,11 @@
+import { readCardDependencies } from "../card_dependencies.js";
 import { parseCardSearchQuery } from "@soulstream/search-contract";
 import { MCP_SEARCH_TIMEOUT_MS, withSearchDeadline } from "../../search/team_deadline.js";
 import type { RepositorySql, SqlClient } from "./card_types.js";
 import { createHash } from "node:crypto";
-import { readCardLinks } from "../card_links.js";
-import { readCardDependencies } from "../card_dependencies.js";
+import { readCardOpen } from "./card_open.js";
+import type { FolderActorParams, CardRow } from "./card_types.js";
+import type { Presets, transitionsFromFacts } from "../card_policy.js";
 
 export const CARD_MCP_READ_KINDS = [
   "request", "brief", "attachments", "comments", "notes", "reports", "sessions", "now_history", "questions_history",
@@ -79,7 +81,21 @@ export interface CardMcpCurrent {
   fingerprints: Record<string, string>;
 }
 
-export interface CardMcpSnapshot { sql: RepositorySql; current: CardMcpCurrent }
+interface PageRequest {
+  previous?: Record<string,string>;
+  actor: FolderActorParams;
+  presets?: Presets;
+  include: CardMcpReadKind[];
+  limit: number;
+  textLimit: number;
+  cursors: Map<string, CardMcpCursorPosition>;
+}
+export interface CardMcpSnapshot {
+  sql: RepositorySql;
+  current: CardMcpCurrent;
+  transitions?: ReturnType<typeof transitionsFromFacts>;
+  pages?: Map<string, CardMcpSectionPage>;
+}
 export type CardMcpSectionPage =
   | { kind: "text"; text: string; nextOffset: number | null; truncated: boolean }
   | { kind: "items"; items: Record<string, unknown>[]; next: { timestamp: string; id: string } | { offset: number } | null; truncated: boolean };
@@ -166,22 +182,23 @@ export class CardMcpReadRepository {
     cardId: string,
     allowedFolderIds: readonly string[] | null,
     read: (snapshot: CardMcpSnapshot) => Promise<T>,
+    request?: PageRequest,
   ): Promise<T> {
-    return this.sql.begin(async (transaction) => {
+    // A planned read captures all requested pages with their fingerprints in one statement.
+    // Arbitrary callbacks may still issue their own queries and need the transaction.
+    if (request) return read(await this.snapshot(this.sql,cardId,allowedFolderIds,request));
+    return this.sql.begin(async transaction => {
       await transaction`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
-      const access = (await transaction<{ folder_id: string }[]>`SELECT folder_id FROM cards WHERE id=${cardId}`)[0];
-      if (!access) throw httpError(404, "Card not found", "CARD_NOT_FOUND");
-      if (SYSTEM_FOLDER_IDS.includes(access.folder_id as (typeof SYSTEM_FOLDER_IDS)[number]))
-        throw httpError(404, "Card not found");
-      if (allowedFolderIds !== null && !allowedFolderIds.includes(access.folder_id))
-        throw httpError(403, "Folder access denied", "FOLDER_ACCESS_DENIED");
-      const current = await this.readCurrent(transaction, cardId, allowedFolderIds);
-      return read({ sql: transaction, current });
+      return read(await this.snapshot(transaction,cardId,allowedFolderIds));
     });
   }
 
   async readQuestionPage(sql: RepositorySql, cardId: string, limit: number, cursor: { timestamp: string; id: string } | null) {
-    return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+    return this.recordPage(limit,await this.questionQuery(sql,cardId,limit,cursor));
+  }
+
+  private questionQuery(sql: RepositorySql, cardId: string, limit: number, cursor: { timestamp: string; id: string } | null) {
+    return sql<RecordCursorRow[]>`
       SELECT id,card_id,session_id,text,options,asked_at,answer,answered_at,answered_by,
         title,kind,attachments,selected_option,revision,revised_at,
         asked_at::text AS cursor_time,id AS cursor_id
@@ -190,53 +207,31 @@ export class CardMcpReadRepository {
         AND (${cursor?.timestamp ?? null}::text IS NULL OR
           (asked_at,id COLLATE "C") < (${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::text COLLATE "C"))
       ORDER BY asked_at DESC,id COLLATE "C" DESC LIMIT ${limit + 1}
-    `);
+    `;
   }
 
-  async readSectionPage(
+  private sectionQuery(
     sql: RepositorySql, cardId: string, kind: CardMcpReadKind, limit: number, textLimit: number,
     cursor: CardMcpCursorPosition | null,
-  ): Promise<CardMcpSectionPage> {
-    if (kind === "request") {
-      const row = (await sql<{ text: string }[]>`SELECT request AS text FROM cards WHERE id=${cardId}`)[0];
-      return { kind: "text", text: row?.text ?? "", nextOffset: null, truncated: false };
-    }
-
-    if (kind === "brief") {
-      const offset = cursor && "offset" in cursor ? cursor.offset : 0;
-      const [page] = await sql<{ text: string; total: number }[]>`
+  ) {
+    const offset = cursor && "offset" in cursor ? cursor.offset : 0;
+    if (kind === "request") return sql<{ text: string }[]>`SELECT request AS text FROM cards WHERE id=${cardId}`;
+    if (kind === "brief") return sql<{ text: string; total: number }[]>`
             SELECT substr(brief,${offset + 1}::int,${textLimit}::int) AS text,char_length(brief)::int AS total
             FROM cards WHERE id=${cardId}
           `;
-      const text = page?.text ?? "";
-      const nextOffset = offset + [...text].length;
-      const truncated = nextOffset < (page?.total ?? 0);
-      return { kind: "text", text, nextOffset: truncated ? nextOffset : null, truncated };
-    }
-
-    if (kind === "attachments") {
-      const offset = cursor && "offset" in cursor ? cursor.offset : 0;
-      const rows = await sql<{ item: unknown }[]>`
+    if (kind === "attachments") return sql<{ item: unknown }[]>`
         SELECT attachment AS item
         FROM cards c
         CROSS JOIN LATERAL jsonb_array_elements(c.attachments) WITH ORDINALITY AS attachments(attachment,ordinality)
         WHERE c.id=${cardId} AND ordinality > ${offset}
         ORDER BY ordinality LIMIT ${limit + 1}
       `;
-      const truncated = rows.length > limit;
-      return {
-        kind: "items",
-        items: rows.slice(0, limit).map((row) => row.item as Record<string, unknown>),
-        next: truncated ? { offset: offset + limit } : null,
-        truncated,
-      };
-    }
-
     const afterTime = cursor && "timestamp" in cursor ? cursor.timestamp : null;
     const afterId = cursor && "timestamp" in cursor ? cursor.id : null;
     if (kind === "comments" || kind === "notes") {
       const notesOnly = kind === "notes";
-      return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+      return sql<RecordCursorRow[]>`
         SELECT id,card_id,author_kind,author_id,session_id,kind,body,item_id,question_id,delivered_at,created_at,attachment_refs,
           created_at::text AS cursor_time,id AS cursor_id
         FROM card_comments
@@ -244,20 +239,20 @@ export class CardMcpReadRepository {
           AND (${afterTime}::text IS NULL OR
             (created_at,id COLLATE "C") < (${afterTime}::text::timestamptz,${afterId}::text COLLATE "C"))
         ORDER BY created_at DESC,id COLLATE "C" DESC LIMIT ${limit + 1}
-      `);
+      `;
     }
     if (kind === "reports") {
-      return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+      return sql<RecordCursorRow[]>`
         SELECT id,card_id,title,format,body,session_id,created_at,attachment_refs,created_at::text AS cursor_time,id AS cursor_id
         FROM card_reports
         WHERE card_id=${cardId}
           AND (${afterTime}::text IS NULL OR
             (created_at,id COLLATE "C") < (${afterTime}::text::timestamptz,${afterId}::text COLLATE "C"))
         ORDER BY created_at DESC,id COLLATE "C" DESC LIMIT ${limit + 1}
-      `);
+      `;
     }
     if (kind === "questions_history") {
-      return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+      return sql<RecordCursorRow[]>`
         SELECT id,card_id,session_id,text,options,answer,asked_at,answered_at,answered_by,
           withdrawn_at,withdrawn_by_session_id,withdrawal_reason,
           title,kind,attachments,selected_option,revision,revised_at,
@@ -267,10 +262,10 @@ export class CardMcpReadRepository {
           AND (${afterTime}::text IS NULL OR
             (asked_at,id COLLATE "C") < (${afterTime}::text::timestamptz,${afterId}::text COLLATE "C"))
         ORDER BY asked_at DESC,id COLLATE "C" DESC LIMIT ${limit + 1}
-      `);
+      `;
     }
     if (kind === "sessions") {
-      return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+      return sql<RecordCursorRow[]>`
         SELECT session_id,card_id,display_name,node_id,agent_id,status,created_at,caller_session_id,updated_at,
           created_at::text AS cursor_time,session_id AS cursor_id
         FROM sessions
@@ -278,9 +273,9 @@ export class CardMcpReadRepository {
           AND (${afterTime}::text IS NULL OR
             (created_at,session_id COLLATE "C") < (${afterTime}::text::timestamptz,${afterId}::text COLLATE "C"))
         ORDER BY created_at DESC,session_id COLLATE "C" DESC LIMIT ${limit + 1}
-      `);
+      `;
     }
-    return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
+    return sql<RecordCursorRow[]>`
       SELECT id,payload_json->>'text' AS text,payload_json->>'turn' AS turn,payload_json->'ask' AS ask,payload_json->'system' AS system,
         created_at AS at,created_at::text AS cursor_time,id AS cursor_id
       FROM folder_operations
@@ -288,11 +283,11 @@ export class CardMcpReadRepository {
         AND (${afterTime}::text IS NULL OR
           (created_at,id COLLATE "C") < (${afterTime}::text::timestamptz,${afterId}::text COLLATE "C"))
       ORDER BY created_at DESC,id COLLATE "C" DESC LIMIT ${limit + 1}
-    `);
+    `;
   }
 
-  private async readCurrent(sql: RepositorySql, cardId: string, allowedFolderIds: readonly string[] | null): Promise<CardMcpCurrent> {
-    const row = (await sql<{
+  private currentQuery(sql: RepositorySql, cardId: string) {
+    return sql<{
       id: string; number: number | null; folder_id: string; title: string; status: string; archived: boolean; version: number;
       assignee_kind: string | null; assignee_agent_id: string | null; assignee_session_id: string | null; assignee_user_id: string | null;
       review_session_id: string | null; now: unknown; items: unknown; close_when: string; attachment_refs: unknown; blocked_kind: string | null; blocked_detail: string | null;
@@ -353,12 +348,33 @@ export class CardMcpReadRepository {
           'turn',o.payload_json->'turn','ask',o.payload_json->'ask','at',o.created_at) ORDER BY o.id COLLATE "C")::text
           FROM folder_operations o WHERE o.target_kind='card' AND o.target_id=c.id AND o.operation_type='update_card_now'),'[]')) AS fp_now_history
       FROM cards c WHERE c.id=${cardId}
-    `)[0];
-    if (!row) throw httpError(404, "Card not found");
-    const dependencies = (await readCardDependencies(sql,[cardId],allowedFolderIds)).get(cardId);
-    const links = await readCardLinks(sql,cardId,allowedFolderIds);
+    `;
+  }
+
+  private async snapshot(sql: RepositorySql, cardId: string, allowed: readonly string[] | null,
+    request?: PageRequest): Promise<CardMcpSnapshot> {
+    const cursor = request?.cursors.get("questions");
+    const queries: Record<string,Promise<Record<string,unknown>[]>> = {
+      questions: this.questionQuery(sql,cardId,request?.limit ?? 20,cursor && "timestamp" in cursor ? cursor : null),
+    };
+    if (request) for (const kind of request.include) {
+      queries[kind] = this.sectionQuery(sql,cardId,kind,request.limit,request.textLimit,request.cursors.get(kind) ?? null);
+    }
+    // The target CTE materializes fingerprints once. Only fixed section names become column names.
+    if (request?.previous) for (const kind of ["questions", ...CARD_MCP_READ_KINDS]) {
+      const query = queries[kind];
+      if (query) queries[kind] = sql`SELECT * FROM (${query}) page
+        WHERE ${sql.unsafe("target.fp_" + kind)} IS DISTINCT FROM ${request.previous[kind]!}`;
+    }
+    const open = await readCardOpen(sql,cardId,allowed,this.currentQuery(sql,cardId),queries,request?.actor,request?.presets);
+    if (!open) throw httpError(404,"Card not found","CARD_NOT_FOUND");
+    const { card: row, dependencies, links, rows } = open;
+    if (SYSTEM_FOLDER_IDS.includes(row.folder_id as (typeof SYSTEM_FOLDER_IDS)[number]))
+      throw httpError(404,"Card not found");
+    if (allowed !== null && !allowed.includes(row.folder_id))
+      throw httpError(403,"Folder access denied","FOLDER_ACCESS_DENIED");
     const fingerprint = createHash("md5").update(JSON.stringify([row.fp_card,row.outcome,dependencies,links])).digest("hex");
-    return {
+    const current: CardMcpCurrent = {
       card: {
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status,
         archived: row.archived, version: row.version, outcome: row.outcome, links, assignee_kind: row.assignee_kind,
@@ -380,10 +396,27 @@ export class CardMcpReadRepository {
         now_history: row.fp_now_history,
       },
     };
+    if (!request) return { sql, current };
+    const pages = new Map<string,CardMcpSectionPage>();
+    for (const [kind, records] of Object.entries(rows)) {
+      const position = request.cursors.get(kind);
+      const offset = position && "offset" in position ? position.offset : 0;
+      const limit = request.limit;
+      if (kind === "request" || kind === "brief") {
+        const text = String(records[0]?.text ?? "");
+        const next = offset + [...text].length;
+        const truncated = kind === "brief" && next < Number(records[0]?.total ?? 0);
+        pages.set(kind,{ kind:"text", text, truncated, nextOffset: truncated ? next : null });
+      } else if (kind === "attachments") {
+        const truncated = records.length > limit;
+        pages.set(kind,{ kind:"items", truncated, next: truncated ? {offset:offset+limit} : null,
+          items:records.slice(0,limit).map(row => row.item as Record<string,unknown>) });
+      } else pages.set(kind,this.recordPage(limit,records as RecordCursorRow[]));
+    }
+    return { sql, current, pages, transitions:open.allowedTransitions(current.card as CardRow) };
   }
 
-  private async readRecordPage(limit: number, fetch: () => Promise<RecordCursorRow[]>): Promise<CardMcpSectionPage> {
-    const rows = await fetch();
+  private recordPage(limit: number, rows: RecordCursorRow[]): CardMcpSectionPage {
     const truncated = rows.length > limit;
     const page = rows.slice(0, limit);
     const last = page.at(-1);
