@@ -1,9 +1,9 @@
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { expect, vi } from "vitest";
 import type {
   AutomationCatalog, AutomationRule, AutomationRun, FolderBindings, KillSwitchView, RuleDefinition, SerializedRevision,
 } from "../../../lib/automation-api";
-import { buttonByText, click, createDomView, enableReactAct, settleTicks, typeInto, type DomView } from "../../../tests/dom_test_helpers";
+import { click, createDomView, enableReactAct, settleTicks, type DomView } from "../../../tests/dom_test_helpers";
 
 import { SettingsLeaveConfirm } from "../../agent-settings/SettingsSaveBar";
 import { SettingsDraftContext, useSettingsDraftHost } from "../../config/settings-draft";

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactElement, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox, Input } from "@seosoyoung/soul-ui";
 import type {
@@ -6,12 +6,11 @@ import type {
   AutomationCatalog,
   AutomationTrigger,
   RuleDefinition,
-  ValidationIssue,
 } from "../../lib/automation-api";
 import { AutomationPredicateEditor } from "./AutomationPredicateEditor";
 import { ChoiceSelect } from "./automation-controls";
 import { catalogActionLabel, catalogEventLabel, catalogRoleLabel } from "./automation-labels";
-import { numberFrom, type MappedIssue } from "./automation-rule-model";
+import { numberFrom } from "./automation-rule-model";
 
 const TRIGGER_FIELDS = [
   "definition.trigger.type",
@@ -48,8 +47,8 @@ export function AutomationRuleSections({
   setDefinition: Dispatch<SetStateAction<RuleDefinition>>;
   advancedOpen: boolean;
   setAdvancedOpen: (open: boolean) => void;
-  fieldError: (path: string) => JSX.Element | null;
-  errorsUnder: (prefix: string, exclude?: string[]) => JSX.Element[];
+  fieldError: (path: string) => ReactElement | null;
+  errorsUnder: (prefix: string, exclude?: string[]) => ReactElement[];
 }) {
   const { t } = useTranslation();
   const eventOptions = catalog.events.map(item => ({ value: item.type, label: catalogEventLabel(t, item.type) }));

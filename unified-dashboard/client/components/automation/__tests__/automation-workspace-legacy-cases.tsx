@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { buttonByText, click, settleTicks, typeInto } from "../../../tests/dom_test_helpers";
+import { buttonByText, click, typeInto } from "../../../tests/dom_test_helpers";
 import {
   all, buttonIn, deferred, dialog, emitIntersect, FakeAutomation, makeRule, pickSelect, q, resetView, revision,
   rowByName, run, tab, view, waitUntil,
