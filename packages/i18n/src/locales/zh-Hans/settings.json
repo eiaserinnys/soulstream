@@ -653,5 +653,29 @@
   "startScreen": "首屏",
   "startScreenBoard": "卡片看板",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation"
+  "startScreenConstellation": "Constellation",
+  "nodeResourceAlerts": {
+    "title": "节点资源警告",
+    "generalTitle": "基本设置",
+    "enabled": "全部启用",
+    "cooldownMinutes": "重复提醒冷却(分钟)",
+    "cpuTitle": "CPU",
+    "memoryTitle": "RAM",
+    "diskTitle": "DISK",
+    "metricEnabled": "启用 {{metric}} 警告",
+    "usagePercentThreshold": "使用率阈值(%)",
+    "loadPerCoreThreshold": "每核 1 分钟负载",
+    "minAvailableGib": "最小可用量(GiB)",
+    "sustainedSeconds": "持续时间(秒)",
+    "recoveryMarginPercent": "恢复余量(%p)",
+    "restoreDefaults": "恢复默认值",
+    "loadError": "无法加载节点资源警告设置 ({{status}})。",
+    "loadFailed": "无法加载节点资源警告设置。",
+    "saveError": "无法保存节点资源警告设置 ({{status}})。",
+    "saveFailed": "无法保存节点资源警告设置。",
+    "invalid": "请检查输入值。",
+    "unused": "不使用",
+    "validationRange": "请将{{group}}的{{field}}设为 {{min}} 到 {{max}} 之间的值。",
+    "validationIntegerRange": "请将{{group}}的{{field}}设为 {{min}} 到 {{max}} 之间的整数。"
+  }
 }
