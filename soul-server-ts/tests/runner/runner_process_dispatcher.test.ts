@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Worker } from "node:worker_threads";
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -32,6 +33,8 @@ import {
   RunnerIpcRequestTimeoutError,
 } from "../../src/runner/runner_ipc_connection.js";
 import { RunnerParentOutbox } from "../../src/runner/runner_parent_outbox.js";
+import { RunnerParentSharedWorkerLostError } from "../../src/runner/runner_parent_storage_worker_client.js";
+import { RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH } from "../../src/runner/runner_parent_storage_protocol.js";
 import { ProcessFrameStream } from "../../src/runner/runner_process_frame_stream.js";
 import { RunnerProcessEngineProxy } from "../../src/runner/runner_process_engine_proxy.js";
 import { isClosedClaudeEngineFailure } from "../../src/runner/closed_engine_error.js";
@@ -665,6 +668,101 @@ describe("RunnerProcessDispatcher", () => {
     },
   );
 
+  it("refuses the replacement registration during initial parent outbox open", async () => {
+    const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
+    await seedOutbox(paths.databasePath);
+    const connectSocket = vi.fn();
+    const dispatcher = createDispatcher({
+      spawn: spawnInput(stateDirectory),
+      runnerProcess: { ...spawned, adopted: true },
+      openParentOutbox: async (...args) => {
+        await writeIdentity(paths, spawned.pid + 1);
+        return await RunnerParentOutbox.open(...args);
+      },
+      connectSocket,
+    });
+    try {
+      await expect(dispatcher["ready"]).rejects.toMatchObject({
+        code: RUNNER_PARENT_STORAGE_IDENTITY_MISMATCH,
+      });
+      expect(connectSocket).not.toHaveBeenCalled();
+    } finally {
+      await dispatcher.detachHost();
+    }
+  });
+
+  it("replays an accepted execute after another session times out on the shared worker", async () => {
+    const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
+    await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
+    const otherPaths = runnerProcessPaths(stateDirectory, "session-b");
+    await mkdir(otherPaths.sessionDirectory, { recursive: true });
+    await seedOutbox(otherPaths.databasePath);
+    const otherIdentity = pendingRunnerRegistrationIdentity("session-b", "sha-a");
+    await writeRunnerRegistrationIdentity(otherPaths.sessionDirectory, otherIdentity);
+    const other = await RunnerParentOutbox.open(otherPaths.databasePath, "session-b", {
+      sharedWorker: true,
+      expectedRegistrationId: otherIdentity.registrationId,
+    });
+    const execute = vi.fn<(commandId: string) => void>();
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, socket) => {
+      if (frame.kind === "execute") execute(frame.commandId);
+      await acknowledgeCommand(socket, frame.commandId);
+    });
+    const dispatcher = createDispatcher({
+      spawn: spawnInput(stateDirectory),
+      runnerProcess: { ...spawned, adopted: true },
+    });
+    try {
+      await dispatcher["ready"];
+      const outbox = dispatcher["outbox"];
+      const workerOf = (box: RunnerParentOutbox) => (box["client"] as unknown as { worker: Worker }).worker;
+      const worker = workerOf(outbox);
+      expect(workerOf(other)).toBe(worker);
+      const replayInFlight = deferred<void>();
+      const replaySucceeded = deferred<void>();
+      const read = outbox.readPendingIpcFrames.bind(outbox);
+      const replay = vi.spyOn(outbox, "readPendingIpcFrames").mockImplementation(async () => {
+        const frames = await read();
+        replaySucceeded.resolve();
+        return frames;
+      });
+      const post = worker.postMessage.bind(worker);
+      const stalled = vi.spyOn(worker, "postMessage").mockImplementation((message) => {
+        if (message.operation === "readBatch") return;
+        if (message.operation === "readPendingIpcFrames") {
+          replayInFlight.resolve();
+          return;
+        }
+        post(message);
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const timeout = other.readBatch().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(1);
+      const frames = collect(dispatcher.executeFrames(turnInput("hello")));
+      void frames.catch(() => {});
+      try {
+        await replayInFlight.promise;
+        expect(execute).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(await timeout).toBeInstanceOf(RunnerParentSharedWorkerLostError);
+      } finally {
+        vi.useRealTimers();
+        stalled.mockRestore();
+      }
+      await Promise.race([replaySucceeded.promise, frames]);
+      expect(replay).toHaveBeenCalledTimes(2);
+      const commandId = execute.mock.calls[0]![0];
+      expect(dispatcher["activeExecution"]?.commandId).toBe(commandId);
+      await endpoint.currentConnection!.send(executionEndedControlFrame(commandId));
+      await expect(frames).resolves.toEqual([]);
+      expect(execute).toHaveBeenCalledTimes(1);
+    } finally {
+      await dispatcher.detachHost();
+      await other.close();
+      await endpoint.close();
+    }
+  });
+
   it("closes a real shared parent outbox that finishes opening after detach", async () => {
     const { stateDirectory, paths, spawned } = await spawnedInitializationFixture();
     await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
@@ -955,6 +1053,41 @@ describe("RunnerProcessDispatcher", () => {
     expect(mutations).toEqual(["host:observe"]);
     expect(receipts.filter((value) => value === "host:observe")).toHaveLength(1);
     expect(responses.filter((value) => value === "host:observe")).toHaveLength(1);
+  });
+
+  it("holds the offline writer lock while an in-flight open finishes during detach", async () => {
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath);
+    const release = vi.spyOn(RunnerWriterLock.prototype, "release");
+    const opening = deferred<void>();
+    const finishOpen = deferred<void>();
+    const open = RunnerSqliteEventOutbox.open.bind(RunnerSqliteEventOutbox);
+    const spy = vi.spyOn(RunnerSqliteEventOutbox, "open").mockImplementationOnce(async (...args) => {
+      opening.resolve();
+      await finishOpen.promise;
+      return await open(...args);
+    });
+    const dispatcher = createDispatcher({
+      spawn: spawnInput(stateDirectory),
+      runnerProcess: null,
+      offlineExisting: true,
+    });
+    try {
+      await opening.promise;
+      const detaching = dispatcher.detachHost();
+      try {
+        await expect(inspectRunnerWriterLock(paths.lockPath)).resolves.toMatchObject({ kind: "held" });
+        expect(release).not.toHaveBeenCalled();
+      } finally {
+        finishOpen.resolve();
+        await detaching;
+      }
+      await expect(inspectRunnerWriterLock(paths.lockPath)).resolves.toMatchObject({ kind: "free" });
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      release.mockRestore();
+      spy.mockRestore();
+    }
   });
 
   it("releases an offline writer lock even when an earlier cleanup step throws", async () => {
@@ -1846,7 +1979,7 @@ describe("RunnerProcessDispatcher", () => {
     });
     lifecycle.finish("execute-old", "completed", "2026-08-11T00:00:02.000Z");
     lifecycle.close();
-    await writeIdentity(paths, 1001);
+    const spawned = await spawnedProcessForTest(paths);
     let followupCommandId: string | undefined;
     const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       if (frame.kind !== "execute") return;
@@ -1856,7 +1989,7 @@ describe("RunnerProcessDispatcher", () => {
     });
     const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
-      runnerProcess: { ...spawnedProcess(paths, 1001, "registration-a"), adopted: true },
+      runnerProcess: { ...spawned, adopted: true },
     });
 
     await expect(dispatcher.prepareExecutionIdentity("owner-old")).resolves.toMatchObject({

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as timers from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,8 @@ import type {
   EventOutboxAppendInput,
   EventOutboxRecord,
 } from "../../src/upstream/event_outbox.js";
+
+vi.mock("node:timers/promises", { spy: true });
 
 const { DatabaseSync } = createRequire(import.meta.url)(
   "node:sqlite",
@@ -195,9 +198,15 @@ describe("RunnerParentOutbox worker boundary", () => {
       vi.useRealTimers();
       stalled.mockRestore();
     }
-    const started = performance.now();
-    await left.readBatch();
-    expect(performance.now() - started).toBeGreaterThanOrEqual(90);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(RunnerParentStorageWorkerClient["lastLossAt"]);
+    const delay = vi.mocked(timers.setTimeout);
+    delay.mockClear();
+    try {
+      await left.readBatch();
+      expect(delay).toHaveBeenCalledWith(100);
+    } finally {
+      clock.mockRestore();
+    }
     await workerOf(left).terminate();
     await left.readBatch();
     await workerOf(left).terminate();

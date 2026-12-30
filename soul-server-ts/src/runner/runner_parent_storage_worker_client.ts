@@ -82,6 +82,13 @@ const WORKER_ENTRY_CANDIDATES = [
   "./runner_parent_storage_worker_entry.ts",
 ];
 
+export class RunnerParentSharedWorkerLostError extends Error {
+  constructor(cause: Error) {
+    super(cause.message, { cause });
+    this.name = "RunnerParentSharedWorkerLostError";
+  }
+}
+
 export class RunnerParentStorageWorkerClient {
   private static shared: Worker | undefined;
   private static consecutiveLosses = 0;
@@ -399,7 +406,8 @@ export class RunnerParentStorageWorkerClient {
         void worker.terminate().catch(() => {});
         const clients = [...pool.clients.values()];
         pool.clients.clear();
-        for (const client of clients) client.fail(error);
+        const loss = new RunnerParentSharedWorkerLostError(error);
+        for (const client of clients) client.fail(loss);
       };
       pool.loseShared = lost;
       worker.on("error", error => lost(new Error("runner parent storage worker failed", { cause: error })));

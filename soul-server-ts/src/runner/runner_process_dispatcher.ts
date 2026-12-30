@@ -45,6 +45,7 @@ import {
 import { RunnerHostCallIdempotency } from "./runner_host_call_idempotency.js";
 import { releaseRunnerHostResources } from "./runner_host_resource_cleanup.js";
 import { RunnerParentOutbox } from "./runner_parent_outbox.js";
+import { RunnerParentSharedWorkerLostError } from "./runner_parent_storage_worker_client.js";
 import {
   type RunnerIpcConnection,
 } from "./runner_ipc_connection.js";
@@ -547,6 +548,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     this.closed = true;
     this.detached = true;
     this.abortRequestLifetimes(new Error("Runner host detached"));
+    if (this.options.offlineExisting) await Promise.allSettled([this.ready]);
     await this.releaseHostResources("detach");
   }
 
@@ -664,7 +666,11 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       this.outbox = await (this.options.openParentOutbox ?? RunnerParentOutbox.open)(
         spawned.paths.databasePath,
         this.spawnInput.sessionId,
-        { ...this.parentOutboxOptions(), sharedWorker: true },
+        {
+          ...this.parentOutboxOptions(),
+          sharedWorker: true,
+          expectedRegistrationId: spawned.registrationId,
+        },
       );
       if (this.detached) return await this.releaseHostResources("detach");
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
@@ -1337,8 +1343,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private async replayPendingFrames(): Promise<void> {
     const execution = this.activeExecution;
     if (!this.outbox || !execution) return;
-    await this.ensurePump();
-    const pending = await this.outbox.readPendingIpcFrames();
+    const outbox = this.outbox;
+    await this.retryReplayRead(() => this.ensurePump());
+    if (this.activeExecution !== execution || this.outbox !== outbox) return;
+    const pending = await this.retryReplayRead(() => outbox.readPendingIpcFrames());
     for (const entry of pending) {
       // The storage worker answers a message round trip later, so this read can
       // land after the next execution is installed and describe rows the host
@@ -1346,8 +1354,19 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       // and the new execution's own replay reads them fresh.
       if (this.activeExecution !== execution) return;
       if (!this.pushActiveFrame(entry.frame, entry.frame_seq)) continue;
-      const record = await this.outbox.readRecord(entry.outbox_source_seq);
+      const record = await this.retryReplayRead(() => outbox.readRecord(entry.outbox_source_seq));
+      if (this.activeExecution !== execution) return;
       if (record) this.latestPendingRecord = record;
+    }
+  }
+
+  private async retryReplayRead<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof RunnerParentSharedWorkerLostError)) throw error;
+      // The client verifies the pinned registration and stream when it reopens.
+      return await read();
     }
   }
 

@@ -107,7 +107,7 @@ export class RunnerSqliteEventOutbox {
     readonly databasePath: string,
     private bootstrap: RunnerBootstrapRecord | null,
     private acknowledgedThrough: number,
-    private readonly registrationId: string | undefined,
+    readonly registrationId: string | undefined,
     private readonly legacyRegistrationRequired: boolean,
     private readonly options: RunnerSqliteEventOutboxOptions,
   ) {}
@@ -163,7 +163,7 @@ export class RunnerSqliteEventOutbox {
           label: "runner outbox snapshot recovery",
         }, () => recover(database))
         : recover(database);
-      const registrationId = await readOutboxRegistrationId(databasePath, recovered.bootstrap);
+      const registrationId = await readOutboxRegistrationId(databasePath, recovered.bootstrap, options.sessionId);
       return new RunnerSqliteEventOutbox(
         database,
         databasePath,
@@ -1073,10 +1073,11 @@ export class RunnerSqliteEventOutbox {
 async function readOutboxRegistrationId(
   databasePath: string,
   bootstrap: RunnerBootstrapRecord | null,
+  sessionId?: string,
 ): Promise<string | undefined> {
   const identity = await readRunnerRegistrationIdentity(dirname(databasePath));
   if (!identity) return undefined;
-  if (bootstrap && identity.sessionId !== bootstrap.session_id) {
+  if (identity.sessionId !== (bootstrap?.session_id ?? sessionId ?? identity.sessionId)) {
     throw new Error("runner registration sidecar session differs from SQLite bootstrap");
   }
   return identity.registrationId;
