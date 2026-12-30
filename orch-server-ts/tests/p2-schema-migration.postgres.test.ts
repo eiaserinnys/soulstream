@@ -1081,11 +1081,21 @@ it("checks summary form types and retains invocation data after profile and sess
   }
 }, 60000);
 
-it.each(["fresh", "upgraded"])("enforces Claude account ownership on the %s schema", async (setup) => {
+it.each(["fresh", "upgraded", "partial"])("enforces Claude account ownership on the %s schema", async (setup) => {
   const { sql, cleanup } = await openIsolatedPostgres();
   try {
+    const constraints = () => sql`
+      SELECT conname, pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint WHERE conrelid = 'claude_central_accounts'::regclass
+      ORDER BY conname`;
+    const freshConstraints = await constraints();
     if (setup === "upgraded") {
       await sql`ALTER TABLE claude_central_accounts DROP COLUMN owner_user_id, DROP COLUMN kind`;
+    } else if (setup === "partial") {
+      await sql`ALTER TABLE claude_central_accounts
+        DROP CONSTRAINT claude_central_accounts_kind_check,
+        DROP CONSTRAINT claude_central_accounts_kind_owner_check,
+        DROP CONSTRAINT claude_central_accounts_owner_user_id_fkey`;
     }
     const [legacy] = await sql`INSERT INTO claude_central_accounts (id, email, plan, priority)
       VALUES (gen_random_uuid(), 'team@test', 'max', 10) RETURNING *`;
@@ -1094,6 +1104,7 @@ it.each(["fresh", "upgraded"])("enforces Claude account ownership on the %s sche
     );
     await sql.unsafe(migration);
     await sql.unsafe(migration);
+    expect(await constraints()).toEqual(freshConstraints);
     expect(await sql`SELECT * FROM claude_central_accounts`).toEqual([
       { ...legacy, kind: "team", owner_user_id: null },
     ]);
