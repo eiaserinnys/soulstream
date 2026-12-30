@@ -41,11 +41,14 @@ try {
     throw new Error(`runner release id is not a content hash: ${release.release_id}`);
   }
   const entries = (await readdir(release.release_root)).sort();
+  const chunks = (await readdir(join(distRoot, "runner"))).filter(name => /^chunk-[\w-]+\.js$/.test(name)).sort();
+  if (!chunks.length) throw new Error("missing split runner chunks");
   const expectedArtifacts = [
     "package.json",
     "runner_entry.js",
     "session-netns-helper.py",
     "session_netns_network.py",
+    ...chunks,
   ];
   const expected = [".runner-release.json", ...expectedArtifacts.slice().sort()];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) {

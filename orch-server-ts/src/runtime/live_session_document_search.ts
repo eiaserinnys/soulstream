@@ -53,7 +53,8 @@ export class LiveSessionDocumentSearch {
     const deadlineAt = startedAt + DOCUMENT_INDEX_INITIALIZATION_TIMEOUT_MS;
     const activeQuery: ActiveQuery = {};
     const signal = new AbortController().signal;
-    const connection = await this.connectionFactory.open(DOCUMENT_INDEX_INITIALIZATION_TIMEOUT_MS);
+    const factory = this.connectionFactory.indexInitialization ?? this.connectionFactory;
+    const connection = await factory.open(DOCUMENT_INDEX_INITIALIZATION_TIMEOUT_MS);
     try {
       await connection.sql.setStatementTimeout?.(DOCUMENT_INDEX_INITIALIZATION_TIMEOUT_MS);
       const sessions = await runSearchQuery(activeQuery, () => connection.sql`

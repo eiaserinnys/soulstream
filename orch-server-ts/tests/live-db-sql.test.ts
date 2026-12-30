@@ -247,7 +247,7 @@ describe("live Postgres SQL resolver", () => {
         now = 1_050;
         await runQuery(() => sql``);
       }, 1_100);
-      expect(factory.open).toHaveBeenCalledWith(100);
+      expect(factory.open).toHaveBeenCalledWith(100, expect.any(AbortSignal));
       expect(setStatementTimeout.mock.calls).toEqual([[100], [50]]);
       expect(close).toHaveBeenCalledOnce();
     } finally {

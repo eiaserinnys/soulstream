@@ -11,6 +11,7 @@ export function buildMcpServerOptions(
   if (!env.MCP_ENABLED) return undefined;
   return {
     runtime,
+    ...(env.SOUL_RUNNER_STATE_DIR ? { runnerStateDirectory: env.SOUL_RUNNER_STATE_DIR } : {}),
     path: env.MCP_PATH,
     auth: {
       requireAuth: env.MCP_REQUIRE_AUTH,

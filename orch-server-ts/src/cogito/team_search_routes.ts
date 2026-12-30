@@ -14,10 +14,14 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
     const { q = "", limit = "20" } = request.query as Record<string, unknown>;
     if (typeof q !== "string" || typeof limit !== "string" || !/^\d+$/.test(limit) || Number(limit) < 1)
       return reply.code(400).send({ detail: "Expected a query and a positive limit" });
+    const disconnected = () => request.raw.aborted || reply.raw.destroyed;
+    if (disconnected()) return reply;
     const deadline = Date.now() + 14900;
     const controller = new AbortController();
-    const abort = () => controller.abort();
-    reply.raw.once("close", abort);
+    const disconnect = () => controller.abort();
+    const onClose = () => { if (!reply.raw.writableFinished) disconnect(); };
+    request.raw.once("aborted", disconnect);
+    reply.raw.once("close", onClose);
     const run = async () => {
       const person = await options.person(request);
       if (!person) return null;
@@ -46,17 +50,21 @@ export function registerTeamSearch(app: FastifyInstance, options: TeamSearchOpti
     const stop = setTimeout(() => controller.abort(), 14900);
     try {
       const result = await Promise.race([run(), expired]);
+      if (disconnected()) return reply;
       if (result === null) return reply.code(401).send({ detail: "Sign in required" });
       if (!result) return reply.code(504).send({ detail: "Search timed out" });
       return result;
     } catch (error) {
+      if (disconnected()) return reply;
+      if (controller.signal.aborted) return reply.code(504).send({ detail: "Search timed out" });
       if (isPostgresStatementTimeout(error))
         return reply.code(504).send({ detail: "Search timed out" });
       throw error;
     } finally {
       clearTimeout(timer!);
       clearTimeout(stop);
-      reply.raw.off("close", abort);
+      request.raw.off("aborted", disconnect);
+      reply.raw.off("close", onClose);
     }
   });
 }

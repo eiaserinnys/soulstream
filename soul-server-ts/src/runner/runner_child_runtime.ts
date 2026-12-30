@@ -6,7 +6,7 @@
 import type { Logger } from "pino";
 
 import { shouldPersistEvent } from "../db/event_persistence.js";
-import type { SSEEventPayload } from "../engine/protocol.js";
+import type { EnginePort, SSEEventPayload } from "../engine/protocol.js";
 import type { EventOutboxSessionEffect } from "../upstream/event_outbox.js";
 import { executionEndedControlFrame, outboxAvailableControlFrame, type RunnerCommandFrame, type RunnerEventFrame, type RunnerFrame } from "./frame_protocol.js";
 import {
@@ -91,7 +91,7 @@ export class RunnerChildRuntime {
     private readonly config: RunnerChildConfig,
     private readonly logger: Logger,
     private readonly deps: {
-      createEngine: typeof createRunnerChildEngine;
+      createEngine: (...args: Parameters<typeof createRunnerChildEngine>) => EnginePort | Promise<EnginePort>;
     } = { createEngine: createRunnerChildEngine },
   ) {
     this.closedPromise = new Promise((resolve) => {
@@ -152,7 +152,7 @@ export class RunnerChildRuntime {
     const host = new RunnerHostRequestClient(() => this.endpoint.currentConnection);
     this.host = host;
     this.dispatcher = new InProcessRunnerCommandDispatcher(
-      this.deps.createEngine(this.config, host, this.logger),
+      await this.deps.createEngine(this.config, host, this.logger),
       { onFrameDropped: (drop) => this.logDroppedFrame(drop) },
       this.interventionReceipts,
     );

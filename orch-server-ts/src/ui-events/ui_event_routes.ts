@@ -81,9 +81,10 @@ export type UiEventRepository = {
   readonly readConfig: () => Promise<UiEventCollectionConfig>;
   /** 저장된 event_id만 돌려준다. 중복(ON CONFLICT)은 빠진다. */
   readonly insertBatch: (rows: readonly UiEventRow[]) => Promise<readonly string[]>;
-  readonly query: (query: UiEventQuery) => Promise<readonly StoredUiEvent[]>;
+  readonly query: (query: UiEventQuery, signal?: AbortSignal) => Promise<readonly StoredUiEvent[]>;
   readonly listInstalls: (
     query: { readonly userEmail: string; readonly from: string; readonly to: string },
+    signal?: AbortSignal,
   ) => Promise<readonly UiEventInstall[]>;
   /** 30일 지난 행을 상한을 두고 지운다. 호출 주기는 호출자가 정한다. */
   readonly pruneExpired: () => Promise<number>;
@@ -132,11 +133,13 @@ export function registerUiEventRoutes(
     if (identity === undefined) return reply;
     const range = parseRange(request.query);
     if (!range.ok) return reply.code(422).send({ detail: range.reason });
-    const installs = await options.repository.listInstalls({
-      userEmail: identity.email,
-      from: range.from,
-      to: range.to,
-    });
+    const installs = await readUntilDisconnect(request, reply, signal =>
+      options.repository.listInstalls({
+        userEmail: identity.email,
+        from: range.from,
+        to: range.to,
+      }, signal));
+    if (!installs) return reply;
     return reply.send({ installs });
   });
 
@@ -147,10 +150,12 @@ export function registerUiEventRoutes(
     if (!parsed.ok) return reply.code(422).send({ detail: parsed.reason });
 
     // limit+1을 읽어 다음 페이지 존재 여부를 판정한다.
-    const rows = await options.repository.query({
-      ...parsed.value,
-      limit: parsed.value.limit + 1,
-    });
+    const rows = await readUntilDisconnect(request, reply, signal =>
+      options.repository.query({
+        ...parsed.value,
+        limit: parsed.value.limit + 1,
+      }, signal));
+    if (!rows) return reply;
     const hasMore = rows.length > parsed.value.limit;
     const events = hasMore ? rows.slice(0, parsed.value.limit) : rows;
     const last = events[events.length - 1];
@@ -382,4 +387,26 @@ function isoTimestamp(value: unknown): string | undefined {
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+async function readUntilDisconnect<T>(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T | undefined> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const close = () => { if (!reply.raw.writableFinished) abort(); };
+  if (request.raw.aborted || reply.raw.destroyed) return;
+  request.raw.once("aborted", abort);
+  reply.raw.once("close", close);
+  try {
+    const result = await read(controller.signal);
+    if (!controller.signal.aborted) return result;
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    request.raw.off("aborted", abort);
+    reply.raw.off("close", close);
+  }
 }

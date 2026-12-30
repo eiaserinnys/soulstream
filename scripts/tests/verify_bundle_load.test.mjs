@@ -25,7 +25,9 @@ test("checks chunks in a build directory without running its entry", async () =>
   try {
     await writeFile(join(directory, "package.json"), '{"type":"module"}');
     await writeFile(join(directory, "main.js"), 'throw new Error("entry executed")');
+    await writeFile(join(directory, "runner_entry.js"), 'throw new Error("runner executed")');
     await copyFile(fixture("valid"), join(directory, "chunk-valid.js"));
+    await writeFile(join(directory, "chunk-adapter.js"), 'import "./chunk-valid.js"');
     let result = spawnSync(process.execPath, [checker, directory], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     await copyFile(fixture("broken"), join(directory, "chunk-broken.js"));
