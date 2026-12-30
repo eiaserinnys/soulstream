@@ -8,7 +8,7 @@ import {
   useIsMobile,
   useLiquidLens,
 } from "@seosoyoung/soul-ui";
-import { Gauge, House, Orbit, Search } from "lucide-react";
+import { Gauge, House, Orbit, Search, Workflow } from "lucide-react";
 
 import { ConfigButton } from "../components/ConfigButton";
 import { navigateDashboard } from "../dashboard-navigation";
@@ -73,6 +73,7 @@ export function V3GlobalToolbar({
           : <span aria-hidden="true" className="text-base leading-none">⌂</span>}
       </DashboardIconCap> : null}
       {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
+      <ProcessControlEntry appearance={appearance}/>
       {sessionAction}
       {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance}/>}
       {onToggleUsage && showWeeklyUsage !== undefined ? <DashboardIconCap appearance={appearance} label={t("sessions.weeklyUsage")}
@@ -111,6 +112,7 @@ export function V3GlobalToolbar({
       <div className="dashboard-toolbar-actions">
         <PersistentSessionEntry/>
         {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
+        <ProcessControlEntry appearance={appearance}/>
         <AtomDashboardButton url={atomHref} appearance={appearance}/>
         <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} />
         {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance} />}
@@ -124,6 +126,15 @@ function ConstellationEntry({ appearance }: { appearance: "default" | "bare" }) 
   return (
     <DashboardIconCap appearance={appearance} label={t("sessions.constellation")} tooltip={t("sessions.constellationMode")} data-testid="constellation-entry" onClick={() => navigateDashboard('/constellation')}>
       <Orbit className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true"/>
+    </DashboardIconCap>
+  );
+}
+
+function ProcessControlEntry({ appearance }: { appearance: "default" | "bare" }) {
+  const { t } = useTranslation();
+  return (
+    <DashboardIconCap appearance={appearance} label={t("automation.processControl.entry")} tooltip={t("automation.processControl.entryTooltip")} data-testid="process-control-entry" onClick={() => navigateDashboard('/process')}>
+      <Workflow className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true"/>
     </DashboardIconCap>
   );
 }
