@@ -8,7 +8,7 @@ export type CreateLinkedCardInput = {
   title: string;
   request: string;
   assigneeAgentId: string;
-  linkType: "escalation";
+  linkType: "escalation" | "advise";
   returnOn: readonly ("done" | "cancelled")[];
   automationContext: AutomationContext;
 };
@@ -45,7 +45,7 @@ export async function executeCreateLinkedCard(input: {
   sql: Sql;
   cards: LinkedCardCreator;
   runId: string;
-  action: Action;
+  action: Extract<Action, { type: "create_linked_card" }>;
   context: AutomationContext;
   event: CreateLinkedCardEvent;
   sourceCardId: string;
