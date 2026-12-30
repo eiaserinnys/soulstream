@@ -156,8 +156,12 @@ export class SessionMutationRepository {
       const reviewPolicy = hasCentralCallerInfo
         ? await readSessionReviewPolicy(sql, { lock: "share" })
         : undefined;
-      const review = reviewPolicy
-        ? evaluateInitialSessionReview(sanitizedInput.callerInfo, reviewPolicy)
+      const [summaryLaunch] = await sql<{ owner_id: string }[]>`
+        SELECT user_ids[1] AS owner_id FROM steering_launch_invokers
+        WHERE launch_kind = 'session' AND launch_id = ${summaryLaunchPrefix + sanitizedInput.sessionId}
+      `;
+      const review = summaryLaunch ? { reviewRequired: false, reviewState: "not_required" as const }
+        : reviewPolicy ? evaluateInitialSessionReview(sanitizedInput.callerInfo, reviewPolicy)
         : {
             reviewRequired: sanitizedInput.reviewRequired ?? false,
             reviewState: sanitizedInput.reviewState ?? "not_required",
@@ -178,12 +182,10 @@ export class SessionMutationRepository {
             ${sanitizedInput.callerInfo?.email ?? null}::text
         )
       `;
-      await sql`
-        UPDATE sessions s SET summary_run = true, agent_owner_user_id = launch.user_ids[1],
+      if (summaryLaunch) await sql`
+        UPDATE sessions SET summary_run = true, agent_owner_user_id = ${summaryLaunch.owner_id},
           notify_completion = false
-        FROM steering_launch_invokers launch
-        WHERE s.session_id = ${sanitizedInput.sessionId}
-          AND launch.launch_kind = 'session' AND launch.launch_id = ${summaryLaunchPrefix + sanitizedInput.sessionId}
+        WHERE session_id = ${sanitizedInput.sessionId}
       `;
       if (sanitizedInput.callerSessionId) {
         await captureSteeringLaunchInvokers(sql, "session", sanitizedInput.sessionId, sanitizedInput.callerSessionId);

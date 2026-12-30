@@ -1,3 +1,5 @@
+import type { FastifyRequest } from "fastify";
+import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
 import { requireTurn } from "../src/session/turn_access.js";
@@ -22,7 +24,9 @@ it("filters links against the invoking person's live permissions and protects au
         ('summary-owner@example.test', true), ('summary-caller@example.test', false),
         ('summary-admin@example.test', true) RETURNING id
     `;
-    await sql`INSERT INTO system_settings (setting_key, value, updated_by) VALUES ('multi_user', '{"enabled":true}', 'summary-owner@example.test')
+    await sql`INSERT INTO system_settings (setting_key, value, updated_by) VALUES
+      ('multi_user', '{"enabled":true}', 'summary-owner@example.test'),
+      ('session_review_policy', '{"source_allowlist":["system"]}', 'summary-owner@example.test')
       ON CONFLICT (setting_key) DO UPDATE SET value = excluded.value`;
     await sql`INSERT INTO folders (id, name) VALUES ('secret-folder', 'Secret')`;
     await sql`INSERT INTO agent_profiles (agent_id, name, owner_user_id, summary_mode, summary_result_form)
@@ -45,9 +49,24 @@ it("filters links against the invoking person's live permissions and protects au
         callerInfo: { source: "system", email: "summary-owner@example.test" },
       });
       expect(await reads.getSession(sessionId)).toMatchObject({
-        summary_run: true, agent_owner_user_id: owner!.id, notify_completion: false,
+        summary_run: true, agent_owner_user_id: owner!.id, notify_completion: false, review_required: false,
       });
       await expect(requireTurn({ restricted: false }, reads, sessionId)).rejects.toMatchObject({ statusCode: 403 });
+      const guard = createSessionResourceAccessProvider({
+        accessProvider: { resolveAccess: async () => ({ restricted: true, allowedFolderIds: [""] }) },
+        repository: {
+          listFoldersForAccess: async () => [],
+          getSessionAccessRecord: async id => {
+            const row = await reads.getSession(id);
+            return row && { sessionId: id, folderId: row.folder_id, summaryRun: row.summary_run,
+              summaryOwnerId: row.agent_owner_user_id };
+          },
+        },
+      });
+      const request = (method: string) => ({ method }) as FastifyRequest;
+      await expect(guard.requireSessionAccess({ sessionId, request: request("GET") })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(guard.requireSessionAccess({ sessionId, request: request("GET"), verifiedAccess: { restricted: false } })).resolves.toBeUndefined();
+      await expect(guard.requireSessionAccess({ sessionId, request: request("POST"), verifiedAccess: { restricted: false } })).rejects.toMatchObject({ statusCode: 403 });
       const list = await reads.listSessionsSummary({
         limit: 20, offset: 0, allowedFolderIds: [""], summaryViewerId: caller!.id,
       });
