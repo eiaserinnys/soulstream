@@ -1,4 +1,4 @@
-import type { UsageSummaryProvider, UsageSummaryProviderName, UsageSummarySnapshot } from "./usage-summary";
+import type { UsageSummaryProvider, UsageSummaryProviderName, UsageSummaryQuota, UsageSummarySnapshot } from "./usage-summary";
 
 const severity = [
   "authenticated", "not_configured", "rate_limited", "stale",
@@ -18,6 +18,17 @@ export type AiLivenessInput = {
   providerForPreset: (nodeId: string, preset: string) => UsageSummaryProviderName | undefined;
 };
 
+function executionQuotasExhausted(quotas: readonly UsageSummaryQuota[], nowMs: number): boolean {
+  const execution = quotas.filter(quota => quota.purpose === undefined || quota.purpose === "execution");
+  const common = execution.filter(quota => quota.model === null);
+  const exhausted = (quota: UsageSummaryQuota) => quota.remainingPercent !== null
+    && quota.remainingPercent <= 0
+    && (quota.resetAt === null || quota.resetAt * 1000 > nowMs);
+  return common.length > 0
+    ? common.some(exhausted)
+    : execution.length > 0 && execution.every(exhausted);
+}
+
 function classify(
   usage: UsageSummaryProvider,
   connected: boolean,
@@ -33,8 +44,6 @@ function classify(
   const limitRejectedUntil = Date.parse(usage.limitRejectedUntil ?? "") > nowMs
     ? usage.limitRejectedUntil ?? null
     : null;
-  const quotas = usage.quotas.filter(quota =>
-    quota.purpose === undefined || quota.purpose === "execution");
   let state: AiLivenessState;
   if (!connected) state = "disconnected";
   else if (usage.authRequired || (usage.unavailable && usage.status !== "not_configured")
@@ -43,8 +52,7 @@ function classify(
   else if ((usage.status === "not_configured" || poolAccounts?.length === 0) && relogin === 0) state = "not_configured";
   else if (usage.status === "error") state = "error";
   else if (usage.stale ?? nodeStale) state = "stale";
-  else if (quotas.length > 0 && quotas.every(quota => quota.remainingPercent === 0
-    && (quota.resetAt === null || quota.resetAt * 1000 > nowMs))) state = "rate_limited";
+  else if (executionQuotasExhausted(usage.quotas, nowMs)) state = "rate_limited";
   else state = "authenticated";
   return { state, limitRejectedUntil, accounts: usage.mode === "pool" ? { live, total: enabled.length, relogin } : null };
 }
@@ -61,7 +69,7 @@ export function deriveAiLiveness(input: AiLivenessInput) {
   const rows = (input.summary?.nodes ?? []).flatMap(node =>
     (Object.keys(node.providers) as UsageSummaryProviderName[]).flatMap(backend => {
       const usage = node.providers[backend];
-      if (!usage || !(input.isAdmin || usage.can_use === true || usage.can_manage === true)) return [];
+      if (!usage || !(input.isAdmin || backend === "opencode_go" || usage.can_use === true || usage.can_manage === true)) return [];
       const matching = targets.filter(target => target.nodeId === node.nodeId && target.backend === backend);
       const classified = classify(usage, input.connectedNodeIds.has(node.nodeId), backend, input.nowMs, node.stale);
       return [{

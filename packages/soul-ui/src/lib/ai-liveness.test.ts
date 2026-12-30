@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveAiLiveness, type AiLivenessInput } from "./ai-liveness";
-import type { UsageSummaryProvider } from "./usage-summary";
+import type { UsageSummaryProvider, UsageSummaryQuota } from "./usage-summary";
 
 const live: UsageSummaryProvider = {
   status: "auto", can_use: true, weeklyRemainingPercent: null, weeklyResetAt: null,
@@ -10,7 +10,7 @@ const nowMs = Date.parse("2026-12-30T00:00:00Z");
 function classify(
   claude: UsageSummaryProvider,
   overrides: Partial<AiLivenessInput> = {},
-  antigravity: UsageSummaryProvider | null = null,
+  otherProviders: Partial<Record<"antigravity" | "opencode_go", UsageSummaryProvider>> = {},
 ) {
   return deriveAiLiveness({
     nowMs, connectedNodeIds: new Set(["local"]), isAdmin: false, cards: [],
@@ -19,14 +19,46 @@ function classify(
       generatedAt: "", collectedAt: null,
       nodes: [{
         nodeId: "local", stale: false, staleSince: null, fetchedAt: null,
-        providers: { claude, codex: { ...live, status: "not_configured" }, antigravity, opencode_go: null },
+        providers: { claude, codex: { ...live, status: "not_configured" }, antigravity: null, opencode_go: null, ...otherProviders },
       }],
     },
     ...overrides,
   });
 }
 
+function quota(model: string | null, remainingPercent: number, resetAt: number | null = null): UsageSummaryQuota {
+  return { id: model ?? "shared", label: model ?? "shared", window: null, model, remainingPercent, resetAt };
+}
+
 describe("deriveAiLiveness", () => {
+  it("treats any exhausted common execution window as limiting", () => {
+    expect(classify({ ...live, quotas: [quota(null, 0), quota(null, 82)] }).state).toBe("rate_limited");
+    expect(classify({ ...live, quotas: [quota(null, 0, nowMs / 1000 - 1), quota(null, 82)] }).state)
+      .toBe("authenticated");
+    const review = { ...quota(null, 0), purpose: "code_review" as const };
+    expect(classify({ ...live, quotas: [review, quota(null, 82)] }).state).toBe("authenticated");
+  });
+
+  it("requires every model window to be exhausted when only model windows exist", () => {
+    expect(classify({ ...live, quotas: [quota("a", 0), quota("b", 82)] }).state).toBe("authenticated");
+    expect(classify({ ...live, quotas: [quota("a", 0), quota("b", -1)] }).state).toBe("rate_limited");
+    expect(classify({ ...live, quotas: [quota("a", 0), quota("b", 0, nowMs / 1000 - 1)] }).state)
+      .toBe("authenticated");
+  });
+
+  it("shows OpenCode Go and its queued cards to non-admin viewers without permission flags", () => {
+    const { can_use: _canUse, ...opencodeGo } = live;
+    const result = classify(live, {
+      cards: [{ status: "queued", nodeId: "local", modelPreset: "go" }],
+      providerForPreset: (_, preset) => preset === "go" ? "opencode_go" : undefined,
+    }, { opencode_go: { ...opencodeGo, quotas: [quota(null, 0), quota(null, 82)] } });
+    expect(result.state).toBe("rate_limited");
+    expect(result.providers).toContainEqual(expect.objectContaining({
+      backend: "opencode_go", state: "rate_limited", queuedCount: 1,
+    }));
+    expect(result.queuedCount).toBe(1);
+  });
+
   it.each([
     [{}, "authenticated"],
     [{ limitRejectedUntil: "2026-12-31T00:00:00Z" }, "rate_limited"],
@@ -41,12 +73,12 @@ describe("deriveAiLiveness", () => {
 
   it("keeps an unused Antigravity unavailable sample out of the live rollup", () => {
     const unavailable = { ...live, unavailable: true as const, status: "not_configured" as const };
-    const result = classify(live, {}, unavailable);
+    const result = classify(live, {}, { antigravity: unavailable });
     expect(result.state).toBe("authenticated");
     expect(result.providers.map(row => row.backend)).toEqual(["claude"]);
-    expect(classify(live, {}, { ...unavailable, authRequired: true }).state).toBe("not_authenticated");
-    expect(classify(live, {}, { ...unavailable, status: "error" }).state).toBe("not_authenticated");
-    expect(classify(live, {}, { ...unavailable, status: "auto" }).state).toBe("not_authenticated");
+    expect(classify(live, {}, { antigravity: { ...unavailable, authRequired: true } }).state).toBe("not_authenticated");
+    expect(classify(live, {}, { antigravity: { ...unavailable, status: "error" } }).state).toBe("not_authenticated");
+    expect(classify(live, {}, { antigravity: { ...unavailable, status: "auto" } }).state).toBe("not_authenticated");
   });
 
   it("uses an active runtime deadline ahead of stale or errored samples", () => {

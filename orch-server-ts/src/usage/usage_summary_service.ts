@@ -1,7 +1,4 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
-import {
-  computeCentralPoolSummary, computeCentralScopedPools, normalizePoolAccount, runtimePoolBlocks,
-} from "../claude_central/usage_projection.js";
 import { ProviderAuthGate } from "./provider_auth_gate.js";
 import { reportedCodexIdentity } from "../session/backend_permission.js";
 import type {
@@ -16,7 +13,6 @@ import type { SessionCommandTransportBridge } from "../session/session_command_t
 import { supportsAgentLogin, supportsClaudeAccountPool } from "../node/registry_helpers.js";
 import {
   getProviderLimitRejection,
-  getPoolAccountRejections,
   observeProviderExecution,
   reconcileProviderLimitRejection,
   type ProviderExecutionEvent,
@@ -558,24 +554,6 @@ export class UsageSummaryService {
           ...(usage ?? summarizeProvider(NOT_CONFIGURED_PROVIDER_LIMITS, null, true)),
           ...(authRequired ? { authRequired } : {}),
           ...(limitRejectedUntil !== null ? { limitRejectedUntil } : {}),
-        };
-      }
-    }
-    const claude = providers.claude;
-    if (claude?.mode === "pool" && supportsClaudeAccountPool(node?.capabilities)) {
-      const accounts = (claude.accounts ?? []).map(account => {
-        const rejections = getPoolAccountRejections(this.providerLimitRejections, account.id, now);
-        if (rejections.size === 0) return account;
-        return { ...account, [runtimePoolBlocks]: new Map(
-          [...rejections].map(([scope, rejection]) => [scope, rejection.rejectedUntil]),
-        ) };
-      });
-      if (accounts.some(account => account[runtimePoolBlocks] !== undefined)) {
-        const rows = accounts.map(normalizePoolAccount);
-        providers.claude = {
-          ...claude, accounts,
-          pool: computeCentralPoolSummary(rows, "all", now.getTime()),
-          scoped_pools: computeCentralScopedPools(rows, now.getTime()),
         };
       }
     }

@@ -1,5 +1,3 @@
-import type { UsageSummaryClaudeAccount } from "../usage/provider_usage_wire.js";
-
 import type {
   ClaudeAccountPool,
   ClaudeAccountUsage,
@@ -27,26 +25,11 @@ export function parseCentralUsagePayload(payload: unknown): ClaudeAccountUsage {
   };
 }
 
-// Carry snapshot-local blocks through viewer projection without serializing them.
-export const runtimePoolBlocks = Symbol("runtime Claude pool blocks");
-
-export function normalizePoolAccount(account: UsageSummaryClaudeAccount) {
-  return {
-    ...account,
-    usage: {
-      five_hour: parseClaudeUsageWindow(account.usage.five_hour),
-      seven_day: parseClaudeUsageWindow(account.usage.seven_day),
-      scoped: [...(account.usage.scoped ?? [])],
-    },
-  };
-}
-
 export type ClaudeCentralSummaryAccount = {
   readonly id: string;
   readonly enabled: boolean;
   readonly auth_state: "ok" | "idle" | "logging_in" | "needs_relogin";
   readonly blocked?: { readonly scope: string; readonly until: string | null } | null;
-  readonly [runtimePoolBlocks]?: ReadonlyMap<string, string | null>;
   readonly stale?: boolean;
   readonly usage: ClaudeAccountUsage;
 };
@@ -58,22 +41,12 @@ function clampPercent(value: number): number {
 
 // No matching block is undefined. An active block with no known end is null.
 function activeBlockEnd(account: ClaudeCentralSummaryAccount, scope: string, nowMs: number) {
-  const observed = account.blocked;
-  const runtime = account[runtimePoolBlocks];
-  const deadlines = [
-    observed && (observed.scope === "all" || observed.scope === scope) ? observed.until : undefined,
-    runtime?.get("all"),
-    runtime?.get(scope),
-  ];
-  let latest: number | undefined;
-  for (const deadline of deadlines) {
-    if (deadline === undefined) continue;
-    if (deadline === null) return null;
-    const end = Date.parse(deadline);
-    if (!Number.isFinite(end)) return null;
-    if (end > nowMs && (latest === undefined || end > latest)) latest = end;
-  }
-  return latest;
+  const block = account.blocked;
+  if (!block || (block.scope !== "all" && block.scope !== scope)) return undefined;
+  if (block.until === null) return null;
+  const end = Date.parse(block.until);
+  if (!Number.isFinite(end)) return null;
+  return end > nowMs ? end : undefined;
 }
 
 function usable(account: ClaudeCentralSummaryAccount) {
@@ -187,7 +160,6 @@ export function computeCentralScopedPools(
 ): Record<string, ClaudeAccountPool> {
   const keys = accounts.flatMap((account) => [
     ...scopedWindowsOf(account.usage).map((window) => window.key),
-    ...[...(account[runtimePoolBlocks]?.keys() ?? [])].filter(key => key !== "all"),
     ...(account.blocked && account.blocked.scope !== "all" ? [account.blocked.scope] : []),
   ]);
   return Object.fromEntries([...new Set(keys)].map((key) =>

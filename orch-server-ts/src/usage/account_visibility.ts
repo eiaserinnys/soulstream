@@ -1,10 +1,9 @@
 import { allowsAccount } from "@soulstream/wire-schema/account-scope";
-import { scopedWindowsOf } from "@soulstream/wire-schema/claude-account-usage";
+import { parseClaudeUsageWindow, scopedWindowsOf } from "@soulstream/wire-schema/claude-account-usage";
 import {
   computeCentralPoolSummary,
   computeCentralScopedPools,
   bestAccountForScope,
-  normalizePoolAccount,
 } from "../claude_central/usage_projection.js";
 import { accountKey, type createBackendPermissionResolver } from "../session/backend_permission.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -65,7 +64,14 @@ export function projectProviderUsageForScope(
     .map((a) => ({ ...a, ...claudePermissions(access, a.id, scope) }))
     .filter((a) => a.can_use || (!useOnly && a.can_manage));
   if (!accounts.length) return empty;
-  const rows = accounts.map(normalizePoolAccount);
+  const rows = accounts.map((a) => ({
+    ...a,
+    usage: {
+      five_hour: parseClaudeUsageWindow(a.usage.five_hour),
+      seven_day: parseClaudeUsageWindow(a.usage.seven_day),
+      scoped: [...(a.usage.scoped ?? [])],
+    },
+  }));
   const scopedPools = computeCentralScopedPools(rows, now);
   const best = bestAccountForScope(rows, "all", now)?.account;
   const general = best?.usage;

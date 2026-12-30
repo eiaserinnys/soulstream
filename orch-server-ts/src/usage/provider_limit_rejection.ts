@@ -36,13 +36,15 @@ export function observeProviderExecution(input: {
   readonly now: Date;
   readonly poolNode?: boolean;
 }): boolean {
+  // Only provider-wide deadlines are exposed in the summary.
   const provider = rejectedProvider(input.event);
   const payload = asRecord(input.event.payload);
   if (
     input.poolNode
     && (provider === "claude" || successfulProvider(input.event) === "claude")
   ) {
-    return observePoolClaudeExecution(input, provider, payload);
+    observePoolClaudeExecution(input, provider, payload);
+    return false;
   }
   if (provider !== null && payload !== undefined) {
     const resetMs = parseTimestamp(payload.resets_at);
@@ -141,34 +143,47 @@ function observePoolClaudeExecution(
   },
   provider: ProviderLimitProvider | null,
   payload: Record<string, unknown> | undefined,
-): boolean {
-  const accountId = stringValue(payload?.account_id);
-  const scope = poolScope(payload?.scope);
-  const observedMs = parseTimestamp(input.event.createdAt);
-  if (!payload || accountId === null || scope === null || observedMs === null) return false;
-  const before = getPoolAccountRejection(input.memory, accountId, scope, input.now)?.rejectedUntil;
-  if (provider === "claude") {
+): void {
+  if (provider === "claude" && payload !== undefined) {
+    const accountId = stringValue(payload.account_id);
+    const scope = poolScope(payload.scope);
+    const observedMs = parseTimestamp(input.event.createdAt);
     const resetsAt = payload.resets_at;
-    const resetMs = parseTimestamp(resetsAt);
-    if (resetsAt !== null && (resetMs === null || resetMs <= input.now.getTime())) return false;
-    const rateLimitType = typeof payload.rate_limit_type === "string" ? payload.rate_limit_type : null;
-    const key = poolRejectionKey(accountId, scope, rateLimitType);
-    const currentObservedMs = parseTimestamp(input.memory.get(key)?.observedAt);
-    if (currentObservedMs === null || observedMs > currentObservedMs) {
-      input.memory.set(key, {
-        rejectedUntil: resetMs === null ? null : new Date(resetMs).toISOString(),
-        rateLimitType,
-        observedAt: new Date(observedMs).toISOString(),
-      });
+    const resetMs = resetsAt === null ? null : parseTimestamp(resetsAt);
+    if (
+      accountId !== null && scope !== null && observedMs !== null
+      && (resetsAt === null || (resetMs !== null && resetMs > input.now.getTime()))
+    ) {
+      const rateLimitType = typeof payload.rate_limit_type === "string"
+        ? payload.rate_limit_type
+        : null;
+      const key = poolRejectionKey(accountId, scope, rateLimitType);
+      const current = input.memory.get(key);
+      const currentObservedMs = current === undefined ? null : parseTimestamp(current.observedAt);
+      if (current === undefined || (currentObservedMs !== null && observedMs > currentObservedMs)) {
+        input.memory.set(key, {
+          rejectedUntil: resetMs === null ? null : new Date(resetMs).toISOString(),
+          rateLimitType,
+          observedAt: new Date(observedMs).toISOString(),
+        });
+      }
     }
-  } else {
-    const prefix = poolRejectionPrefix(accountId, scope);
-    for (const [key, rejection] of input.memory) {
-      const rejectedAt = parseTimestamp(rejection.observedAt);
-      if (key.startsWith(prefix) && rejectedAt !== null && observedMs > rejectedAt) input.memory.delete(key);
+    return;
+  }
+
+  const successPayload = payload;
+  if (successPayload === undefined) return;
+  const accountId = stringValue(successPayload.account_id);
+  const scope = poolScope(successPayload.scope);
+  const observedMs = parseTimestamp(input.event.createdAt);
+  if (accountId === null || scope === null || observedMs === null) return;
+  const prefix = poolRejectionPrefix(accountId, scope);
+  for (const [key, rejection] of input.memory) {
+    const rejectedAt = parseTimestamp(rejection.observedAt);
+    if (key.startsWith(prefix) && rejectedAt !== null && observedMs > rejectedAt) {
+      input.memory.delete(key);
     }
   }
-  return before !== getPoolAccountRejection(input.memory, accountId, scope, input.now)?.rejectedUntil;
 }
 
 function getPoolAccountRejection(
@@ -177,26 +192,25 @@ function getPoolAccountRejection(
   scope: string,
   now: Date,
 ): ProviderLimitRejection | null {
-  return getPoolAccountRejections(memory, accountId, now).get(scope) ?? null;
-}
-
-export function getPoolAccountRejections(
-  memory: ReadonlyMap<string, ProviderLimitRejection>,
-  accountId: string,
-  now: Date,
-): ReadonlyMap<string, ProviderLimitRejection> {
-  const prefix = poolRejectionPrefix(accountId);
-  const active = new Map<string, ProviderLimitRejection>();
+  const prefix = poolRejectionPrefix(accountId, scope);
+  const active: ProviderLimitRejection[] = [];
   for (const [key, rejection] of memory) {
     if (!key.startsWith(prefix)) continue;
+    if (rejection.rejectedUntil === null) {
+      active.push(rejection);
+      continue;
+    }
     const resetMs = parseTimestamp(rejection.rejectedUntil);
-    if (rejection.rejectedUntil !== null && (resetMs === null || resetMs <= now.getTime())) continue;
-    const scope = key.slice(prefix.length).split("\u0000", 1)[0]!;
-    const current = active.get(scope);
-    if (!current || (current.rejectedUntil !== null
-      && (resetMs === null || resetMs > Date.parse(current.rejectedUntil)))) active.set(scope, rejection);
+    if (resetMs !== null && resetMs > now.getTime()) active.push(rejection);
   }
-  return active;
+  if (active.length === 0) return null;
+  return active.reduce((longest, candidate) => {
+    if (longest.rejectedUntil === null) return longest;
+    if (candidate.rejectedUntil === null) return candidate;
+    return Date.parse(candidate.rejectedUntil) > Date.parse(longest.rejectedUntil)
+      ? candidate
+      : longest;
+  });
 }
 
 function rejectedProvider(event: ProviderExecutionEvent): ProviderLimitProvider | null {
@@ -244,9 +258,8 @@ function poolRejectionKey(
   return `${poolRejectionPrefix(accountId, scope)}${rateLimitType ?? "unknown"}`;
 }
 
-function poolRejectionPrefix(accountId: string, scope?: string): string {
-  const accountPrefix = `claude\u0000pool\u0000${accountId}\u0000`;
-  return scope === undefined ? accountPrefix : `${accountPrefix}${scope}\u0000`;
+function poolRejectionPrefix(accountId: string, scope: string): string {
+  return `claude\u0000pool\u0000${accountId}\u0000${scope}\u0000`;
 }
 
 function poolScope(value: unknown): string | null {
