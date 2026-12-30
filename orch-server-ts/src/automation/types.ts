@@ -8,6 +8,11 @@ export const events = {
   "card.reopened": { lineage: "root" },
   "card.manual_reset": { lineage: "root" },
   "automation.run_suppressed": { lineage: "inherit" },
+  "card.review_requested": { lineage: "inherit" },
+  "card.review_passed": { lineage: "inherit" },
+  "card.review_rejected": { lineage: "inherit" },
+  "card.advice_recorded": { lineage: "inherit" },
+  "librarian.reply_recorded": { lineage: "inherit" },
 } as const;
 export const facts = [
   "card.linkedAs",
@@ -15,6 +20,14 @@ export const facts = [
   "card.folderId",
   "card.archived",
   "actor.kind",
+  "card.assigneeAgentId",
+  "card.unitKey",
+  "review.consecutiveFailsSincePass",
+  "event.headShaMatchesCardHead",
+  "event.adviceVerdict",
+  "capability.librarian.eligible",
+  "librarian.has_pending_reply",
+  "trigger.id",
 ] as const;
 const scalar = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 const fact = z.enum(facts);
@@ -35,7 +48,12 @@ export const predicateSchema: z.ZodType<Predicate> = z.lazy(() =>
 const positive = z.int().positive();
 const base = { id: z.string().min(1), event: z.enum(Object.keys(events) as (keyof typeof events)[]) };
 export const triggerSchema = z.discriminatedUnion("type", [
-  z.strictObject({ ...base, type: z.literal("event") }),
+  z.strictObject({
+    ...base,
+    type: z.literal("event"),
+    cooldownSeconds: z.int().nonnegative().optional(),
+    onSuppressed: z.enum(["drop", "coalesce"]).optional(),
+  }),
   z.strictObject({
     ...base,
     type: z.literal("threshold"),
@@ -43,22 +61,46 @@ export const triggerSchema = z.discriminatedUnion("type", [
     windowDays: positive,
     distinctBy: z.string().min(1),
   }),
+  z.strictObject({
+    id: z.string().min(1),
+    type: z.literal("interval"),
+    everyDays: positive.optional(),
+    everySeconds: positive.optional(),
+    first: z.enum(["immediate", "after_interval"]).optional(),
+    anchor: z.enum(["last_regular_claim", "last_fired"]).optional(),
+    misfire: z.literal("coalesce").optional(),
+  }),
 ]);
 export type Trigger = z.infer<typeof triggerSchema>;
-export const actions = { create_linked_card: { terminal: false } } as const;
-export const roles = ["triage"] as const;
-export const actionSchema = z.strictObject({
-  type: z.literal("create_linked_card"),
-  terminal: z.boolean().optional(),
-  linkType: z.literal("escalation"),
-  returnOn: z.array(z.enum(["done", "cancelled"])),
-  assigneeBinding: z.enum(roles),
-  folder: z.literal("source"),
-});
+export const actions = {
+  create_linked_card: { terminal: false },
+  intervene_session: { terminal: false },
+} as const;
+export const roles = ["triage", "advisor"] as const;
+export const actionSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("create_linked_card"),
+    terminal: z.boolean().optional(),
+    linkType: z.enum(["escalation", "advise"]),
+    returnOn: z.array(z.enum(["done", "cancelled"])),
+    assigneeBinding: z.enum(roles),
+    folder: z.literal("source"),
+  }),
+  z.strictObject({
+    type: z.literal("intervene_session"),
+    terminal: z.boolean().optional(),
+    targetBinding: z.enum(["card.assignee_session", "folder.advisor", "librarian.team"]),
+    messageTemplate: z.string().min(1),
+    deliveryIntent: z.literal("durable_next_turn").optional(),
+    cardLimit: positive.optional(),
+  }),
+]);
 export type Action = z.infer<typeof actionSchema>;
 export const ruleDefinitionSchema = z.strictObject({
   plane: z.literal("automation"),
   trigger: triggerSchema,
+  additionalTriggers: z.array(triggerSchema).min(1).max(4).optional(),
+  mode: z.enum(["live", "shadow"]).optional(),
   when: predicateSchema,
   onUnknown: z.enum(["deny", "allow"]).optional(),
   then: z.tuple([actionSchema]),
@@ -66,6 +108,9 @@ export const ruleDefinitionSchema = z.strictObject({
   maxPerDay: positive,
 });
 export type RuleDefinition = z.infer<typeof ruleDefinitionSchema>;
+export function listDefinitionTriggers(def: RuleDefinition): Trigger[] {
+  return [def.trigger, ...(def.additionalTriggers ?? [])];
+}
 export const automationContextSchema = z.strictObject({
   rootEventId: z.string(),
   hop: z.int().nonnegative(),
@@ -94,8 +139,36 @@ export const automationSettingsSchema = z.strictObject({
   globalMaxPerDay: positive,
 });
 export type AutomationSettings = z.infer<typeof automationSettingsSchema>;
-export const folderAutomationBindingsSchema = z.strictObject({ triage: z.string().min(1).optional() });
+export const folderAutomationBindingsSchema = z.strictObject({
+  triage: z.string().min(1).optional(),
+  advisor: z.string().min(1).optional(),
+});
 export type FolderAutomationBindings = z.infer<typeof folderAutomationBindingsSchema>;
+export type ReviewVerdictKind = "code" | "publish";
+export type ReviewVerdictValue = "pass" | "fail";
+export type AutomationExecutionMode = "live" | "shadow";
+export type CardHeadRow = {
+  card_id: string;
+  unit_key: string;
+  head_sha: string;
+  pushed_sha: string | null;
+  worktree_id: string | null;
+  observed_at: Date;
+  updated_at: Date;
+};
+export type CardReviewVerdictRow = {
+  verdict_id: string;
+  card_id: string;
+  unit_key: string;
+  head_sha: string;
+  kind: ReviewVerdictKind;
+  verdict: ReviewVerdictValue;
+  reviewer_card_id: string | null;
+  reviewer_session_id: string | null;
+  backend: string | null;
+  findings: import("postgres").JSONValue;
+  recorded_at: Date;
+};
 export type Sql = import("postgres").ISql<{}>;
 export type AutomationRuleHealthState = "healthy" | "tripped" | "setup_required" | "needs_review";
 export type AutomationRevisionStatus = "draft" | "proposed" | "approved" | "rejected" | "superseded";

@@ -88,8 +88,8 @@ describe("automation settings REST API", () => {
     const catalogBody = catalog.json();
     expect(catalogBody).toMatchObject({
       schemaVersion: 1,
-      roles: ["triage"],
-      presets: ["three-failures@1"],
+      roles: ["triage", "advisor"],
+      presets: ["three-failures@1", "librarian@1"],
       capabilities: { shadowMode: false, requireApproval: false, folderMaxHop: false },
     });
     expect(catalogBody.events).toEqual(expect.arrayContaining([{ type: "card.work_failed", lineage: "inherit" }]));

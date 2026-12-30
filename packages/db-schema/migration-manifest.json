@@ -260,6 +260,10 @@
     {
       "id": "065_automation_foundation.sql",
       "sha256": "594b51c2f425617b233b0c0c77fcb59136d96a3178d107ed70ab7935def09aef"
+    },
+    {
+      "id": "066_automation_phase1b.sql",
+      "sha256": "20338768a9b1910b4f24f9791002d5dff15135841302271d25e686439519225a"
     }
   ]
 }

@@ -1,6 +1,9 @@
 import { test, expect } from "vitest";
 import {
   buildThreeFailures,
+  buildLibrarian,
+  buildCardSubjectKey,
+  parseCardSubjectKey,
   validateRuleDefinition,
   evaluate,
   matches,
@@ -47,6 +50,45 @@ test("distinct crossings", () => {
   expect(["a", "b", "b", "c", "d"].map((k) => add(k))).toEqual([false, false, false, true, false]);
   expect(["e", "f", "g"].map((k) => add(k, 31))).toEqual([false, false, true]);
   expect(reset(state)).toEqual({ generation: 2, attempts: [] });
+});
+test("phase 1b librarian preset and extended validation", () => {
+  expect(validateRuleDefinition(buildThreeFailures()).success).toBe(true);
+  const librarian = buildLibrarian();
+  expect(librarian.mode).toBe("shadow");
+  expect(librarian.trigger).toMatchObject({ type: "interval", id: "regular" });
+  expect(librarian.additionalTriggers?.[0]).toMatchObject({
+    id: "extra",
+    type: "event",
+    event: "librarian.reply_recorded",
+    onSuppressed: "coalesce",
+  });
+  expect(librarian.then[0]).toMatchObject({ type: "intervene_session", targetBinding: "librarian.team" });
+  expect(validateRuleDefinition(librarian).success).toBe(true);
+
+  expect(
+    validateRuleDefinition({ ...librarian, trigger: { id: "regular", type: "interval" } }).success,
+  ).toBe(false);
+  expect(
+    validateRuleDefinition({
+      ...librarian,
+      additionalTriggers: [{ ...librarian.additionalTriggers![0]!, id: "regular" }],
+    }).success,
+  ).toBe(false);
+});
+
+test("card subject keys round trip with unit key isolation", () => {
+  expect(buildCardSubjectKey("card-1", null)).toBe("card-1");
+  expect(buildCardSubjectKey("card-1", "   ")).toBe("card-1");
+  expect(buildCardSubjectKey("card-1", " unit-a ")).toBe("card-1:unit-a");
+  expect(parseCardSubjectKey("card-1")).toEqual({ cardId: "card-1", unitKey: "" });
+  expect(parseCardSubjectKey("card-1:unit-a")).toEqual({ cardId: "card-1", unitKey: "unit-a" });
+  expect(parseCardSubjectKey("card-1:unit-a:extra")).toEqual({ cardId: "card-1", unitKey: "unit-a:extra" });
+  for (const [cardId, unitKey] of [["card-1", ""], ["card-1", "u1"], ["card-2", "part:2"]] as const) {
+    expect(parseCardSubjectKey(buildCardSubjectKey(cardId, unitKey))).toEqual({
+      cardId,
+      unitKey: unitKey.trim(),
+    });
+  }
 });
 test("lineage", () => {
   const ctx = { rootEventId: "r", hop: 2, ruleLineage: [] };

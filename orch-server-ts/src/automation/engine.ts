@@ -109,6 +109,7 @@ export class AutomationEngine {
       if (!revision) continue;
       const definition = revision.definition;
       const trigger = definition.trigger;
+      if (trigger.type === "interval") continue;
       if (trigger.event !== event.event_type) continue;
       if (!matches(definition.when, facts)) continue;
       const action = definition.then[0]!;
@@ -410,6 +411,7 @@ export class AutomationEngine {
           SELECT * FROM automation_revisions WHERE revision_id=${run.revision_id}`;
         if (!revision) throw new Error("자동화 규칙 리비전을 찾을 수 없습니다");
         const action: Action = revision.definition.then[0]!;
+        if (action.type !== "create_linked_card") throw new Error("Unsupported action type");
         const context = snapshotContext(run);
         const event = snapshotEvent(run);
         const cards = await this.cards();

@@ -20,5 +20,19 @@ export * from "./presets.js";
 export * from "./repository.js";
 export * from "./runtime.js";
 export * from "./settings.js";
+export * from "./subject.js";
 export * from "./threshold.js";
+export * from "./turn_context.js";
+export * from "./verdicts.js";
 export * from "./work_failure.js";
+export { listDefinitionTriggers } from "./types.js";
+export type {
+  Action,
+  AutomationExecutionMode,
+  CardHeadRow,
+  CardReviewVerdictRow,
+  ReviewVerdictKind,
+  ReviewVerdictValue,
+  RuleDefinition,
+  Trigger,
+} from "./types.js";
