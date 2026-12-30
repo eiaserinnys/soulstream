@@ -145,7 +145,7 @@
   }
 
   [data-testid="automation-archive-button"] button > span,
-  .automation-rule-switch > span {
+  .automation-rule-switch > span:first-child {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
