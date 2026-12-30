@@ -362,6 +362,12 @@
 }
 
 @media (max-width: 768px) {
+  .search-desk-scopes > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: var(--v3-space-1);
+  }
+
   .search-desk-dialog[data-slot="dialog-popup"] {
     height: 100%;
     max-height: none;
@@ -626,4 +632,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: var(--v3-type-body) var(--v3-font-family);
+}
+
+.search-desk-section-label {
+  margin: 0;
+  padding: var(--v3-space-2);
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
 }

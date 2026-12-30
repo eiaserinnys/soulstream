@@ -78,7 +78,32 @@
     "applyFilters": "Apply search filters",
     "apply": "Apply",
     "selected": "{{label}}, selected",
-    "untitled": "Untitled"
+    "untitled": "Untitled",
+    "modeWorkspace": "Workspace",
+    "scopeCards": "Cards",
+    "scopeSessions": "Sessions",
+    "placeholderCards": "Search cards by #number, title, or content",
+    "placeholderAll": "Search cards, sessions, and messages",
+    "cardBodyHint": "Titles match partial text; card contents match whole English words and CJK terms.",
+    "sectionCards": "Cards",
+    "sectionSessions": "Sessions",
+    "showAllCardMatches": "Show all card matches",
+    "openCard": "Open card",
+    "includeArchived": "Include archived",
+    "cardSearchFailed": "Card search failed.",
+    "cardSource": {
+      "number": "Card #",
+      "title": "Title",
+      "items": "Check item",
+      "outcome": "Outcome",
+      "request": "Request",
+      "brief": "Brief",
+      "now": "Status note",
+      "questions": "Question",
+      "notes": "Note",
+      "reports": "Report",
+      "comments": "Comment"
+    }
   },
   "selection": {
     "noFolder": "No folder",

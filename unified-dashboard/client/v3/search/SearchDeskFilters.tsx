@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Popover, PopoverPopup, PopoverTrigger, type CatalogState } from "@seosoyoung/soul-ui";
 import { SlidersHorizontal, X } from "lucide-react";
@@ -39,18 +39,22 @@ export function SearchDeskFilterControl({
   catalog,
   onChange,
   onReset,
+  cardControls,
+  cardFilterCount = 0,
 }: {
   scope: SearchScope;
   filters: SearchFilters;
   catalog: CatalogState | null | undefined;
   onChange(update: Partial<SearchFilters>): void;
   onReset(): void;
+  cardControls?: ReactNode;
+  cardFilterCount?: number;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const firstField = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const count = countActiveSearchFilters(filters, scope);
+  const count = cardFilterCount + (scope === "cards" ? Number(filters.folderId !== null) : countActiveSearchFilters(filters, scope));
   const folderChoices: FilterChoice[] = (catalog?.folders ?? []).map((folder) => ({ value: folder.id, label: folder.name }));
   const nodeChoices = uniqueValues((catalog?.sessionList ?? []).map((session) => session.nodeId))
     .map((value) => ({ value, label: value }));
@@ -93,41 +97,43 @@ export function SearchDeskFilterControl({
           <div className="search-desk-filter-body">
             <h2>{t("admin.search.filterHeading")}</h2>
             {select(t("admin.search.filterFolder"), filters.folderId ?? "", folderChoices, (value) => onChange({ folderId: value || null }), firstField)}
-            {select(t("admin.search.filterNode"), filters.nodeId ?? "", nodeChoices, (value) => onChange({ nodeId: value || null }))}
-            {select(t("admin.search.filterStatus"), filters.statuses[0] ?? "", statusChoices, (value) => onChange({ statuses: value ? [value] : [] }))}
-            {select(t("admin.search.filterBackend"), filters.backends[0] ?? "", backendChoices, (value) => onChange({ backends: value ? [value] : [] }))}
-            {select(t("admin.search.filterPeriod"), filters.period === "all" ? "" : filters.period, periodChoices, (value) => onChange({ period: (value || "all") as SearchPeriod }))}
-            {scope !== "sessions" ? (
-              <fieldset className="search-desk-filter-group">
-                <legend>{t("admin.search.filterCategories")}</legend>
-                {CATEGORY_TOGGLES.map(({ category, labelKey }) => (
-                  <label key={category} className="search-desk-toggle">
-                    <input
-                      type="checkbox"
-                      checked={categoryChecked(category)}
-                      onChange={(event) => onChange({
-                        eventCategories: toggleCategory(filters.eventCategories, category, event.target.checked),
-                      })}
-                    />
-                    {t(labelKey)}
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
-            {scope !== "sessions" ? (
-              <fieldset className="search-desk-filter-group">
-                {([
-                  ["includeTurnSummaries", "admin.search.turnSummary"],
-                  ["includeHighlight", "admin.search.highlight"],
-                  ["includeStory", "admin.search.story"],
-                ] as const).map(([key, labelKey]) => (
-                  <label key={key} className="search-desk-toggle">
-                    <input type="checkbox" checked={filters[key]} onChange={(event) => toggleFilter(key, event.target.checked)} />
-                    {t(labelKey)}
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
+            {scope === "cards" ? cardControls : <>
+              {select(t("admin.search.filterNode"), filters.nodeId ?? "", nodeChoices, (value) => onChange({ nodeId: value || null }))}
+              {select(t("admin.search.filterStatus"), filters.statuses[0] ?? "", statusChoices, (value) => onChange({ statuses: value ? [value] : [] }))}
+              {select(t("admin.search.filterBackend"), filters.backends[0] ?? "", backendChoices, (value) => onChange({ backends: value ? [value] : [] }))}
+              {select(t("admin.search.filterPeriod"), filters.period === "all" ? "" : filters.period, periodChoices, (value) => onChange({ period: (value || "all") as SearchPeriod }))}
+              {scope !== "sessions" ? (
+                <fieldset className="search-desk-filter-group">
+                  <legend>{t("admin.search.filterCategories")}</legend>
+                  {CATEGORY_TOGGLES.map(({ category, labelKey }) => (
+                    <label key={category} className="search-desk-toggle">
+                      <input
+                        type="checkbox"
+                        checked={categoryChecked(category)}
+                        onChange={(event) => onChange({
+                          eventCategories: toggleCategory(filters.eventCategories, category, event.target.checked),
+                        })}
+                      />
+                      {t(labelKey)}
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+              {scope !== "sessions" ? (
+                <fieldset className="search-desk-filter-group">
+                  {([
+                    ["includeTurnSummaries", "admin.search.turnSummary"],
+                    ["includeHighlight", "admin.search.highlight"],
+                    ["includeStory", "admin.search.story"],
+                  ] as const).map(([key, labelKey]) => (
+                    <label key={key} className="search-desk-toggle">
+                      <input type="checkbox" checked={filters[key]} onChange={(event) => toggleFilter(key, event.target.checked)} />
+                      {t(labelKey)}
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+            </>}
           </div>
           <div className="search-desk-filter-actions">
             <Button variant="outline" onClick={onReset}>{t("admin.search.filterReset")}</Button>
@@ -146,11 +152,13 @@ export function SearchDeskActiveFilters({
   filters,
   catalog,
   onChange,
+  cardFilters = [],
 }: {
   scope: SearchScope;
   filters: SearchFilters;
   catalog: CatalogState | null | undefined;
   onChange(update: Partial<SearchFilters>): void;
+  cardFilters?: ActiveFilter[];
 }) {
   const { t } = useTranslation();
   const active: ActiveFilter[] = [];
@@ -162,57 +170,59 @@ export function SearchDeskActiveFilters({
       clear: () => onChange({ folderId: null }),
     });
   }
-  if (filters.nodeId !== null) {
-    active.push({ key: "node", label: filters.nodeId, clear: () => onChange({ nodeId: null }) });
-  }
-  for (const status of filters.statuses) {
-    const labelKey = statusLabelKey(status);
-    active.push({
-      key: `status-${status}`,
-      label: labelKey ? t(labelKey) : status,
-      clear: () => onChange({ statuses: filters.statuses.filter((item) => item !== status) }),
-    });
-  }
-  for (const backend of filters.backends) {
-    active.push({
-      key: `backend-${backend}`,
-      label: backend,
-      clear: () => onChange({ backends: filters.backends.filter((item) => item !== backend) }),
-    });
-  }
-  const periodKey = filters.period === "all" ? null : periodLabelKey(filters.period);
-  if (periodKey !== null) {
-    active.push({ key: "period", label: t(periodKey), clear: () => onChange({ period: "all" }) });
-  }
-  if (scope !== "sessions") {
-    for (const { category, labelKey } of CATEGORY_TOGGLES) {
-      const included = filters.eventCategories.includes(category);
-      const defaultIncluded = DEFAULT_SEARCH_FILTERS.eventCategories.includes(category);
-      if (included === defaultIncluded) continue;
+  if (scope !== "cards") {
+    if (filters.nodeId !== null) {
+      active.push({ key: "node", label: filters.nodeId, clear: () => onChange({ nodeId: null }) });
+    }
+    for (const status of filters.statuses) {
+      const labelKey = statusLabelKey(status);
       active.push({
-        key: `category-${category}`,
-        label: included ? t(labelKey) : t("admin.search.filterExcluded", { label: t(labelKey) }),
-        clear: () => onChange({
-          eventCategories: included
-            ? filters.eventCategories.filter((item) => item !== category)
-            : [...filters.eventCategories, category],
-        }),
+        key: `status-${status}`,
+        label: labelKey ? t(labelKey) : status,
+        clear: () => onChange({ statuses: filters.statuses.filter((item) => item !== status) }),
       });
     }
-    for (const [key, labelKey] of [
-      ["includeTurnSummaries", "admin.search.turnSummary"],
-      ["includeHighlight", "admin.search.highlight"],
-      ["includeStory", "admin.search.story"],
-    ] as const) {
-      if (!filters[key]) continue;
+    for (const backend of filters.backends) {
       active.push({
-        key,
-        label: t(labelKey),
-        clear: () => onChange({ [key]: false } as Partial<SearchFilters>),
+        key: `backend-${backend}`,
+        label: backend,
+        clear: () => onChange({ backends: filters.backends.filter((item) => item !== backend) }),
       });
     }
+    const periodKey = filters.period === "all" ? null : periodLabelKey(filters.period);
+    if (periodKey !== null) {
+      active.push({ key: "period", label: t(periodKey), clear: () => onChange({ period: "all" }) });
+    }
+    if (scope !== "sessions") {
+      for (const { category, labelKey } of CATEGORY_TOGGLES) {
+        const included = filters.eventCategories.includes(category);
+        const defaultIncluded = DEFAULT_SEARCH_FILTERS.eventCategories.includes(category);
+        if (included === defaultIncluded) continue;
+        active.push({
+          key: `category-${category}`,
+          label: included ? t(labelKey) : t("admin.search.filterExcluded", { label: t(labelKey) }),
+          clear: () => onChange({
+            eventCategories: included
+              ? filters.eventCategories.filter((item) => item !== category)
+              : [...filters.eventCategories, category],
+          }),
+        });
+      }
+      for (const [key, labelKey] of [
+        ["includeTurnSummaries", "admin.search.turnSummary"],
+        ["includeHighlight", "admin.search.highlight"],
+        ["includeStory", "admin.search.story"],
+      ] as const) {
+        if (!filters[key]) continue;
+        active.push({
+          key,
+          label: t(labelKey),
+          clear: () => onChange({ [key]: false } as Partial<SearchFilters>),
+        });
+      }
+    }
   }
-
+  active.push(...cardFilters);
   if (active.length === 0) return null;
   return (
     <div className="search-desk-active-filters" data-search-active-filters="">
