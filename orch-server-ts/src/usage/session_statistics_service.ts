@@ -286,7 +286,7 @@ export function buildOverview(
   catalog: ModelCatalogConfig,
   view = directView(read, catalog),
 ): UsageStatsOverview {
-  const options = view.options;
+  const options = read.attribution ? { ...view.options, attribution: read.attribution } : view.options;
   const models = modelTargets(read, options, catalog);
   const projects = projectTargets(read, options, view);
   return {
@@ -347,7 +347,7 @@ function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsV
   };
   const projects = new Map(read.sessions.map(session => [session.sessionId, session.projectId]));
   return {
-    options: { ...buildSessionStatisticsOptions(read, index, catalog), ...(read.attribution && { attribution: read.attribution }) },
+    options: buildSessionStatisticsOptions(read, index, catalog),
     hasUsage: read.rows.some(row => row.row_kind === "usage"),
     hasUnclassifiedUsage: read.rows.some(row => row.row_kind === "usage" && projects.get(row.session_id) === null),
     aggregate(scope) {
@@ -394,7 +394,7 @@ export class SessionStatisticsService {
   }
 
   private cachedResponse<T>(kind: "overview" | "day", input: SessionStatisticsReadRequest, load: () => Promise<T>): Promise<T> {
-    if (input.viewer || input.query.group) return load();
+    if ((input.viewer && !input.viewer.all) || input.query.group) return load();
     const { asOf, ...scope } = input;
     const key = JSON.stringify([kind, scope]);
     const requestedAt = Date.parse(asOf);

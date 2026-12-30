@@ -158,6 +158,10 @@ export function createLiveDashboardAccessProvider(
       });
       if (identity.mode === "agent") {
         const access = await options.resolveAgentAccess?.(identity.sessionId, identity.nodeId);
+        if (context?.usage && access?.restricted && repository.roleSql &&
+            (await multiUserState(await repository.roleSql())).enabled) {
+          throw new DashboardAccessError("USAGE_ACCESS_DENIED", "Restricted session", 403);
+        }
         return access ? withProfileUse(access, { sessionId: identity.sessionId })
           : withProfileUse(restrictedAccess([]), { user: "" });
       }

@@ -70,7 +70,14 @@ async function launchPayer(sql: EventIngressQuerySql, sessionId: string): Promis
       ) j ON true
       WHERE s.session_id=${sessionId}`;
     if (!row || row.team) return null;
-    if (row.payer || !row.parent) return row.payer ?? row.starter;
+    if (row.payer) {
+      const [person] = await sql<{ id: string }[]>`
+        SELECT id FROM users WHERE id::text=${row.payer} OR email=${row.payer}
+          OR id IN (SELECT user_id FROM user_email_aliases WHERE email=${row.payer})
+        ORDER BY disabled, (id::text=${row.payer}) DESC LIMIT 1`;
+      return person?.id ?? null;
+    }
+    if (!row.parent) return row.starter;
     sessionId = row.parent;
   }
   return null;

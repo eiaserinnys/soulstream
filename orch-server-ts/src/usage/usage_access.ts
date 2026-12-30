@@ -19,7 +19,7 @@ export async function usageViewer(sql: LivePostgresSql, email: string): Promise<
 }
 
 export function scopedUsage(query: UsageFilters, viewer?: UsageViewer) {
-  return !!(viewer || query.payer || query.group || query.account);
+  return !!((viewer && !viewer.all) || query.payer || query.group || query.account);
 }
 
 // Both statistics and MCP alias the event's attribution as f. Never accept
@@ -44,18 +44,26 @@ export function usagePredicate(sql: EventIngressSqlFragment, query: UsageFilters
 
 export async function usageOptions(sql: FolderContentQuerySql, viewer: UsageViewer, from: string, before: string) {
   const rows = await sql<
-    { payer: string; name: string | null; account: string | null; gid: string | null; group_name: string | null }[]
+    {
+      payer: string;
+      name: string | null;
+      account: string | null;
+      account_label: string | null;
+      gid: string | null;
+      group_name: string | null;
+    }[]
   >`
     WITH payers AS (
-      SELECT DISTINCT COALESCE(f.payer_id,f.payer_kind,'before multi-user') AS payer,
+      SELECT DISTINCT f.account_kind, COALESCE(f.payer_id,f.payer_kind,'before multi-user') AS payer,
         CASE WHEN f.account_kind='personal' AND f.payer_id IS DISTINCT FROM ${viewer.id}::text
           THEN 'personal account' ELSE f.account_id END AS account
       FROM session_statistics_facts f
       WHERE f.fact_kind='usage' AND f.recorded_at >= ${from} AND f.recorded_at < ${before}
-        AND (${viewer.all} OR f.payer_id=${viewer.id})
+        ${viewer.all ? sql`` : sql`AND f.payer_kind='user' AND f.payer_id=${viewer.id}`}
     )
-    SELECT p.*, COALESCE(NULLIF(u.display_name,''),u.email) AS name, g.id AS gid, g.name AS group_name
+    SELECT p.*, a.email AS account_label, COALESCE(NULLIF(u.display_name,''),u.email) AS name, g.id AS gid, g.name AS group_name
     FROM payers p LEFT JOIN users u ON u.id::text=p.payer
+    LEFT JOIN claude_central_accounts a ON p.account_kind='team' AND a.id::text=p.account
     LEFT JOIN group_members gm ON gm.user_id=u.id LEFT JOIN groups g ON g.id=gm.group_id
     ORDER BY payer, account, gid`;
   const lists = {
@@ -66,7 +74,7 @@ export async function usageOptions(sql: FolderContentQuerySql, viewer: UsageView
   for (const row of rows) {
     lists.payer.set(row.payer, row.name ?? row.payer);
     if (row.gid && row.group_name) lists.group.set(row.gid, row.group_name);
-    if (row.account) lists.account.set(row.account, row.account);
+    if (row.account) lists.account.set(row.account, row.account_label ?? row.account);
   }
   const entries = (map: Map<string, string>) => Array.from(map, ([value, label]) => ({ value, label }));
   return {

@@ -100,7 +100,7 @@ export const turnUsageHandlers = {
         ...(row.cost_usd === undefined ? {} : { cost_usd: row.cost_usd }),
         ...(row.first_call_input_tokens === undefined ? {} : { first_call_input_tokens: row.first_call_input_tokens }),
         ...(row.first_call_cached_tokens === undefined ? {} : { first_call_cached_tokens: row.first_call_cached_tokens }),
-        ...(row.injection_chars === undefined ? {} : { injection_chars: row.injection_chars }),
+        ...(!visible.has(row) || row.injection_chars === undefined ? {} : { injection_chars: row.injection_chars }),
         ...(row.kind !== "no_usage" || row.ended === undefined ? {} : { ended: row.ended }),
         ...(row.kind !== "no_usage" || row.tool_calls === undefined ? {} : { tool_calls: row.tool_calls }),
         ...(row.subagent_input_tokens === undefined ? {} : { subagent_input_tokens: row.subagent_input_tokens }),

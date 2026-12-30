@@ -1,3 +1,4 @@
+import { EventReadRepository } from "../src/control_plane/repositories/event_read_repository.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -207,7 +208,7 @@ beforeAll(async () => {
     folders: { serviceProvider: async () => ({ getAllFolders: listFolders }) } as unknown as McpHostOptions["folders"],
     cluster: { ...unusedClusterDependencies.cluster, sessions, readSession: id => sessionReads.getSession(id),
       logger: app.log },
-    sessions: { repositoryProvider: async () => ({ sessionReads }) } as McpHostOptions["sessions"],
+    sessions: { repositoryProvider: async () => ({ sessionReads, eventReads: new EventReadRepository(sql) }) } as McpHostOptions["sessions"],
     sessionMessages: steering,
     resolveOwnerAccess: async email => {
       const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email=${email}`;
@@ -427,3 +428,43 @@ it("attributes steering, custom view changes and remote session creation to the 
   expect(await sql`SELECT created_by_user_id FROM board_items WHERE id=${view.boardItem.id}`)
     .toEqual([{ created_by_user_id: accountId }]);
 }, 30_000);
+
+it("lists and summarizes paid turns through OAuth with live grant changes", async () => {
+  const mcp = await signIn("mcp");
+  const inventory = (await rpc("tools/list", {}, mcp.access_token)).json().result.tools;
+  const names = ["list_turn_usage", "summarize_turn_usage"];
+  for (const name of names) expect(inventory).toContainEqual(expect.objectContaining({ name }));
+  await sql`INSERT INTO system_settings(setting_key,updated_by,value) VALUES ('multi_user','test','{"enabled":true}')
+    ON CONFLICT(setting_key) DO UPDATE SET value=excluded.value`;
+  const since = "2026-07-01T00:00:00Z";
+  const until = "2026-07-02T00:00:00Z";
+  for (const folder of ["a","b"]) {
+    const sid = "usage-"+folder;
+    await sql`INSERT INTO sessions(session_id,folder_id,status,session_type) VALUES (${sid},${folder},'idle','claude')`;
+    await sql`INSERT INTO events(session_id,id,event_type,payload,created_at) VALUES
+      (${sid},1,'context_manifest','{"total_chars":123}',${since}),
+      (${sid},2,'complete','{"usage":{"input_tokens":10,"output_tokens":2}}',${since})`;
+    await sql`INSERT INTO session_statistics_facts(session_id,event_id,part_key,fact_kind,recorded_at,
+      source_event_type,normalization_version,provider,payer_kind,payer_id)
+      VALUES (${sid},2,'usage','usage',${since},'complete',1,'claude',${folder==="a"?"user":"system"},${folder==="a"?accountId:null})`;
+  }
+  async function verify(count: number) {
+    for (const name of names) {
+      const result = (await tool(name, {since,until},mcp.access_token)).json().result;
+      expect(result.isError,JSON.stringify(result)).toBeFalsy();
+      const data = JSON.parse(result.content[0].text);
+      expect(JSON.stringify(data)).not.toContain("usage-b");
+      if(name==="list_turn_usage") {
+        expect(data.total).toBe(count);
+        expect(data.turns[0].injection_chars).toBe(123);
+        if(count===2) expect(data.turns[1]).not.toHaveProperty("injection_chars");
+      } else expect(data.totals.turns).toBe(count);
+    }
+  }
+  await verify(1);
+  await sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level)
+    VALUES (${roleId},'settings_tab','usage_view_all','allow','view')`;
+  await verify(2);
+  await sql`DELETE FROM role_entries WHERE role_id=${roleId} AND settings_id='usage_view_all'`;
+  await verify(1);
+});

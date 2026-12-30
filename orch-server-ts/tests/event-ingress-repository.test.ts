@@ -1208,9 +1208,10 @@ function fakeSql(
   // JSON.stringify()'d into a plain string first.
   const json = vi.fn((value: unknown) => ({ __jsonParameter: value }));
   const query = (async (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.join("?").includes("SELECT s.pas_kind='team' AS team") ? [] :
     await execute(strings.join("?"), values)) as EventIngressQuerySql;
   const begin = vi.fn(async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) =>
-    await callback(Object.assign(query, { json }) as EventIngressQuerySql));
+    await callback(Object.assign(query, { json, fragment: (strings: TemplateStringsArray) => strings.join("?") }) as EventIngressQuerySql));
   return Object.assign(query, { begin, json }) as EventIngressSql & {
     begin: ReturnType<typeof vi.fn>;
     json: ReturnType<typeof vi.fn>;

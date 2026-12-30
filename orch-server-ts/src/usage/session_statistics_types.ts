@@ -27,6 +27,7 @@ export type SessionStatisticsScopeSession = {
 };
 
 export type SessionStatisticsReadResult = {
+  hiddenSessions?: ReadonlySet<string>;
   attribution?: UsageStatsOverview["options"]["attribution"];
   query: UsageStatsQuery;
   asOf: string;

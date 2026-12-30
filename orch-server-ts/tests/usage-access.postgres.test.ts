@@ -87,6 +87,9 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     }
     await sql`UPDATE session_statistics_facts SET account_kind='personal',account_id='private@example.org' WHERE session_id='secret-session-1'`;
     await sql`UPDATE session_statistics_facts SET payer_kind=null,account_kind=null,account_id=null WHERE session_id='secret-session-3'`;
+    const teamId = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
+    await sql`INSERT INTO claude_central_accounts(id,email) VALUES (${teamId},'pool@example.org')`;
+    await sql`UPDATE session_statistics_facts SET account_id=${teamId} WHERE account_id='team-0'`;
     const db = sql as unknown as LivePostgresSql;
     const repository = new SessionStatisticsRepository(createFolderContentSqlAdapter(db));
     const service = new SessionStatisticsDailyService(async () => repository, catalog, now);
@@ -96,7 +99,8 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
       repository: createIdentityAwareAdminUsersRepository({ sqlResolver: resolverFor(db) }),
       hasOidc: async () => true,
       nodeCredentials: null,
-      configProvider: configWith({ environment: "production" }),
+      resolveAgentAccess: async (id) => ({ restricted: id === "limited", allowedFolderIds: ["secret-folder"] }),
+      configProvider: configWith({ environment: "production", auth_bearer_token: "local" }),
       jwt: { issueToken: async () => "", verifyToken: async () => ({ email }) },
     });
     registerSessionStatisticsRoutes(app, {
@@ -108,6 +112,16 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
         listFolders: async () => [{ id: "secret-folder", name: "Private plans", parentFolderId: null }],
       },
     });
+    const agentRead = (id: string, suffix = "") =>
+      app.inject({
+        url: "/api/session-statistics" + suffix,
+        headers: { authorization: "Bearer local", "x-soulstream-agent-session-id": id },
+      });
+    for (const suffix of ["?payer=system", "/days/2026-10-19"]) {
+      expect((await agentRead("limited", suffix)).statusCode).toBe(403);
+      expect((await agentRead("admin", suffix)).statusCode).toBe(200);
+    }
+    metadata.mockClear();
     const read = async (suffix = "") => {
       const result = await app.inject({
         url: "/api/session-statistics" + suffix,
@@ -141,7 +155,11 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
       if (!system) expect(body).not.toMatch(/secret-session|Private plans|private@example.org/);
       return JSON.parse(body);
     };
+    await sql`INSERT INTO sessions(session_id,status,session_type,created_at) VALUES ('early','idle','claude','2024-01-01')`;
+    expect((await read("?period=all")).range.since).toBe("2026-10-19");
     expect((await read()).totals.metrics.total_tokens).toBe(12);
+    expect(metadata).not.toHaveBeenCalled();
+    await sql`UPDATE sessions SET created_at=${at} WHERE session_id='early'`;
     expect((await call("list_turn_usage")).total).toBe(1);
     const [role] = await sql`INSERT INTO roles(name) VALUES ('Usage') RETURNING id`;
     await sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level) VALUES (${role!.id},'settings_tab','usage_view_all','allow','view')`;
@@ -151,7 +169,9 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     expect(JSON.stringify(all.options)).toContain("personal account");
     expect(JSON.stringify(all.options)).toContain("before multi-user");
     expect((await read("?group=" + group!.id)).totals.metrics.total_tokens).toBe(12);
-    expect((await read("?account=team-0")).totals.metrics.total_tokens).toBe(12);
+    expect(all.options.attribution.account).toContainEqual({ value: teamId, label: "pool@example.org" });
+    expect(all.options.attribution.account).toContainEqual({ value: "team-2", label: "team-2" });
+    expect((await read("?account=" + teamId)).totals.metrics.total_tokens).toBe(12);
     expect((await read("/days/2026-10-19?payer=system")).totals.metrics.total_tokens).toBe(12);
     expect((await call("list_turn_usage", { account: "personal account" })).turns[0].account).toBe("personal account");
     expect((await call("list_turn_usage", { payer: "before multi-user" })).total).toBe(1);
@@ -160,11 +180,127 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     expect((await read()).totals.metrics.total_tokens).toBe(12);
     expect((await call("summarize_turn_usage")).totals.turns).toBe(1);
     expect((await call("list_turn_usage", {}, true)).total).toBe(4);
-    expect(metadata).not.toHaveBeenCalled();
+    expect(metadata).toHaveBeenCalledTimes(1);
     await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
+    expect((await agentRead("limited")).statusCode).toBe(200);
     expect((await call("list_turn_usage")).total).toBe(4);
   } finally {
     await app.close();
     await h.cleanup();
   }
 }, 180000);
+
+it("keeps cross-midnight material with its paid turn and hides private source keys", async () => {
+  const h = await createFullSchemaPostgresHarness();
+  const { sql } = h;
+  const now = () => new Date("2026-10-19T12:00:00Z");
+  const catalog = sampleModelCatalogStore();
+  const repository = new SessionStatisticsRepository(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql));
+  const service = new SessionStatisticsDailyService(async () => repository, catalog, now);
+  service.close();
+  try {
+    const [user] = await sql`INSERT INTO users(email) VALUES ('payer@test') RETURNING id`;
+    await sql`INSERT INTO folders(id,name) VALUES ('private','Private')`;
+    await sql`INSERT INTO sessions(session_id,created_by_user_id,registered_starter_user_id,folder_id,created_at)
+      VALUES ('s',${user!.id},${user!.id},'private','2026-10-18T23:00:00Z')`;
+    await sql`UPDATE system_settings SET value=${sql.json({ state: "ready", normalization_version: 1, covered_since: "2026-10-18T00:00:00Z" })}
+      WHERE setting_key=${SESSION_STATISTICS_PROJECTION_SETTING_KEY}`;
+    let seq = 0;
+    for (const account of ["first", "second"]) {
+      const before = account === "first" ? "2026-10-18T23:59:00Z" : "2026-10-19T01:00:00Z";
+      const identity = {
+        output_command_id: account,
+        input_id: account,
+        usage_snapshot: {
+          schema_version: 1,
+          backend: "claude",
+          provider: "claude",
+          requested_model: "claude-model-a",
+          preset_id: null,
+          provider_attribution: "configured_alias",
+        },
+      };
+      const emit = async (type: string, fields: object, time = before) => {
+        const envelope = {
+          session_id: "s",
+          stream_id: "stream",
+          source_seq: ++seq,
+          event_type: type,
+          created_at: time,
+          payload: { type, ...identity, ...fields },
+          searchable_text: null,
+          semantic_dedupe_key: null,
+          session_effect: null,
+          payload_hash: "hash",
+        };
+        await applySessionStatisticsProjection(sql as unknown as EventIngressQuerySql, {
+          envelope,
+          eventId: seq,
+          modelCatalog: catalog,
+        });
+      };
+      await emit("input_material_manifest", {
+        execution_input: {
+          command_id: account,
+          parts: [
+            {
+              category: "user_prompt",
+              source_key: "private/" + account,
+              raw_chars_utf16: account === "first" ? 8 : 24,
+              approximate_tokens: 2,
+              estimate_source: "manifest",
+            },
+          ],
+        },
+      });
+      await emit("tool_start", { tool_use_id: account });
+      await emit(
+        "complete",
+        {
+          model: "claude-model-a",
+          usage_account_id: account,
+          usage: {
+            input_tokens: 10,
+            output_tokens: 2,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        },
+        account === "first" ? "2026-10-19T00:01:00Z" : "2026-10-19T01:02:00Z",
+      );
+    }
+    const day = "2026-10-19";
+    const request = {
+      day,
+      query: { period: "week" as const, anchor: day },
+      timezone: "UTC",
+      asOf: now().toISOString(),
+      access: { restricted: true, allowedFolderIds: [] },
+      visibleFolders: [],
+    };
+    for (const all of [false, true]) {
+      const input = { ...request, viewer: { id: user!.id, all } };
+      const detail = await service.getDay(input);
+      expect(detail.tool_calls).toBe(2);
+      expect(JSON.stringify(detail)).not.toContain("private/");
+      const filtered = await service.getDay({ ...input, query: { ...input.query, account: "first" } });
+      expect(filtered.totals.metrics.total_tokens).toBe(12);
+      expect(filtered.tool_calls).toBe(1);
+      expect(filtered.input_material.observed_chars_utf16).toBe(8);
+      expect(JSON.stringify(filtered)).not.toContain("private/");
+    }
+    const readable = {
+      ...request,
+      viewer: { id: user!.id, all: true },
+      access: { restricted: false, allowedFolderIds: [] },
+      visibleFolders: [{ id: "private", name: "Private", parentFolderId: null }],
+    };
+    const detail = await service.getDay(readable);
+    expect(JSON.stringify(detail)).toContain("private/first");
+    const filtered = await service.getDay({ ...readable, query: { ...readable.query, account: "first" } });
+    expect(JSON.stringify(filtered)).toContain("private/first");
+    expect(JSON.stringify(filtered)).not.toContain("private/second");
+  } finally {
+    await h.cleanup();
+  }
+}, 90000);
