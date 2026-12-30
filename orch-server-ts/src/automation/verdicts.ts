@@ -11,7 +11,26 @@ import {
 } from "./types.js";
 import { buildCardSubjectKey, normalizeUnitKey } from "./subject.js";
 import { emitAutomationEventTx } from "./outbox.js";
+import { patchDecidedCardTx } from "../cards/control_plane/card_patch.js";
 export type { OwnerOverride } from "./types.js";
+
+type CardPatchTarget = Parameters<typeof patchDecidedCardTx>[1];
+type CardPatchWrite = Parameters<typeof patchDecidedCardTx>[2];
+type CardPatchActor = Parameters<typeof patchDecidedCardTx>[3];
+async function patchAutomationCardTx(
+  sql: Sql,
+  card: CardPatchTarget,
+  fields: Record<string, unknown>,
+  actor: CardPatchActor,
+) {
+  await patchDecidedCardTx(
+    sql as unknown as Parameters<typeof patchDecidedCardTx>[0],
+    card,
+    { kind: "card", stage: "automation", fields } as unknown as CardPatchWrite,
+    actor,
+    null,
+  );
+}
 
 export type CardAutomationExtras = {
   ownerOverrides: OwnerOverride[];
@@ -48,8 +67,17 @@ export async function recordOwnerOverrideTx(
   sql: Sql,
   input: OwnerOverrideInput,
 ): Promise<{ override: OwnerOverride; extras: CardAutomationExtras }> {
-  const [card] = await sql<{ id: string; folder_id: string; automation_context: unknown }[]>`
-    SELECT id, folder_id, automation_context FROM cards WHERE id=${input.cardId} FOR UPDATE`;
+  const [card] = await sql<{
+    id: string;
+    folder_id: string;
+    status: CardPatchTarget["status"];
+    outcome: string | null;
+    assignee_session_id: string | null;
+    archived: boolean;
+    automation_context: unknown;
+  }[]>`
+    SELECT id, folder_id, status, outcome, assignee_session_id, archived, automation_context
+    FROM cards WHERE id=${input.cardId} FOR UPDATE`;
   if (!card) throw new Error(`카드 ${input.cardId}를 찾을 수 없습니다`);
   let headSha = input.headSha ?? null;
   let unitKey = normalizeUnitKey(input.unitKey);
@@ -78,10 +106,13 @@ export async function recordOwnerOverrideTx(
       !Array.isArray(card.automation_context)
     ? { ...(card.automation_context as Record<string, unknown>) }
     : {};
-  await sql`
-    UPDATE cards SET automation_context=${sql.json({ ...context, ownerOverrides, ownerReviewRequired: false })},
-      version=version+1, updated_at=now()
-    WHERE id=${input.cardId}`;
+  await patchAutomationCardTx(sql, card, {
+    automation_context: sql.json({ ...context, ownerOverrides, ownerReviewRequired: false }),
+  }, {
+    actorKind: input.recordedByUserId ? "user" : input.recordedBySessionId ? "agent" : "system",
+    actorSessionId: input.recordedBySessionId ?? null,
+    actorUserId: input.recordedByUserId ?? null,
+  });
   if (input.emitEvent !== false) {
     await emitAutomationEventTx(sql, {
       sourceDedupeKey: `owner_override:${input.cardId}:${override.kind}:${override.headSha}:${existing.ownerOverrides.length}`,
@@ -112,21 +143,29 @@ export async function setOwnerReviewRequiredTx(
   cardId: string,
   required: boolean,
 ): Promise<CardAutomationExtras> {
-  const [card] = await sql<{ id: string; automation_context: unknown }[]>`
-    SELECT id, automation_context FROM cards WHERE id=${cardId} FOR UPDATE`;
+  const [card] = await sql<{
+    id: string;
+    status: CardPatchTarget["status"];
+    outcome: string | null;
+    assignee_session_id: string | null;
+    archived: boolean;
+    automation_context: unknown;
+  }[]>`
+    SELECT id, status, outcome, assignee_session_id, archived, automation_context
+    FROM cards WHERE id=${cardId} FOR UPDATE`;
   if (!card) throw new Error(`카드 ${cardId}를 찾을 수 없습니다`);
   const extras = readCardAutomationExtras(card.automation_context);
   const context = card.automation_context && typeof card.automation_context === "object" &&
       !Array.isArray(card.automation_context)
     ? { ...(card.automation_context as Record<string, unknown>) }
     : {};
-  await sql`
-    UPDATE cards SET automation_context=${sql.json({
+  await patchAutomationCardTx(sql, card, {
+    automation_context: sql.json({
       ...context,
       ownerOverrides: extras.ownerOverrides,
       ownerReviewRequired: required,
-    })}, version=version+1, updated_at=now()
-    WHERE id=${cardId}`;
+    }),
+  }, { actorKind: "system", actorSessionId: null });
   return { ...extras, ownerReviewRequired: required };
 }
 

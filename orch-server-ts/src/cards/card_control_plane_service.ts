@@ -1418,7 +1418,8 @@ export class CardControlPlaneService {
       decision=filterCardDecision(card,[],command,decision,policy);
       if(decision.kind==="reject" && decision.policy)throw await denied(decision.policy);
     }
-    if(decision.kind==="apply" && params.actorKind!=="user"){
+    if(decision.kind==="apply" && params.actorKind!=="user" && params.actorKind!=="system"
+      && command.type!=="BULK_SET_STATUS"){
       const to=plannedCardStatus(decision);
       if(to!==card.status || command.type==="SET_STATUS" || command.type==="REQUEST_REVIEW"){
         const guard=await evaluateCardTransitionGuards(sql as unknown as AutomationSql,card,params,to);

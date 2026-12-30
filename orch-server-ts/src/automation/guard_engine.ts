@@ -1,6 +1,6 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import { evaluateWithOnUnknown } from "./ast.js";
-import { listActiveGuardRules } from "./repository.js";
+import { guardTablesAvailable, listActiveGuardRules } from "./repository.js";
 import {
   listCardHeads,
   listReviewVerdicts,
@@ -282,6 +282,15 @@ export function evaluateTransitionGuard(
   return { allowed: true };
 }
 
+async function optionalRows<T>(read: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await read();
+  } catch (error) {
+    if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "42P01") return [];
+    throw error;
+  }
+}
+
 export async function loadGuardTransitionContext(
   sql: Sql,
   card: GuardCard,
@@ -295,10 +304,10 @@ export async function loadGuardTransitionContext(
   const requestedUnit = typeof extraFacts["card.unitKey"] === "string"
     ? extraFacts["card.unitKey"] as string
     : "";
-  const heads = await listCardHeads(sql, card.id);
+  const heads = await optionalRows(() => listCardHeads(sql, card.id));
   const head = selectGuardHead(heads, requestedUnit);
   const unitKey = head?.unit_key ?? requestedUnit;
-  const verdicts = await listReviewVerdicts(sql, card.id, unitKey);
+  const verdicts = await optionalRows(() => listReviewVerdicts(sql, card.id, unitKey));
   const [link] = await sql<{ link_type: string }[]>`
     SELECT link_type FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
   const [folder] = await sql<{ settings: unknown }[]>`
@@ -347,7 +356,8 @@ export async function evaluatePublishGate(
   } = {},
 ): Promise<PublishGateResult> {
   const [card] = await sql<GuardCard[]>`
-    SELECT id,folder_id,status,archived,assignee_agent_id,assignee_session_id,automation_context
+    SELECT id,folder_id,status,archived,assignee_agent_id,assignee_session_id,
+      to_jsonb(cards)->'automation_context' AS automation_context
     FROM cards WHERE id=${cardId}`;
   if (!card) {
     return {
@@ -361,12 +371,13 @@ export async function evaluatePublishGate(
       matchedGuards: [],
     };
   }
-  const heads = await listCardHeads(sql, cardId);
+  const guardTables = await guardTablesAvailable(sql);
+  const heads = guardTables ? await optionalRows(() => listCardHeads(sql, cardId)) : [];
   const requestedUnit = normalizeUnitKey(options.unitKey);
   const head = selectGuardHead(heads, requestedUnit);
   const unitKey = requestedUnit || normalizeUnitKey(head?.unit_key ?? "");
   const headSha = options.headSha ?? head?.head_sha ?? null;
-  const verdicts = await listReviewVerdicts(sql, cardId, unitKey);
+  const verdicts = guardTables ? await optionalRows(() => listReviewVerdicts(sql, cardId, unitKey)) : [];
   const [folder] = await sql<{ settings: unknown }[]>`
     SELECT settings FROM folders WHERE id=${card.folder_id}`;
   const extras = readCardAutomationExtras(card.automation_context);

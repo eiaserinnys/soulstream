@@ -36,10 +36,19 @@ function restoreDates(rows: readonly Row[]) {
   }
 }
 
-function transitionQueries(sql: RepositorySql, id: string, actor: FolderActorParams, presets?: Presets) {
+function missingGuardRelation(error: unknown) {
+  if (typeof error !== "object" || error === null) return false;
+  const code = (error as { code?: unknown }).code;
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "42703") return /automation_context/.test(message);
+  return code === "42P01" && /automation_rules|automation_revisions|card_heads|card_review_verdicts/.test(message);
+}
+
+function transitionQueries(sql: RepositorySql, id: string, actor: FolderActorParams, presets: Presets | undefined, guard: boolean) {
   // These two scalar references are static postgres.js fragments in place of bound IDs.
   const folder = sql`target.folder_id` as unknown as string;
   const writer = sql`(SELECT created_by_session_id FROM policy_source)` as unknown as string;
+  const none = sql<Row[]>`SELECT 1 AS x WHERE FALSE`;
   return {
     folder: folderRulesQuery(sql,folder),
     source: sql<Awaited<ReturnType<typeof policySourceQuery>>>`SELECT * FROM policy_source`,
@@ -49,12 +58,12 @@ function transitionQueries(sql: RepositorySql, id: string, actor: FolderActorPar
     claims: claimableSessionsQuery(sql,id,actor.actorSessionId),
     candidates: sql<Awaited<ReturnType<typeof boardCandidatesQuery>>>`SELECT * FROM board_candidates`,
     board: boardFactsQuery(sql,sql`SELECT agent_id,owner,team FROM board_candidates`),
-    guardRules: activeGuardRulesQuery(sql as unknown as AutomationSql, folder),
-    guardHeads: sql<Row[]>`SELECT * FROM card_heads WHERE card_id=${id} ORDER BY unit_key ASC`,
-    guardVerdicts: sql<Row[]>`SELECT * FROM card_review_verdicts WHERE card_id=${id} ORDER BY recorded_at DESC, verdict_id DESC`,
-    guardLink: sql<Row[]>`SELECT link_type FROM card_links WHERE from_card_id=${id} AND link_type IS NOT NULL LIMIT 1`,
-    guardFolder: sql<Row[]>`SELECT settings FROM folders WHERE id=${folder}`,
-    guardCard: sql<Row[]>`SELECT automation_context FROM cards WHERE id=${id}`,
+    guardRules: guard ? activeGuardRulesQuery(sql as unknown as AutomationSql, folder) : none,
+    guardHeads: guard ? sql<Row[]>`SELECT * FROM card_heads WHERE card_id=${id} ORDER BY unit_key ASC` : none,
+    guardVerdicts: guard ? sql<Row[]>`SELECT * FROM card_review_verdicts WHERE card_id=${id} ORDER BY recorded_at DESC, verdict_id DESC` : none,
+    guardLink: guard ? sql<Row[]>`SELECT link_type FROM card_links WHERE from_card_id=${id} AND link_type IS NOT NULL LIMIT 1` : none,
+    guardFolder: guard ? sql<Row[]>`SELECT settings FROM folders WHERE id=${folder}` : none,
+    guardCard: guard ? sql<Row[]>`SELECT to_jsonb(cards)->'automation_context' AS automation_context FROM cards WHERE id=${id}` : none,
   };
 }
 
@@ -68,15 +77,25 @@ export async function readCardOpen<T extends Row, Q extends Queries>(
   };
   const policy = actor ? sql`, policy_source AS (${policySourceQuery(sql,id)}),
     board_candidates AS (${boardCandidatesQuery(sql,id)})` : sql``;
-  const transitions = actor ? collections(sql,transitionQueries(sql,id,actor,presets)) : sql`NULL`;
   type Result = T & {
     open_rows: Results<Q>;
     open_related: Results<typeof related>;
     open_policy: Results<ReturnType<typeof transitionQueries>> | null;
   };
-  const [row] = await sql<Result[]>`WITH target AS MATERIALIZED (${target}) ${policy}
-    SELECT target.*, ${collections(sql,queries)} AS open_rows,
-      ${collections(sql,related)} AS open_related, ${transitions} AS open_policy FROM target`;
+  const execute = async (guard: boolean) => {
+    const transitions = actor ? collections(sql,transitionQueries(sql,id,actor,presets,guard)) : sql`NULL`;
+    const [row] = await sql<Result[]>`WITH target AS MATERIALIZED (${target}) ${policy}
+      SELECT target.*, ${collections(sql,queries)} AS open_rows,
+        ${collections(sql,related)} AS open_related, ${transitions} AS open_policy FROM target`;
+    return row;
+  };
+  let row: Result | undefined;
+  try {
+    row = await execute(true);
+  } catch (error) {
+    if (!actor || !missingGuardRelation(error)) throw error;
+    row = await execute(false);
+  }
   if (!row) return null;
   const { open_rows: rows, open_related: refs, open_policy: facts, ...card } = row;
   for (const collection of Object.values(rows)) restoreDates(collection);

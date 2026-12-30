@@ -89,7 +89,21 @@ export function activeGuardRulesQuery(sql: Sql, folderId: string) {
       AND (r.folder_id = ${folderId} OR r.folder_id IS NULL)
     ORDER BY r.created_at, r.rule_id`;
 }
-export function listActiveGuardRules(sql: Sql, folderId: string) {
+export async function guardTablesAvailable(sql: Sql): Promise<boolean> {
+  try {
+    const [row] = await sql<{ ok: boolean }[]>`
+      SELECT to_regclass('automation_rules') IS NOT NULL
+        AND to_regclass('automation_revisions') IS NOT NULL
+        AND to_regclass('card_heads') IS NOT NULL
+        AND to_regclass('card_review_verdicts') IS NOT NULL AS ok`;
+    return row?.ok !== false;
+  } catch {
+    return true;
+  }
+}
+
+export async function listActiveGuardRules(sql: Sql, folderId: string): Promise<ActiveGuardRule[]> {
+  if (!(await guardTablesAvailable(sql))) return [];
   return activeGuardRulesQuery(sql, folderId);
 }
 export function lockEvents(sql: Sql, limit: number) {

@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { folderAutomationBindingsSchema, type Action, type AutomationContext, type RunRow, type Sql } from "../types.js";
 import type { CreateLinkedCardEvent } from "./create_linked_card.js";
 import { renderTemplate } from "../ast.js";
+import { patchDecidedCardTx } from "../../cards/control_plane/card_patch.js";
+
+type CardPatchTarget = Parameters<typeof patchDecidedCardTx>[1];
+type CardPatchWrite = Parameters<typeof patchDecidedCardTx>[2];
 
 export type ReassignCardOutcome =
   | {
@@ -29,8 +33,13 @@ export async function executeReassignCard(input: {
     folder_id: string;
     title: string;
     number: number | null;
+    status: CardPatchTarget["status"];
+    outcome: string | null;
+    assignee_session_id: string | null;
+    archived: boolean;
     assignee_agent_id: string | null;
-  }[]>`SELECT id,folder_id,title,number,assignee_agent_id FROM cards WHERE id=${sourceCardId}`;
+  }[]>`SELECT id,folder_id,title,number,status,outcome,assignee_session_id,archived,assignee_agent_id
+    FROM cards WHERE id=${sourceCardId} FOR UPDATE`;
   if (!source) throw new Error(`카드 ${sourceCardId}를 찾을 수 없습니다`);
   const [folder] = await sql<{ settings: unknown }[]>`
     SELECT settings FROM folders WHERE id=${source.folder_id}`;
@@ -40,10 +49,22 @@ export async function executeReassignCard(input: {
   const parsed = folderAutomationBindingsSchema.safeParse(settings.automationBindings);
   const assigneeAgentId = parsed.success ? parsed.data[action.assigneeBinding] : undefined;
   if (!assigneeAgentId) return { kind: "suppressed", reason: "setup_required" };
-  await sql`
-    UPDATE cards SET assignee_kind='agent', assignee_agent_id=${assigneeAgentId},
-      assignee_session_id=NULL, assignee_user_id=NULL, version=version+1, updated_at=now()
-    WHERE id=${source.id}`;
+  await patchDecidedCardTx(
+    sql as unknown as Parameters<typeof patchDecidedCardTx>[0],
+    source,
+    {
+      kind: "card",
+      stage: "automation",
+      fields: {
+        assignee_kind: "agent",
+        assignee_agent_id: assigneeAgentId,
+        assignee_session_id: null,
+        assignee_user_id: null,
+      },
+    } as unknown as CardPatchWrite,
+    { actorKind: "system", actorSessionId: null },
+    null,
+  );
   if (action.handoffTemplate) {
     const data: Record<string, unknown> = {
       ...(event.payload ?? {}),

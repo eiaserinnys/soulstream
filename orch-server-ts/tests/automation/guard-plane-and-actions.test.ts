@@ -21,10 +21,27 @@ type Query = { text: string; values: unknown[] };
 
 function createFakeSql(handler: (text: string, values: unknown[]) => unknown) {
   const queries: Query[] = [];
-  const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    queries.push({ text, values });
-    return await handler(text, values);
+  const dynamic = (value: unknown) =>
+    value !== null && typeof value === "object" && "__dynamic" in value
+      ? (value as { __dynamic: Record<string, unknown> }).__dynamic
+      : null;
+  const sql = ((strings: TemplateStringsArray | Record<string, unknown>, ...values: unknown[]) => {
+    if (!Array.isArray(strings)) return { __dynamic: strings };
+    let text = strings[0] ?? "";
+    const flat: unknown[] = [];
+    for (let i = 0; i < values.length; i += 1) {
+      const fields = dynamic(values[i]);
+      if (fields) {
+        text += `[${Object.keys(fields).join(",")}]`;
+        flat.push(...Object.values(fields));
+      } else {
+        text += "?";
+        flat.push(values[i]);
+      }
+      text += strings[i + 1] ?? "";
+    }
+    queries.push({ text, values: flat });
+    return Promise.resolve(handler(text, flat));
   }) as unknown as Sql & { begin<R>(callback: (tx: Sql) => Promise<R>): Promise<R>; json(value: unknown): unknown };
   sql.begin = async (callback) => callback(sql);
   sql.json = ((value: unknown) => value) as unknown as typeof sql.json;
