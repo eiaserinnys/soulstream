@@ -44,6 +44,8 @@ import { useProjectContextInheritance } from "./use-project-context-inheritance"
 import type { ProjectContextInheritance } from "./project-context-inheritance";
 import type { ProjectContextSaveSession } from "./project-form-actions";
 import { V3ErrorNotice } from "./V3ErrorNotice";
+import { DetailTabs } from "./DetailTabs";
+import { AutomationWorkspace } from "../components/automation/AutomationWorkspace";
 
 export type ProjectDialogTarget =
   | { mode: "create"; parentFolderId: string | null; parentName: string | null }
@@ -94,6 +96,7 @@ export function ProjectDialog({
   const [modelValid, setModelValid] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<{ key: string; cause: unknown } | null>(null);
+  const [settingsTab, setSettingsTab] = useState<"basic" | "automation">("basic");
   const levels = useFolderLevels();
   const personal = levels !== undefined;
   const [pageEditable, setPageEditable] = useState(false);
@@ -106,6 +109,11 @@ export function ProjectDialog({
   const inheritance = useProjectContextInheritance({ folderId: target?.mode === "edit" && target.folder.kind === "home" ? "" : parentFolderId ?? "", folders, request });
   const inherited = inheritance.status === "ready" ? inheritance.data : null;
   const effectiveFolder = target?.mode === "edit" ? target.folder : createdFolder;
+  const targetKey = target === null ? "closed" : target.mode === "create" ? `create:${target.parentFolderId ?? ""}` : `edit:${target.folder.id}`;
+  useEffect(() => {
+    setSettingsTab("basic");
+  }, [targetKey]);
+  const automationTab = target?.mode === "edit" && !editor && settingsTab === "automation";
 
   const openEditor = (next: ReferenceEditor, element: HTMLElement | null) => {
     trigger.current = element;
@@ -252,12 +260,36 @@ export function ProjectDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {visibleError ? <V3ErrorNotice className="mx-[18px] mt-4 shrink-0" message={visibleError} /> : null}
-        <DialogPanel className="v3-succession-body" scrollFade={false}>
+        <DialogPanel className="v3-succession-body" scrollFade={false} scrollable={!automationTab}>
           {editor ? <ReferencePicker request={request} value={editor.value} disabled={pending}
             selectorOpen={treeOpen} onSelectorOpenChange={setTreeOpen} onSelectorStatusChange={setTreeStatus}
             onChange={(next) => setEditor({ ...editor, value: next })} /> : null}
-          <div hidden={editor !== null}>
-            {loading ? <FrameLoading label={t("folders.dialog.loading")} /> : loadError ? (
+          {target?.mode === "edit" && !editor ? (
+            <DetailTabs<"basic" | "automation">
+              id="folder-settings-tabs"
+              label={t("folders.dialog.tabsLabel")}
+              panelId="folder-settings-panel"
+              tabs={[
+                ["basic", t("folders.dialog.tabBasic")],
+                ["automation", t("folders.dialog.tabAutomation")],
+              ]}
+              value={settingsTab}
+              onChange={setSettingsTab}
+            />
+          ) : null}
+          <div
+            hidden={editor !== null}
+            id={target?.mode === "edit" ? "folder-settings-panel" : undefined}
+            role={target?.mode === "edit" ? "tabpanel" : undefined}
+          >
+            {automationTab && target?.mode === "edit" ? (
+              <AutomationWorkspace
+                mode="folder"
+                folderId={target.folder.id}
+                folderName={target.folder.name}
+                request={request}
+              />
+            ) : loading ? <FrameLoading label={t("folders.dialog.loading")} /> : loadError ? (
               <V3ErrorNotice message={t("folders.dialog.loadError")} detail={folderErrorStatus(t, loadError)}
                 onRetry={() => setReload((count) => count + 1)} />
             ) : (
@@ -277,7 +309,9 @@ export function ProjectDialog({
             <Button disabled={treeOpen || treeStatus !== "ready" || !editor.value.nodeId.trim()} onClick={confirmEditor}>
               {editor.index === null ? t("folders.settings.add") : t("folders.common.confirm")}
             </Button>
-          </> : <>
+          </> : automationTab ? (
+            <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>{t("folders.dialog.close")}</Button>
+          ) : <>
             <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>{t("folders.common.cancel")}</Button>
             <Button type="button" disabled={loading || pending || !canSubmit} onClick={() => { void submit(); }}>
               {pending ? t("folders.common.saving") : creating ? t("folders.common.create") : t("folders.common.save")}

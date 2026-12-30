@@ -1,0 +1,305 @@
+.automation-panel-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-3);
+  min-width: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.automation-panel-loading p {
+  margin: 0;
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-4);
+  min-width: 0;
+}
+
+.automation-editor-head,
+.automation-editor-actions,
+.automation-bindings-head,
+.automation-bindings-foot,
+.automation-runs-toolbar,
+.automation-revision-head,
+.automation-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-3);
+  min-width: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-card);
+}
+
+.automation-editor-section > h4,
+.automation-editor-section > summary,
+.automation-bindings-head h4,
+.automation-revisions h4,
+.automation-runs h4 {
+  margin: 0;
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.automation-field {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--v3-space-1) var(--v3-space-3);
+  min-width: 0;
+}
+
+.automation-field > :is(label, .automation-label) {
+  grid-column: 1;
+  padding-top: var(--v3-space-2);
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-field > :not(label, .automation-label) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.automation-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-3);
+  min-width: 0;
+}
+
+.automation-field-error {
+  margin: 0;
+  color: var(--destructive-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  overflow-wrap: anywhere;
+}
+
+.automation-form-errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-1);
+  padding: var(--v3-space-2) var(--v3-space-3);
+  border: 1px solid var(--destructive);
+  border-radius: var(--radius-floor);
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+  color: var(--destructive-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-advanced {
+  min-width: 0;
+  padding: var(--v3-space-2) var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+}
+
+.automation-advanced > summary {
+  cursor: pointer;
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-weight: 700;
+}
+
+.automation-advanced[open] > summary {
+  margin-bottom: var(--v3-space-3);
+}
+
+.automation-editor-preview {
+  margin: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--muted);
+  color: var(--foreground);
+  font: var(--v3-type-meta) var(--v3-font-mono, monospace);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.automation-meta {
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-scope-static,
+.automation-static-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-height: var(--v3-control-height);
+  color: var(--foreground);
+  font: var(--v3-type-body) var(--v3-font-family);
+}
+
+.automation-predicate,
+.automation-predicate-children {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-predicate-group-head,
+.automation-predicate-row,
+.automation-predicate-leaf,
+.automation-predicate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-predicate-group-head {
+  align-items: center;
+}
+
+.automation-predicate-kind {
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-bindings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-panel);
+}
+
+.automation-bindings-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-revisions,
+.automation-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+.automation-revision-list,
+.automation-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+}
+
+[data-testid="automation-bindings-version"] {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.automation-revision-row,
+.automation-run-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  min-width: 0;
+  padding: var(--v3-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-floor);
+  background: var(--v3-glass-card);
+}
+
+.automation-revision-definition,
+.automation-run-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-1);
+  min-width: 0;
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-revision-definition pre,
+.automation-run-details pre {
+  margin: 0;
+  padding: var(--v3-space-2);
+  border-radius: var(--radius-floor);
+  background: var(--muted);
+  color: var(--foreground);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.automation-run-id {
+  font: var(--v3-type-meta) var(--v3-font-family);
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.automation-run-time {
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+.automation-run-state {
+  color: var(--foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
+
+@container automation (max-width: 39.999rem) {
+  .automation-run-row {
+    padding: var(--v3-space-2);
+  }
+
+  .automation-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .automation-field > :is(label, .automation-label),
+  .automation-field > :not(label, .automation-label) {
+    grid-column: 1;
+  }
+
+  .automation-field > :is(label, .automation-label) {
+    padding-top: 0;
+  }
+}
