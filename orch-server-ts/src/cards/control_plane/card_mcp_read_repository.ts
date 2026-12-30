@@ -1,10 +1,9 @@
 import { readCardDependencies } from "../card_dependencies.js";
 import { parseCardSearchQuery } from "@soulstream/search-contract";
 import { MCP_SEARCH_TIMEOUT_MS, withSearchDeadline } from "../../search/team_deadline.js";
-import type { RepositorySql, SqlClient } from "./card_types.js";
+import type { CardRow, FolderActorParams, RepositorySql, SqlClient } from "./card_types.js";
 import { createHash } from "node:crypto";
 import { readCardOpen } from "./card_open.js";
-import type { FolderActorParams, CardRow } from "./card_types.js";
 import type { Presets, transitionsFromFacts } from "../card_policy.js";
 
 export const CARD_MCP_READ_KINDS = [
