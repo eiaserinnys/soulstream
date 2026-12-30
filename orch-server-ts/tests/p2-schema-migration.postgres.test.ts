@@ -272,7 +272,7 @@ it("preserves existing role entries and only allows view on delegated Settings p
     expect(before.length).toBeGreaterThan(0);
     await sql.unsafe(migration("048_settings_page_grants.sql"));
     await sql.unsafe(migration("058_agent_teams.sql"));
-    await sql.unsafe(migration("067_usage_payer_attribution.sql"));
+    await sql.unsafe(migration("068_usage_payer_attribution.sql"));
     expect(await constraints()).toEqual(fresh);
     expect(await sql`SELECT * FROM role_entries ORDER BY id`).toEqual(
       before.map(row => ({ ...row, settings_id: null })),
@@ -744,7 +744,7 @@ it("upgrades existing grants and handovers to empty agent teams and preserves te
     });
     const before = await rows();
     await apply("migrations/058_agent_teams.sql");
-    await apply("migrations/067_usage_payer_attribution.sql");
+    await apply("migrations/068_usage_payer_attribution.sql");
     expect(await shape()).toEqual(fresh);
     expect(await rows()).toEqual({
       ...before, grants: before.grants.map(row => ({ ...row, agent_team_id: null })),
@@ -976,8 +976,8 @@ it.each(["fresh", "upgraded"])("supports usage attribution on the %s schema", as
     const before = await grants();
     expect(before.some(row => row.settings_id === "usage_view_all")).toBe(false);
     if (setup === "upgraded") {
-      await apply("067_usage_payer_attribution.sql");
-      await apply("067_usage_payer_attribution.sql");
+      await apply("068_usage_payer_attribution.sql");
+      await apply("068_usage_payer_attribution.sql");
     }
     expect(await grants()).toEqual(before);
     expect(await sql`SELECT payer_kind,payer_id,account_id,account_kind

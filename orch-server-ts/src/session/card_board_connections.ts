@@ -1,11 +1,11 @@
-import { teamSupervisionPolicy } from "./agent_effective_permission.js";
+import { projectTeamSupervision } from "./agent_effective_permission.js";
 import { effectiveSessionPerson } from "./effective_session_person.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { RepositorySql,SqlClient } from "../cards/control_plane/card_types.js";
 import type { BoardCard } from "./card_board_entries.js";
-import { readFolderPolicy, type FolderPolicy } from "../board/folder_policy.js";
+import { evaluateFolders, type Folder, type Grant } from "../board/folder_policy.js";
 
-type Session = {
+export type BoardSession = {
   session_id:string; session_type:string|null; metadata:unknown; folder_id:string|null;
   team:boolean; agent_id:string|null; owner:string; is_admin:boolean; disabled:boolean;
 };
@@ -13,19 +13,74 @@ type Session = {
 const candidates = (sql:RepositorySql) => sql`SELECT s.session_id,s.session_type,s.metadata,s.folder_id,
   s.agent_id, s.pas_kind='team' AS team, u.id AS owner,u.is_admin,u.disabled FROM sessions s LEFT JOIN users u ON u.id=${effectiveSessionPerson(sql)}`;
 
-async function folderAccess(sql:RepositorySql, session:Session|undefined, cache?:Map<string,FolderPolicy>) {
-  if (!session || session.disabled || session.session_type==="llm" || !readPersistentEnabled(session.metadata)) return null;
-  if (session.team) return teamSupervisionPolicy(sql, session.agent_id);
-  if (session.is_admin) return () => true;
-  const policy = cache?.get(session.owner) ?? await readFolderPolicy(sql,session.owner);
-  cache?.set(session.owner,policy);
-  return (folderId:string) => policy.allows(folderId,"edit");
+export type BoardGrant = Grant & { principal: string; team: boolean };
+type Profile = { agent_id: string; principal_id: string; admin: boolean };
+export type BoardFacts = { profiles: Profile[]; folders: Folder[]; grants: BoardGrant[] };
+
+function eligible(session: BoardSession) {
+  return !session.disabled && session.session_type !== "llm" && readPersistentEnabled(session.metadata);
+}
+
+export async function loadBoardFacts(sql: RepositorySql, sessions: readonly BoardSession[]): Promise<BoardFacts> {
+  const active = sessions.filter(eligible);
+  const agents = active.flatMap(s => s.team && s.agent_id ? [s.agent_id] : []);
+  const profiles = agents.length ? await sql<Profile[]>`
+    SELECT p.agent_id,p.principal_id, EXISTS (
+      SELECT 1 FROM role_assignments a JOIN roles r ON r.id=a.role_id
+      WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin'
+    ) AS admin FROM agent_profiles p WHERE p.agent_id=ANY(${sql.array(agents)}::text[])` : [];
+  const ids = [...new Set([
+    ...active.flatMap(s => !s.team && !s.is_admin && s.owner ? [s.owner] : []),
+    ...profiles.flatMap(p => p.admin ? [] : [p.principal_id]),
+  ])];
+  if (!ids.length) return { profiles, folders: [], grants: [] };
+  const folders = await sql<Folder[]>`SELECT id,parent_folder_id,kind,home_user_id FROM folders`;
+  const grants = await sql<BoardGrant[]>`
+    WITH assigned AS (
+      SELECT principal_id AS principal, principal_kind='agent_profile' AS team, role_id
+      FROM role_assignments WHERE principal_kind IN ('user','agent_profile') AND principal_id=ANY(${sql.array(ids)}::uuid[])
+      UNION SELECT g.user_id,false,a.role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
+        WHERE a.principal_kind='group' AND g.user_id=ANY(${sql.array(ids)}::uuid[])
+    )
+    SELECT a.principal,a.team,e.role_id,e.resource_id,e.effect,e.level
+    FROM assigned a JOIN role_entries e USING(role_id)
+    WHERE e.resource_kind IN ('folder','folder_root') ORDER BY e.role_id`;
+  return { profiles, folders, grants };
+}
+
+function boardAccess({ profiles, folders, grants }: BoardFacts) {
+  const cache = new Map<string, (folder: string) => boolean>();
+  return (session: BoardSession) => {
+    if (!eligible(session)) return null;
+    const profile = session.team ? profiles.find(p => p.agent_id === session.agent_id) : undefined;
+    if (!session.team && session.is_admin) return () => true;
+    const id = session.team ? profile?.principal_id : session.owner;
+    if (!id) return null;
+    const team = !!session.team;
+    const key = String(team) + id;
+    if (!cache.has(key)) {
+      const entries = grants.filter(g => g.principal === id && g.team === team);
+      if (profile) {
+        cache.set(key, projectTeamSupervision({ principalId: id, admin: profile.admin, profileGrants: entries }, folders));
+      } else {
+        const policy = evaluateFolders(id, folders, entries);
+        cache.set(key, folder => policy.allows(folder, "edit"));
+      }
+    }
+    return cache.get(key)!;
+  };
+}
+
+export function projectCardBoardSessions(folder: string, sessions: readonly BoardSession[], facts: BoardFacts) {
+  const access = boardAccess(facts);
+  return new Set(sessions.filter(s => access(s)?.(folder)).map(s => s.session_id));
 }
 
 async function sessionAccess(sql:RepositorySql, sessionId:string, authorize?:(owner:string,folder:string|null)=>void) {
-  const [session] = await sql<Session[]>`${candidates(sql)} WHERE s.session_id=${sessionId}`;
-  if (session) authorize?.(session.owner,session.folder_id);
-  return folderAccess(sql,session);
+  const [session] = await sql<BoardSession[]>`${candidates(sql)} WHERE s.session_id=${sessionId}`;
+  if (!session) return null;
+  authorize?.(session.owner,session.folder_id);
+  return boardAccess(await loadBoardFacts(sql,[session]))(session);
 }
 
 export async function isEligibleBoardSessionForFolder(sql:RepositorySql, sessionId:string, folderId:string,
@@ -46,10 +101,14 @@ const relations=(sql:RepositorySql|SqlClient)=>sql`WITH actors AS (
     JOIN actors a ON a.card_id=parent.id
 )`;
 export async function readCardBoardSessions(sql:RepositorySql|SqlClient,cardId:string):Promise<Set<string>>{
-  const result = new Set<string>();
   const [card] = await sql<{folder_id:string}[]>`SELECT folder_id FROM cards WHERE id=${cardId}`;
-  if (!card) return result;
-  const rows=await sql<Session[]>`${candidates(sql)}
+  if (!card) return new Set<string>();
+  const rows = await boardCandidatesQuery(sql, cardId);
+  return projectCardBoardSessions(card.folder_id, rows, await loadBoardFacts(sql, rows));
+}
+
+export function boardCandidatesQuery(sql: RepositorySql, cardId: string) {
+  return sql<BoardSession[]>`${candidates(sql)}
     WHERE s.session_id IN (
       SELECT created_session_id FROM cards WHERE id=${cardId} AND created_session_id IS NOT NULL
       UNION SELECT review_session_id FROM cards WHERE id=${cardId}
@@ -62,13 +121,8 @@ export async function readCardBoardSessions(sql:RepositorySql|SqlClient,cardId:s
           UNION SELECT actor_session_id FROM folder_operations WHERE target_kind='card' AND target_id=parent.id
             AND operation_type IN ('create_card','execute_card','add_card_comment') AND actor_session_id IS NOT NULL) a
         WHERE child.id=${cardId})`;
-  const policies = new Map<string,FolderPolicy>();
-  for (const row of rows) {
-    const allows = await folderAccess(sql,row,policies);
-    if (allows?.(card.folder_id)) result.add(row.session_id);
-  }
-  return result;
 }
+
 export async function readBoardCards(sql:RepositorySql,sessionId:string):Promise<BoardCard[]>{
   const allows = await sessionAccess(sql,sessionId);
   if (!allows) return [];

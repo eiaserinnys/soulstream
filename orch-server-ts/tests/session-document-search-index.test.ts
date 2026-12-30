@@ -160,6 +160,19 @@ describe("session document search index", () => {
     expect(hit?.document).toBe(stored);
   });
 
+  it("preserves repeated bilingual and supplementary bigrams across refresh", () => {
+    const index = new SessionDocumentSearchIndex();
+    const first = record("a", "한글한글", "😀a😀a", null);
+    const second = record("b", "한글", "😀a", null);
+    index.initialize([first, second]);
+    const hits = index.search("😀a한글", 2);
+    expect(hits[0]?.session_id).toBe("a");
+    expect(index.search("😀a한글" + Array.from({ length: 10000 }, (_, i) => String.fromCodePoint(0x20000 + i)).join(""), 2)).toEqual(hits);
+    index.applyRefresh([second], ["a"]);
+    expect(index.search("😀a한글", 2).map(hit => hit.session_id)).toEqual(["b"]);
+    expect(index.search("", 2)[0]?.score).toBe(0);
+  });
+
   it("breaks equal scores by candidate id", () => {
     const index = new SessionDocumentSearchIndex();
     index.initialize([

@@ -14,7 +14,10 @@ export type StopAgent = (payload: {
 const reason = "All agents were detached";
 
 async function targets(sql: RepositorySql, card: CardRow) {
-  const automatic = await activeAutomaticReservation(sql, card);
+  return detachTargetsQuery(sql, card, await activeAutomaticReservation(sql, card));
+}
+
+export function detachTargetsQuery(sql: RepositorySql, card: CardRow, automatic: string | null) {
   return sql<{ id: string; stop: boolean; retry: boolean; persistent: boolean }[]>`
     WITH RECURSIVE persistent_sessions AS NOT MATERIALIZED (
       SELECT session_id FROM sessions
@@ -58,7 +61,10 @@ async function targets(sql: RepositorySql, card: CardRow) {
 }
 
 export async function detachSummary(sql: RepositorySql, card: CardRow) {
-  const rows = await targets(sql, card);
+  return projectDetachSummary(card, await targets(sql, card));
+}
+
+export function projectDetachSummary(card: Pick<CardRow, "assignee_kind">, rows: readonly { retry: boolean; stop: boolean }[]) {
   const fresh = rows.filter((r) => !r.retry);
   return {
     attached: fresh.length + Number(card.assignee_kind === "agent" && !fresh.length),

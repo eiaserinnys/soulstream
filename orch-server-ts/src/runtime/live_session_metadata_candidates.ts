@@ -261,7 +261,7 @@ export async function loadSessionMetadataCandidateRows(
           WHERE combination.selected_count = combination.required_overlap
         ),
         filtered_prompt_candidates AS MATERIALIZED (
-          SELECT DISTINCT candidate.query, candidate.query_kind, candidate.query_order,
+          SELECT candidate.query, candidate.query_kind, candidate.query_order,
                           candidate.session_id, session.prompt, session.updated_at
           FROM indexed_prompt_candidates candidate
           JOIN sessions session ON session.session_id = candidate.session_id
@@ -272,11 +272,13 @@ export async function loadSessionMetadataCandidateRows(
             AND (${promptTokens.backendFilter} IS NULL OR ${filteredBackend} = ANY(${promptTokens.backendFilter}))
         ),
         unique_prompt_candidates AS MATERIALIZED (
-          SELECT DISTINCT session_id, prompt, updated_at
-          FROM filtered_prompt_candidates
+          SELECT DISTINCT ON (candidate.session_id) candidate.session_id, candidate.prompt
+          FROM filtered_prompt_candidates candidate
+          JOIN query_terms query USING (query_order)
+          WHERE cardinality(query.terms) > 2
         ),
         tokenized_prompt_candidates AS MATERIALIZED (
-          SELECT candidate.session_id, candidate.prompt, candidate.updated_at,
+          SELECT candidate.session_id,
                  session_search_tokens(candidate.prompt) AS prompt_terms
           FROM unique_prompt_candidates candidate
         ),
@@ -284,17 +286,19 @@ export async function loadSessionMetadataCandidateRows(
           SELECT candidate.query, candidate.query_kind, candidate.query_order,
                  candidate.session_id, candidate.prompt, candidate.updated_at,
                  query.terms AS query_terms,
-                 (
+                 -- One or two terms require full containment, already proven by @>.
+                 CASE WHEN cardinality(query.terms) <= 2 THEN cardinality(query.terms)
+                 ELSE (
                    SELECT COUNT(*)::integer
                    FROM unnest(query.terms) AS query_term(term)
                    WHERE query_term.term = ANY(tokenized.prompt_terms)
-                 ) AS overlap_count
+                 ) END AS overlap_count
           FROM filtered_prompt_candidates candidate
           JOIN query_terms query
             ON query.query = candidate.query
            AND query.query_kind = candidate.query_kind
            AND query.query_order = candidate.query_order
-          JOIN tokenized_prompt_candidates tokenized USING (session_id)
+          LEFT JOIN tokenized_prompt_candidates tokenized USING (session_id)
         ),
         matching_prompt_candidates AS MATERIALIZED (
           SELECT candidate.*
