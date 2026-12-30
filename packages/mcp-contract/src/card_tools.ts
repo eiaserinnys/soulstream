@@ -125,13 +125,13 @@ export const cardTools = {
     inputSchema: scope,
   }, audience: "all" },
   list_cards: { name: "list_cards", config: {
-    description: "폴더와 상태별 카드 요약을 기본 20건 반환합니다. query가 있으면 검색 모드로 동작해 관련도 순으로 반환하고 cursor와 all은 무시합니다. query가 없으면 nextCursor가 있을 때 cursor로 다음 페이지를 읽고, 전체가 필요하면 all=true를 명시하세요. all은 limit이나 cursor와 함께 쓸 수 없습니다.",
+    description: "폴더와 상태별 카드 요약을 기본 20건 반환합니다. query가 있으면 검색 모드로 동작해 관련도 순으로 반환하고 cursor와 all은 무시합니다. query 검색은 영문, 숫자, 해시를 낱말 전체로 맞춥니다. query가 없으면 nextCursor가 있을 때 cursor로 다음 페이지를 읽고, 전체가 필요하면 all=true를 명시하세요. all은 limit이나 cursor와 함께 쓸 수 없습니다.",
     inputSchema: { folder_id: id.optional(), status: z.enum(CARD_STATUSES).optional(), caller_session_id: callerSessionIdSchema,
       query: z.string().min(1).max(500).optional(),
       limit: z.number().int().min(1).max(50).optional().describe("페이지당 카드 수. 정수 1~50, 생략 시 20. 다음 페이지는 cursor로 읽는다."), cursor: id.optional(), all: z.boolean().optional() },
   }, audience: "all" },
   search_cards: { name: "search_cards", config: {
-    description: "카드의 제목, 번호, 요청 원문, 인계 요약, 확인 항목(결과와 증거 링크 포함), 노트, 보고에서 검색어를 찾아 매치 구간 발췌(snippet)와 함께 관련도 순으로 반환합니다.",
+    description: "카드의 제목, 번호, 요청 원문, 인계 요약, 확인 항목(결과와 증거 링크 포함), 노트, 보고에서 검색어를 찾아 매치 구간 발췌(snippet)와 함께 관련도 순으로 반환합니다. 영문, 숫자, 해시는 낱말 전체로 맞춥니다.",
     inputSchema: { query: z.string().min(1).max(500), folder_id: id.optional(), status: z.enum(CARD_STATUSES).optional(),
       limit: z.number().int().min(1).max(50).optional().describe("반환할 최대 카드 수. 정수 1~50, 생략 시 20."),
       caller_session_id: callerSessionIdSchema },

@@ -307,7 +307,7 @@ export class CardMcpReadService {
   }
 
   async listCards(input: CardMcpListInput, allowedFolderIds: readonly string[] | null,
-    options: Pick<CardMcpSearchQuery, "deadlineAt"> = {}): Promise<CardMcpListResponse> {
+    options: Pick<CardMcpSearchQuery, "deadlineAt" | "matchMode"> = {}): Promise<CardMcpListResponse> {
     const parsed = parseInput(listInputSchema, input);
     if (parsed.query !== undefined) {
       const searched = await this.searchCards({ query: parsed.query, folder_id: parsed.folder_id,

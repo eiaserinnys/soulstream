@@ -58,10 +58,39 @@ it("preserves substring matches and card-only archive scope", async () => {
   expect((await repo.searchCards(query("auth", { matchMode: "indexed" }))).rows).toEqual([]);
   const cards = cardOptions();
   expect((await cardHandlers.search_cards({ cards }, { query: "auth" })).structuredContent)
-    .toMatchObject({ results: [{ id: "oauth" }] });
+    .toMatchObject({ results: [] });
   expect((await cardHandlers.list_cards({ cards }, { query: "auth" })).structuredContent)
-    .toMatchObject({ cards: [{ id: "oauth" }] });
+    .toMatchObject({ cards: [] });
   expect((await searchMcpTeam("auth")).structuredContent).toMatchObject({ results: [] });
+});
+
+it("MCP search_cards and list_cards query match whole words but not partial words", async () => {
+  await db.sql`INSERT INTO folders(id,name) VALUES ('wordsearch','Word search')`;
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status) VALUES
+    ('wholeword','wordsearch','Credentials','OAuthIntegration','wholeword','todo')`;
+  const cards = { ...cardOptions(), resolveAccess: () => ({ restricted: true, allowedFolderIds: ["wordsearch"] }) };
+  expect((await cardHandlers.search_cards({ cards }, { query: "OAuthIntegration" })).structuredContent)
+    .toMatchObject({ results: [{ id: "wholeword" }] });
+  expect((await cardHandlers.list_cards({ cards }, { query: "OAuthIntegration" })).structuredContent)
+    .toMatchObject({ cards: [{ id: "wholeword" }] });
+  expect((await cardHandlers.search_cards({ cards }, { query: "auth" })).structuredContent)
+    .toMatchObject({ results: [] });
+  expect((await cardHandlers.list_cards({ cards }, { query: "auth" })).structuredContent)
+    .toMatchObject({ cards: [] });
+});
+
+it("MCP search_cards and list_cards query keep card-only archive scope", async () => {
+  await db.sql`INSERT INTO folders(id,name,archived) VALUES ('archscope','Archive scope',false)`;
+  await db.sql`INSERT INTO folders(id,name,archived,parent_folder_id) VALUES
+    ('archscopechild','Archive scope child',true,'archscope')`;
+  await db.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status,archived) VALUES
+    ('archivedcard','archscope','Archive probe','archivescopeprobe','archivedcard','todo',true),
+    ('folderarchived','archscopechild','Archive probe','archivescopeprobe','folderarchived','todo',false)`;
+  const cards = { ...cardOptions(), resolveAccess: () => ({ restricted: true, allowedFolderIds: ["archscope"] }) };
+  const search = await cardHandlers.search_cards({ cards }, { query: "archivescopeprobe" });
+  expect((search.structuredContent as { results: { id: string }[] }).results.map((row) => row.id)).toEqual(["folderarchived"]);
+  const list = await cardHandlers.list_cards({ cards }, { query: "archivescopeprobe" });
+  expect((list.structuredContent as { cards: { id: string }[] }).cards.map((row) => row.id)).toEqual(["folderarchived"]);
 });
 
 it.each([
