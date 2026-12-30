@@ -311,7 +311,10 @@ function plan(root, base) {
   for (const file of changed) {
     const name = rel(root, file);
     const shared = config.test(path.basename(file));
-    const full = shared || fullSuiteInputs.has(name) || !existsSync(file);
+    const isTestFile = TEST_FILE.test(name);
+    const deleted = !existsSync(file);
+    const testFileDeleted = isTestFile && deleted;
+    const full = shared || fullSuiteInputs.has(name) || (deleted && !isTestFile);
     const affected = new Set([owner(file)]);
     for (const { directory } of workspace.values()) {
       if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
@@ -324,7 +327,7 @@ function plan(root, base) {
     for (const directory of standaloneTests.keys()) {
       if (name.startsWith(directory + '/')) {
         covered = true;
-        select(path.join(root, directory), file, true);
+        if (!testFileDeleted) select(path.join(root, directory), file, true);
       }
     }
     // Visual checks are run separately with their browser harness.
@@ -332,28 +335,37 @@ function plan(root, base) {
     // Set iteration visits newly added consumers and terminates even on cycles.
     for (const directory of affected) {
       if (packages.includes(directory) || testable.has(directory)) covered = true;
-      select(directory, file, full);
-      for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      if (!testFileDeleted) select(directory, file, full);
+      if (!isTestFile) {
+        for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
+      }
       if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
         covered = true;
-        select(app, file, full);
+        if (!isTestFile) select(app, file, full);
       }
     }
-    // Test imports select their direct consumer using the original changed file.
-    for (const directory of testReaders.get(owner(file)) ?? []) {
-      covered ||= packages.includes(directory) || testable.has(directory);
-      select(directory, file, full);
+    if (!isTestFile) {
+      // Test imports select their direct consumer using the original changed file.
+      for (const directory of testReaders.get(owner(file)) ?? []) {
+        covered ||= packages.includes(directory) || testable.has(directory);
+        select(directory, file, full);
+      }
     }
     if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
       throw new InputError('No test owner for changed source: ' + name);
     }
-    if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
-    if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+    if (!testFileDeleted) {
+      if (isWithin(app, file) || (shared && path.dirname(file) === root)) select(app, file, full);
+      if (isWithin(scripts, file) && name.endsWith('.mjs')) select(scripts, file, true);
+    }
   }
   for (const { directory, testFile, file } of matches) {
     if (postgres.excludePostgres && isPostgresTestFile(testFile)) deferred.add(testFile);
     else if (excludeDockerOnly && isDockerOnlyPostgresTestFile(testFile)) deferredDockerOnly.add(testFile);
-    else select(directory, testFile, !existsSync(file) || config.test(path.basename(file)));
+    else {
+      const matchedIsTestFile = TEST_FILE.test(rel(root, file));
+      select(directory, testFile, (!existsSync(file) && !matchedIsTestFile) || config.test(path.basename(file)));
+    }
   }
 
   const runs = [];
