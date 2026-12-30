@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   decidePostgresTests,
+  excludeDockerOnlyPostgresTests,
+  isDockerOnlyPostgresTestFile,
   isPostgresTestFile,
   postgresVitestOptions,
   requirePostgresBackendInCI,
@@ -68,6 +70,35 @@ describe("PostgreSQL test policy", () => {
     expect(postgresVitestOptions({ CI: "true", TEST_DATABASE_URL: "postgres://test" }, docker).exclude)
       .not.toContain("**/*.docker.postgres.test.ts");
     expect(docker).not.toHaveBeenCalled();
+  });
+
+  it("recognizes Docker-only postgres test filenames", () => {
+    for (const name of [
+      "x.docker.postgres.test.ts",
+      "orch-server-ts/tests/p2-restore.docker.postgres.test.ts",
+    ]) {
+      expect(isDockerOnlyPostgresTestFile(name)).toBe(true);
+    }
+    for (const name of [
+      "x.postgres.test.ts",
+      "x.docker.postgres.test.mjs",
+      "x.docker.test.ts",
+      "docker.postgres.test.ts",
+    ]) {
+      expect(isDockerOnlyPostgresTestFile(name)).toBe(false);
+    }
+  });
+
+  it("excludes Docker-only files only outside CI with a database URL and no Docker", () => {
+    expect(excludeDockerOnlyPostgresTests({ TEST_DATABASE_URL: "postgres://test" }, () => false)).toBe(true);
+    expect(excludeDockerOnlyPostgresTests({ TEST_DATABASE_URL: "postgres://test" }, () => true)).toBe(false);
+    expect(excludeDockerOnlyPostgresTests({ CI: "false", TEST_DATABASE_URL: "postgres://test" }, () => false)).toBe(true);
+    const ciProbe = vi.fn(() => false);
+    expect(excludeDockerOnlyPostgresTests({ CI: "true", TEST_DATABASE_URL: "postgres://test" }, ciProbe)).toBe(false);
+    expect(ciProbe).not.toHaveBeenCalled();
+    const blankUrlProbe = vi.fn(() => false);
+    expect(excludeDockerOnlyPostgresTests({ TEST_DATABASE_URL: "   " }, blankUrlProbe)).toBe(false);
+    expect(blankUrlProbe).not.toHaveBeenCalled();
   });
 
   it("recognizes the four filename forms and only generated test schema names", () => {

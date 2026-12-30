@@ -327,6 +327,30 @@ test('extension setup selects full Vitest', () => {
   assert.match(repo.plan(), /^package chrome-extension: .*vitest\.mjs run /m);
 });
 
+test('Docker-only postgres readers are deferred without Docker when a test database URL is set', () => {
+  const repo = workspace();
+  repo.write('orch-server-ts/tests/p2.docker.postgres.test.ts', readerTest('"../../pkg-a/src/a.ts"'));
+  repo.write('orch-server-ts/tests/p2.postgres.test.ts', readerTest('"../../pkg-a/src/a.ts"'));
+  repo.commit('postgres readers');
+  repo.write('pkg-a/src/a.ts', '// edited\n');
+  const env = {
+    ...process.env,
+    TEST_DATABASE_URL: 'postgres://unused:unused@127.0.0.1:5432/unused',
+    DOCKER_HOST: 'unix:///nonexistent/docker.sock',
+  };
+  delete env.CI;
+  const result = spawnSync(process.execPath, [script, '--list', '--base', 'HEAD'], {
+    cwd: repo.root, env, encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^Docker 전용 postgres 시험은 이 노드에 Docker가 없어 CI에서만 돈다:$/m);
+  assert.match(result.stdout, /^  orch-server-ts\/tests\/p2\.docker\.postgres\.test\.ts$/m);
+  const command = result.stdout.split('\n').find((line) => line.startsWith('package orch-server-ts:'));
+  assert.ok(command);
+  assert.match(command, /p2\.postgres\.test\.ts$/);
+  assert.doesNotMatch(command, /p2\.docker\.postgres\.test\.ts/);
+});
+
 test('missing app dependencies explain the separate install', () => {
   const repo = workspace();
   repo.write('soul-app/app.json', '{}');
