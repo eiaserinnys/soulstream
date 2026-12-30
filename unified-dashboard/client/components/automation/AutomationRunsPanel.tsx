@@ -25,7 +25,7 @@ const STATE_KEYS: Record<RunState, string> = {
   superseded: "automation.runs.stateSuperseded",
 };
 
-type ExceptionalBadgeVariant = "destructive" | "warning" | "outline";
+type ExceptionalBadgeVariant = "error" | "warning" | "outline";
 
 const EXCEPTIONAL: Partial<Record<RunState, ExceptionalBadgeVariant>> = {
   failed: "error",
