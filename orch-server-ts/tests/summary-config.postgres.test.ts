@@ -30,7 +30,10 @@ it("requires manage and commits only valid summary changes alongside their audit
       app.inject({ method: "PUT", url: "/api/agent-profiles/summary", payload, headers });
     const form = { ready: { type: "boolean" } };
     const enable = { summary_mode: true, summary_result_form: form };
-    expect((await put({ expected_version: null, name: "Summary", allow_host_and_knowledge: true })).statusCode).toBe(200);
+    const settings = { env: { FIXTURE_TOKEN: "fake-value" }, allowed_tools: ["Read"] };
+    expect((await put({
+      expected_version: null, name: "Summary", allow_host_and_knowledge: true, ...settings,
+    })).statusCode).toBe(200);
     expect((await put({ expected_version: 1, ...enable })).statusCode).toBe(400);
     expect((await put({ expected_version: 1, allow_host_and_knowledge: false })).statusCode).toBe(200);
     expect((await put({ expected_version: 2, summary_mode: true })).statusCode).toBe(400);
@@ -47,10 +50,13 @@ it("requires manage and commits only valid summary changes alongside their audit
     expect((await put({ expected_version: 2, ...enable, name: "Other" })).statusCode).toBe(403);
     const enabled = await put({ expected_version: 2, ...enable });
     expect(enabled.statusCode, enabled.body).toBe(200);
-    expect(enabled.json()).toMatchObject(enable);
+    expect(enabled.json()).toEqual({ agent_id: "summary", ...enable, version: 3 });
+    expect(await sql`SELECT env,allowed_tools FROM agent_profiles WHERE agent_id = 'summary'`).toEqual([settings]);
     caller = admin!;
     expect((await put({ expected_version: 3, allow_host_and_knowledge: true })).statusCode).toBe(400);
-    expect((await put({ expected_version: 3, summary_mode: false })).statusCode).toBe(200);
+    const disabled = await put({ expected_version: 3, summary_mode: false });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json()).toMatchObject({ ...settings, summary_mode: false, version: 4 });
     expect((await put({ expected_version: 4, summary_mode: true })).statusCode).toBe(200);
     expect((await put({ expected_version: 5, summary_result_form: form })).statusCode).toBe(200);
     expect(await sql`SELECT item_version,user_id FROM audit_entries WHERE action='summary.config.update' ORDER BY item_version`)

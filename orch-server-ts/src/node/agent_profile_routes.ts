@@ -1,3 +1,4 @@
+import { isDelegatedSummaryWrite } from "../admin/admin_access.js";
 import { reportedCodexIdentity } from "../session/backend_permission.js";
 import { SessionCommandRouteError, sessionCommandRouteErrorResponse } from "../session/session_command_router.js";
 import type { AccountScopes } from "../session/agent_effective_permission.js";
@@ -236,7 +237,13 @@ export function registerAgentProfileRoutes(
       return reply.code(422).send({ detail: `unknown context bundles: ${unknownBundles.join(", ")}` });
     }
     try {
-      return reply.send(projectProfile(await options.repository.put({ ...parsed.value, summaryMode: mode, summaryResultForm: form }, await actor(request)), bundlesById));
+      const saved = await options.repository.put({
+        ...parsed.value, summaryMode: mode, summaryResultForm: form,
+      }, await actor(request));
+      if (isDelegatedSummaryWrite(request)) {
+        return reply.send({ agent_id: saved.agentId, ...projectSummaryConfig(saved), version: saved.version });
+      }
+      return reply.send(projectProfile(saved, bundlesById));
     } catch (error) {
       return sendRepositoryError(reply, error);
     }
@@ -289,6 +296,13 @@ function agentId(request: FastifyRequest<{ Params: AgentParams }>): string {
   return request.params.agent_id;
 }
 
+function projectSummaryConfig(profile: AgentProfileRecord) {
+  return {
+    summary_mode: profile.summaryMode ?? false,
+    summary_result_form: profile.summaryResultForm ?? null,
+  };
+}
+
 function projectProfile(
   profile: AgentProfileRecord,
   bundlesById: ReadonlyMap<string, ContextBundleRecord>,
@@ -296,8 +310,7 @@ function projectProfile(
   return {
     agent_id: profile.agentId,
     name: profile.name,
-    summary_mode: profile.summaryMode ?? false,
-    summary_result_form: profile.summaryResultForm ?? null,
+    ...projectSummaryConfig(profile),
     owner_user_id: profile.ownerUserId ?? null,
     owner_display_name: profile.ownerDisplayName ?? null,
     context_bundles: profile.contextBundles,

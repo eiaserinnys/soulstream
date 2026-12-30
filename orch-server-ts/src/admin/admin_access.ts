@@ -61,6 +61,12 @@ function normalizedEmail(value: unknown): string | undefined {
   return email || undefined;
 }
 
+const delegatedSummaryWrites = new WeakSet<FastifyRequest>();
+
+export function isDelegatedSummaryWrite(request: FastifyRequest): boolean {
+  return delegatedSummaryWrites.has(request);
+}
+
 export const plannerAdmins = new WeakMap<FastifyRequest, { kind: "agent" | "browser"; email: string }>();
 
 export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions, routes: SetupRoutes = {}) {
@@ -110,7 +116,10 @@ export function registerAdminSurfaces(app: import("fastify").FastifyInstance, pr
     const { agent_id: agentId } = request.params as { agent_id: string };
     if (body.expected_version !== null && Object.keys(body).every(key =>
       key === "expected_version" || key === "summary_mode" || key === "summary_result_form")
-      && provider.roleSql && await canManageProfile(await provider.roleSql(), email, agentId)) return;
+      && provider.roleSql && await canManageProfile(await provider.roleSql(), email, agentId)) {
+      delegatedSummaryWrites.add(request);
+      return;
+    }
     return reply.code(403).send({ detail: "Profile manage access required" });
   });
 }
