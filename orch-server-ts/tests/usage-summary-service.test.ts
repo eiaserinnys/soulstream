@@ -1,3 +1,6 @@
+import Fastify from "fastify";
+import type { Viewer } from "../src/usage/account_visibility.js";
+import { registerUsageSummaryRoutes } from "../src/usage/usage_summary_routes.js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -23,7 +26,98 @@ const POOL_AGGREGATE = {
   earliest_available_at: null,
 };
 
+async function openUsageStream(service: UsageSummaryService, viewer: Viewer) {
+  const app = Fastify();
+  let ready!: () => void;
+  const subscribed = new Promise<void>(resolve => { ready = resolve; });
+  let endStream!: () => void;
+  let closing = false;
+  registerUsageSummaryRoutes(app, {
+    viewer: async () => closing ? null : viewer,
+    service: {
+      getSummary: () => service.getSummary(),
+      collectOnce: () => service.collectOnce(),
+      subscribe(listener) {
+        endStream = () => listener(service.getSummary());
+        const unsubscribe = service.subscribe(listener);
+        ready();
+        return unsubscribe;
+      },
+    },
+  });
+  const response = app.inject("/api/usage/stream").then(value => value);
+  await subscribed;
+  return async (): Promise<UsageSummarySnapshot[]> => {
+    // The route resolves viewer permissions before writing queued frames.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    closing = true;
+    endStream();
+    const { body } = await response;
+    await app.close();
+    return body.split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)));
+  };
+}
+
 describe("UsageSummaryService", () => {
+  it("streams each runtime transition once after the initial projected snapshot", async () => {
+    const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => new Date(T0) });
+    await service.collectOnce();
+    const frames = await openUsageStream(service, {
+      useScope: () => ({ kind: "all" }),
+      canSetUp: () => false,
+    });
+    const rejectAuth = (createdAt: string) => service.observeProviderExecution({
+      nodeId: "node-a", eventType: "error", createdAt,
+      payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" },
+    });
+    const first = "2026-07-20T11:00:00.000Z";
+    const second = "2026-07-20T12:00:00.000Z";
+    rejectAuth(T0);
+    rejectAuth("2026-07-20T10:00:01.000Z");
+    service.signedIn("node-a", "codex");
+    service.signedIn("node-a", "codex");
+    service.observeProviderExecution(codexLimitError("five_hour", first, T0));
+    service.observeProviderExecution(codexLimitError("five_hour", first, "2026-07-20T10:00:01.000Z"));
+    service.observeProviderExecution(codexLimitError("five_hour", second, "2026-07-20T10:00:02.000Z"));
+    const success = {
+      nodeId: "node-a", eventType: "complete", createdAt: "2026-07-20T10:00:03.000Z",
+      payload: { type: "complete", raw_event_type: "turn/completed", status: "completed" },
+    };
+    service.observeProviderExecution(success);
+    service.observeProviderExecution(success);
+    const values = (await frames()).map(frame => {
+      const { authRequired, limitRejectedUntil } = frame.nodes[0]!.providers.codex!;
+      return [authRequired ?? false, limitRejectedUntil ?? null];
+    });
+    expect(values).toEqual([[false, null], [true, null], [false, null], [false, first], [false, second], [false, null]]);
+  });
+
+  it("masks disabled Antigravity after applying live state before the first sample", async () => {
+    let enabled = true;
+    const registry = { ...fakeRegistry(["node-a"]), isAntigravityEnabled: () => enabled };
+    let finishSample!: (sample: ReturnType<typeof threeProviderResponse>) => void;
+    const sample = new Promise<ReturnType<typeof threeProviderResponse>>(resolve => { finishSample = resolve; });
+    const service = serviceFor(registry, () => sample, { now: () => new Date(T0) });
+    const pending = service.collectOnce();
+    const frames = await openUsageStream(service, "admin");
+    const reject = (createdAt: string) => service.observeProviderExecution({
+      nodeId: "node-a", eventType: "error", createdAt,
+      payload: { usage_provider: "antigravity", error_code: "antigravity_auth_required" },
+    });
+    reject(T0);
+    expect(service.getSummary().nodes[0]?.providers.antigravity?.authRequired).toBe(true);
+    enabled = false;
+    service.signedIn("node-a", "antigravity");
+    reject("2026-07-20T10:00:01.000Z");
+    expect(service.getSummary().nodes[0]?.providers.antigravity).toBeNull();
+    const snapshots = await frames();
+    expect(snapshots.map(frame => frame.nodes[0]?.providers.antigravity?.authRequired ?? null))
+      .toEqual([null, true, null, null]);
+    finishSample(threeProviderResponse());
+    await pending;
+    expect(service.getSummary().nodes[0]?.providers.antigravity).toBeNull();
+  });
+
   it("preserves existing availability for an operating node with all three providers", async () => {
     const now = new Date(T0);
     const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => now });
