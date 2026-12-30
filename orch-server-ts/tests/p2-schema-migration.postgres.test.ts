@@ -1080,3 +1080,48 @@ it("checks summary form types and retains invocation data after profile and sess
     await cleanup();
   }
 }, 60000);
+
+it.each(["fresh", "upgraded", "partial"])("enforces Claude account ownership on the %s schema", async (setup) => {
+  const { sql, cleanup } = await openIsolatedPostgres();
+  try {
+    const constraints = () => sql`
+      SELECT conname, pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint WHERE conrelid = 'claude_central_accounts'::regclass
+      ORDER BY conname`;
+    const freshConstraints = await constraints();
+    if (setup === "upgraded") {
+      await sql`ALTER TABLE claude_central_accounts DROP COLUMN owner_user_id, DROP COLUMN kind`;
+    } else if (setup === "partial") {
+      await sql`ALTER TABLE claude_central_accounts
+        DROP CONSTRAINT claude_central_accounts_kind_check,
+        DROP CONSTRAINT claude_central_accounts_kind_owner_check,
+        DROP CONSTRAINT claude_central_accounts_owner_user_id_fkey`;
+    }
+    const [legacy] = await sql`INSERT INTO claude_central_accounts (id, email, plan, priority)
+      VALUES (gen_random_uuid(), 'team@test', 'max', 10) RETURNING *`;
+    const migration = readFileSync(
+      new URL("../../packages/db-schema/sql/migrations/070_personal_claude_accounts.sql", import.meta.url), "utf8",
+    );
+    await sql.unsafe(migration);
+    await sql.unsafe(migration);
+    expect(await constraints()).toEqual(freshConstraints);
+    expect(await sql`SELECT * FROM claude_central_accounts`).toEqual([
+      { ...legacy, kind: "team", owner_user_id: null },
+    ]);
+
+    const [owner] = await sql`INSERT INTO users (email) VALUES ('personal@test') RETURNING id`;
+    const addAccount = (kind: string, ownerId: string | null) => sql`
+      INSERT INTO claude_central_accounts (id, email, kind, owner_user_id)
+      VALUES (gen_random_uuid(), 'personal@test', ${kind}, ${ownerId})`;
+    await expect(addAccount("personal", null)).rejects.toMatchObject({ code: "23514" });
+    await expect(addAccount("team", owner!.id)).rejects.toMatchObject({ code: "23514" });
+    await expect(addAccount("unknown", null)).rejects.toMatchObject({ code: "23514" });
+    await addAccount("personal", owner!.id);
+    await expect(sql`DELETE FROM users WHERE id = ${owner!.id}`).rejects.toMatchObject({ code: "23503" });
+    expect(await sql`SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND indexname = 'idx_claude_central_accounts_owner_user_id'`)
+      .toEqual([{ indexname: "idx_claude_central_accounts_owner_user_id" }]);
+  } finally {
+    await cleanup();
+  }
+});
