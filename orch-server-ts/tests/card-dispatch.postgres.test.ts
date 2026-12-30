@@ -47,7 +47,6 @@ describe("card dispatch and session lifecycle", () => {
     const key = () => `dispatch:${++sequence}`;
     beforeAll(async () => {
         h = await createPagePostgresHarness();
-        await h.sql`ALTER TABLE folders ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal', ADD COLUMN home_user_id UUID`;
         await h.sql `INSERT INTO folders(id,name) VALUES ('dispatch-folder','실험')`;
         await h.sql `ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
         await prepareCardReminderSchema(h);

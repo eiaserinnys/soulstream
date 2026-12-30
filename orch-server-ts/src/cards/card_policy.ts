@@ -15,9 +15,7 @@ export type Presets = (node: string) => readonly {
 
 async function sessionInfo(sql: RepositorySql, id: string | null | undefined, presets?: Presets) {
   if (!id) return;
-  const [session] = await sql<
-    { node_id: string; model_preset: string }[]
-  >`SELECT node_id,model_preset FROM sessions WHERE session_id=${id}`;
+  const [session] = await policySessionQuery(sql, id);
   return projectSessionInfo(session, presets);
 }
 
@@ -43,11 +41,11 @@ export async function readPolicy(
 ): Promise<Policy> {
   const [folder] = card.folder_rules
     ? [{ policy: card.folder_rules }]
-    : await sql`SELECT settings->'cardRules' AS policy FROM folders WHERE id=${card.folder_id}`;
+    : await folderRulesQuery(sql, card.folder_id);
   const rules = resolveRules(folder?.policy ?? undefined);
   if (!rules.length) return projectPolicy(actor, { rules, links: [] });
   const [source] =
-    await sql<{ link_type: string; created_by_session_id: string | null }[]>`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
+    await policySourceQuery(sql, card.id);
   const info = source && await sessionInfo(sql, actor.actorSessionId, presets);
   const writer = source && await sessionInfo(sql, source.created_by_session_id, presets);
   const links = await currentReviewLinksQuery(sql, card.id);
@@ -207,4 +205,18 @@ export async function lockTransitionCard(sql: RepositorySql, cardId: string) {
     (SELECT settings->'cardRules' AS folder_rules FROM folders WHERE folders.id=cards.folder_id) policy
     WHERE id=${cardId} FOR UPDATE OF cards`;
   return card;
+}
+
+export function policySessionQuery(sql: RepositorySql, id: string | null | undefined) {
+  return sql<
+    { node_id: string; model_preset: string }[]
+  >`SELECT node_id,model_preset FROM sessions WHERE session_id=${id ?? null}`;
+}
+
+export function folderRulesQuery(sql: RepositorySql, folderId: string) {
+  return sql`SELECT settings->'cardRules' AS policy FROM folders WHERE id=${folderId}`;
+}
+
+export function policySourceQuery(sql: RepositorySql, cardId: string) {
+  return sql<{ link_type: string; created_by_session_id: string | null }[]>`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${cardId} AND link_type IS NOT NULL LIMIT 1`;
 }

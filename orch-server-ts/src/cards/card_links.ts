@@ -36,14 +36,15 @@ export async function replaceCardLinks(sql: RepositorySql, cardId: string, links
 }
 
 export async function readCardLinks(sql: RepositorySql, cardId: string, allowedFolderIds: readonly string[] | null = null) {
-  const outgoing = await sql<CardLink[]>`SELECT l.* FROM card_links l JOIN cards c ON c.id=l.to_card_id
-    WHERE l.from_card_id=${cardId} AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
-    ORDER BY l.created_at,l.id`;
-  const incoming = await sql<(CardLink & { from_status: string; from_outcome: string | null })[]>`
-    SELECT l.*,c.status AS from_status,c.outcome AS from_outcome FROM card_links l JOIN cards c ON c.id=l.from_card_id
-    WHERE l.to_card_id=${cardId} AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
-    ORDER BY l.created_at,l.id`;
-  return { outgoing, incoming };
+  const outgoing = await outgoingLinksQuery(sql, cardId, allowedFolderIds);
+  const incoming = await incomingLinksQuery(sql, cardId, allowedFolderIds);
+  return projectCardLinks(outgoing, incoming);
+}
+
+type LinkRow = Omit<CardLink, "created_at"> & { created_at: Date | string };
+export function projectCardLinks(outgoing: LinkRow[], incoming: (LinkRow & { from_status: string; from_outcome: string | null })[]) {
+  const dated = <T extends LinkRow>(row: T) => ({ ...row, created_at: new Date(row.created_at) });
+  return { outgoing: outgoing.map(dated), incoming: incoming.map(dated) };
 }
 
 export type CardLinkQueueTarget = Pick<CardRow, "id" | "version">;
@@ -90,4 +91,17 @@ export async function fireCardLinksTx(sql: RepositorySql, card: CardRow, operati
     });
   }
   return [...queued.values()];
+}
+
+export function outgoingLinksQuery(sql: RepositorySql, cardId: string, allowedFolderIds: readonly string[] | null = null) {
+  return sql<CardLink[]>`SELECT l.* FROM card_links l JOIN cards c ON c.id=l.to_card_id
+    WHERE l.from_card_id=${cardId} AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
+    ORDER BY l.created_at,l.id`;
+}
+
+export function incomingLinksQuery(sql: RepositorySql, cardId: string, allowedFolderIds: readonly string[] | null = null) {
+  return sql<(CardLink & { from_status: string; from_outcome: string | null })[]>`
+    SELECT l.*,c.status AS from_status,c.outcome AS from_outcome FROM card_links l JOIN cards c ON c.id=l.from_card_id
+    WHERE l.to_card_id=${cardId} AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
+    ORDER BY l.created_at,l.id`;
 }

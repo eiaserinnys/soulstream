@@ -2,7 +2,7 @@ import { discardSessionDeliveryNotificationProjections } from "../control_plane/
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { randomUUID } from "node:crypto";
 import { clearAssignment, decideAssignmentWrite } from "./clear_assignment.js";
-import { activeAutomaticReservation } from "./card_execution_service.js";
+import { automaticReservationQuery } from "./card_execution_service.js";
 import { patchDecidedCardTx } from "./control_plane/card_patch.js";
 import type { CardRow, RepositorySql, SqlClient, FolderActorParams } from "./control_plane/card_types.js";
 
@@ -14,10 +14,10 @@ export type StopAgent = (payload: {
 const reason = "All agents were detached";
 
 async function targets(sql: RepositorySql, card: CardRow) {
-  return detachTargetsQuery(sql, card, await activeAutomaticReservation(sql, card));
+  return detachTargetsQuery(sql, card, automaticReservationQuery(sql, card));
 }
 
-export function detachTargetsQuery(sql: RepositorySql, card: CardRow, automatic: string | null) {
+export function detachTargetsQuery(sql: RepositorySql, card: CardRow, automatic: string | null | ReturnType<typeof automaticReservationQuery>) {
   return sql<{ id: string; stop: boolean; retry: boolean; persistent: boolean }[]>`
     WITH RECURSIVE persistent_sessions AS NOT MATERIALIZED (
       SELECT session_id FROM sessions
@@ -42,7 +42,7 @@ export function detachTargetsQuery(sql: RepositorySql, card: CardRow, automatic:
       SELECT session_id FROM sessions WHERE card_id=${card.id}
       UNION SELECT id FROM tree
       UNION SELECT ${card.assignee_session_id}::text
-      UNION SELECT ${automatic}::text
+      UNION SELECT (${automatic})::text
       UNION SELECT session_id FROM card_execution_requests WHERE card_id=${card.id} AND state IN ('pending','failed')
       UNION SELECT session_id FROM card_detached_sessions WHERE card_id=${card.id} AND stop_confirmed_at IS NULL
     )

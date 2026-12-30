@@ -289,9 +289,23 @@ export class CardExecutionService {
 }
 function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
 export async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
-  if(card.status==='running' && !card.assignee_session_id){
-    const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' AND created_at>NOW() - (${CARD_EXECUTION_START_TIMEOUT_MS}::double precision * INTERVAL '1 millisecond') ORDER BY created_at DESC LIMIT 1`)[0];
-    if(legacy?.id)return String(legacy.id);
-  }
-  return null;
+  if (!canHaveAutomaticReservation(card)) return null;
+  return projectAutomaticReservation(await automaticReservationQuery(sql, card));
+}
+
+function canHaveAutomaticReservation(card: CardRow) {
+  return card.status === "running" && !card.assignee_session_id;
+}
+
+export function automaticReservationQuery(sql: RepositorySql, card: CardRow) {
+  return sql<{ id: string | null }[]>`
+    SELECT NULLIF(payload_json->>'session_id','') AS id FROM folder_operations
+    WHERE ${canHaveAutomaticReservation(card)}::boolean
+      AND target_id=${card.id} AND operation_type='dispatch_card'
+      AND created_at>NOW() - (${CARD_EXECUTION_START_TIMEOUT_MS}::double precision * INTERVAL '1 millisecond')
+    ORDER BY created_at DESC LIMIT 1`;
+}
+
+export function projectAutomaticReservation(rows: readonly { id: string | null }[]) {
+  return rows[0]?.id ?? null;
 }

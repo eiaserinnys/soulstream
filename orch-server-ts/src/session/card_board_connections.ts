@@ -21,31 +21,40 @@ function eligible(session: BoardSession) {
   return !session.disabled && session.session_type !== "llm" && readPersistentEnabled(session.metadata);
 }
 
-export async function loadBoardFacts(sql: RepositorySql, sessions: readonly BoardSession[]): Promise<BoardFacts> {
-  const active = sessions.filter(eligible);
-  const agents = active.flatMap(s => s.team && s.agent_id ? [s.agent_id] : []);
-  const profiles = agents.length ? await sql<Profile[]>`
+type BoardPrincipal = Pick<BoardSession, "agent_id" | "owner" | "team">;
+
+export function boardFactsQuery(sql: RepositorySql, relation: Promise<readonly BoardPrincipal[]>) {
+  return sql<BoardFacts[]>`WITH people AS (${relation}), profiles AS (
     SELECT p.agent_id,p.principal_id, EXISTS (
       SELECT 1 FROM role_assignments a JOIN roles r ON r.id=a.role_id
       WHERE a.principal_kind='agent_profile' AND a.principal_id=p.principal_id AND r.system_key='admin'
-    ) AS admin FROM agent_profiles p WHERE p.agent_id=ANY(${sql.array(agents)}::text[])` : [];
-  const ids = [...new Set([
-    ...active.flatMap(s => !s.team && !s.is_admin && s.owner ? [s.owner] : []),
-    ...profiles.flatMap(p => p.admin ? [] : [p.principal_id]),
-  ])];
-  if (!ids.length) return { profiles, folders: [], grants: [] };
-  const folders = await sql<Folder[]>`SELECT id,parent_folder_id,kind,home_user_id FROM folders`;
-  const grants = await sql<BoardGrant[]>`
-    WITH assigned AS (
-      SELECT principal_id AS principal, principal_kind='agent_profile' AS team, role_id
-      FROM role_assignments WHERE principal_kind IN ('user','agent_profile') AND principal_id=ANY(${sql.array(ids)}::uuid[])
-      UNION SELECT g.user_id,false,a.role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
-        WHERE a.principal_kind='group' AND g.user_id=ANY(${sql.array(ids)}::uuid[])
-    )
+    ) AS admin FROM agent_profiles p WHERE p.agent_id IN (SELECT agent_id FROM people WHERE team)
+  ), owners AS (
+    SELECT DISTINCT owner FROM people WHERE team IS NOT TRUE AND owner IS NOT NULL
+  ), assigned AS (
+    SELECT principal_id AS principal, principal_kind='agent_profile' AS team, role_id
+    FROM role_assignments WHERE (principal_kind='user' AND principal_id IN (SELECT owner FROM owners))
+      OR (principal_kind='agent_profile' AND principal_id IN (SELECT principal_id FROM profiles WHERE NOT admin))
+    UNION SELECT g.user_id,false,a.role_id FROM role_assignments a JOIN group_members g ON g.group_id=a.principal_id
+      WHERE a.principal_kind='group' AND g.user_id IN (SELECT owner FROM owners)
+  ), grants AS (
     SELECT a.principal,a.team,e.role_id,e.resource_id,e.effect,e.level
     FROM assigned a JOIN role_entries e USING(role_id)
-    WHERE e.resource_kind IN ('folder','folder_root') ORDER BY e.role_id`;
-  return { profiles, folders, grants };
+    WHERE e.resource_kind IN ('folder','folder_root')
+  )
+  SELECT COALESCE((SELECT json_agg(p) FROM profiles p),'[]') AS profiles,
+    COALESCE((SELECT json_agg(f) FROM (SELECT id,parent_folder_id,kind,home_user_id FROM folders
+      WHERE EXISTS (SELECT FROM owners) OR EXISTS (SELECT FROM profiles WHERE NOT admin)) f),'[]') AS folders,
+    COALESCE((SELECT json_agg(g ORDER BY role_id) FROM grants g),'[]') AS grants`;
+}
+
+export async function loadBoardFacts(sql: RepositorySql, sessions: readonly BoardSession[]): Promise<BoardFacts> {
+  const active = sessions.filter(s => eligible(s) && (s.team ? s.agent_id : !s.is_admin && s.owner));
+  if (!active.length) return { profiles: [], folders: [], grants: [] };
+  const people = sql<BoardPrincipal[]>`SELECT * FROM jsonb_to_recordset(${sql.json(active.map(({agent_id, owner, team}) =>
+    ({agent_id, owner, team})))}::jsonb) AS s(agent_id text,owner uuid,team boolean)`;
+  const [facts] = await boardFactsQuery(sql, people);
+  return facts!;
 }
 
 function boardAccess({ profiles, folders, grants }: BoardFacts) {
@@ -101,10 +110,12 @@ const relations=(sql:RepositorySql|SqlClient)=>sql`WITH actors AS (
     JOIN actors a ON a.card_id=parent.id
 )`;
 export async function readCardBoardSessions(sql:RepositorySql|SqlClient,cardId:string):Promise<Set<string>>{
-  const [card] = await sql<{folder_id:string}[]>`SELECT folder_id FROM cards WHERE id=${cardId}`;
-  if (!card) return new Set<string>();
-  const rows = await boardCandidatesQuery(sql, cardId);
-  return projectCardBoardSessions(card.folder_id, rows, await loadBoardFacts(sql, rows));
+  const [row] = await sql<(BoardFacts & { folder_id: string; sessions: BoardSession[] })[]>`
+    WITH candidates AS (${boardCandidatesQuery(sql, cardId)})
+    SELECT c.folder_id, COALESCE((SELECT json_agg(s) FROM candidates s),'[]') AS sessions, facts.*
+    FROM cards c CROSS JOIN (${boardFactsQuery(sql, sql<BoardSession[]>`SELECT * FROM candidates`)}) facts
+    WHERE c.id=${cardId}`;
+  return row ? projectCardBoardSessions(row.folder_id, row.sessions, row) : new Set<string>();
 }
 
 export function boardCandidatesQuery(sql: RepositorySql, cardId: string) {

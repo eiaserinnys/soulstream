@@ -10,15 +10,15 @@ export function dependencyMet(status: CardStatus, reviewMeetsDependency: boolean
 /** One projection for REST, MCP, queue eligibility and execution prompts. */
 export async function readCardDependencies(sql: RepositorySql, cardIds: readonly string[], allowedFolderIds: readonly string[] | null = null, signal?: AbortSignal): Promise<Map<string, CardDependency[]>> {
   if (!cardIds.length) return new Map();
-  const rows = await runPoolQuery(signal, () => sql<{ card_id: string; id: string; number: number | null; title: string; status: CardStatus; archived: boolean }[]>`
-    SELECT d.card_id,c.id,c.number,c.title,c.status,c.archived FROM card_dependencies d
-    JOIN cards c ON c.id=d.depends_on_card_id WHERE d.card_id=ANY(${[...cardIds]}::text[])
-    AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
-    ORDER BY d.card_id,c.number NULLS LAST,c.id`, console.error);
+  const rows = await runPoolQuery(signal, () => cardDependenciesQuery(sql, cardIds, allowedFolderIds), console.error);
+  if (!rows.length) return new Map();
+  const settings = (await runPoolQuery(signal, () => dependencySettingQuery(sql), console.error))[0];
+  return projectDependencies(rows, settings);
+}
+
+export function projectDependencies(rows: Awaited<ReturnType<typeof cardDependenciesQuery>>,
+  settings?: Awaited<ReturnType<typeof dependencySettingQuery>>[number]) {
   const result = new Map<string, CardDependency[]>();
-  if (!rows.length) return result;
-  const settings = (await runPoolQuery(signal, () => sql<{ value: { reviewMeetsDependency?: boolean } }[]>`
-    SELECT value FROM system_settings WHERE setting_key='card_dispatch'`, console.error))[0];
   const review = settings?.value?.reviewMeetsDependency === true;
   for (const { card_id, ...card } of rows) {
     const list = result.get(card_id) ?? [];
@@ -92,4 +92,17 @@ export async function mergeCardDependencies(sql: RepositorySql, target: string, 
     if (loops.length) throw cycle();
   }
   return [...affected];
+}
+
+export function cardDependenciesQuery(sql: RepositorySql, cardIds: readonly string[], allowedFolderIds: readonly string[] | null = null) {
+  return sql<{ card_id: string; id: string; number: number | null; title: string; status: CardStatus; archived: boolean }[]>`
+    SELECT d.card_id,c.id,c.number,c.title,c.status,c.archived FROM card_dependencies d
+    JOIN cards c ON c.id=d.depends_on_card_id WHERE d.card_id=ANY(${[...cardIds]}::text[])
+    AND (${allowedFolderIds}::text[] IS NULL OR c.folder_id=ANY(${allowedFolderIds}::text[]))
+    ORDER BY d.card_id,c.number NULLS LAST,c.id`;
+}
+
+export function dependencySettingQuery(sql: RepositorySql) {
+  return sql<{ value: { reviewMeetsDependency?: boolean } }[]>`
+    SELECT value FROM system_settings WHERE setting_key='card_dispatch'`;
 }
