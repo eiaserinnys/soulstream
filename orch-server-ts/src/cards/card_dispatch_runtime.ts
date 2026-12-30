@@ -201,6 +201,7 @@ export async function createCardDispatchRuntime(options: {
       ...(cardAttachmentSourceImport ? { importSource: cardAttachmentSourceImport } : {}),
     });
   let dispatcher: CardDispatcher;
+  let automationRuntime: { wake(): void } | undefined;
   const serviceProvider = createCardControlPlaneServiceProvider({
     async stopAgent(payload) {
       const routed=await options.router.routeExistingSessionPendingCommand(payload);
@@ -215,7 +216,10 @@ export async function createCardDispatchRuntime(options: {
     systemTimezone: options.systemTimezone,
     warn: options.warn,
     onFolderHeaderUpdated: options.onFolderHeaderUpdated,
-    onMutation: (change) => dispatcher.acceptMutation(change),
+    onMutation: (change) => {
+      dispatcher.acceptMutation(change);
+      automationRuntime?.wake();
+    },
     onReportsChanged: options.onReportsChanged,
     appendTimeline: options.appendTimeline,
     corsAllowedOrigins: options.corsAllowedOrigins,
@@ -533,6 +537,9 @@ export async function createCardDispatchRuntime(options: {
   return {
     dispatcher,
     serviceProvider,
+    setAutomationRuntime(runtime: { wake(): void } | undefined) {
+      automationRuntime = runtime;
+    },
     executionServiceProvider:async()=>executionService,
     workDispatchServiceProvider,
     sendWorkDelivery,

@@ -109,11 +109,14 @@ import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyT
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
+import type { CreateLinkedCardInput } from "../automation/actions/create_linked_card.js";
+import type { AutomationContext, Sql as AutomationSql } from "../automation/types.js";
+import { emitCardStatusAutomationTx, readAutomationContext, type WorkFailure } from "../automation/work_failure.js";
 export class StaleCardExecutionAttemptError extends Error {
   readonly statusCode = 409;
   constructor(){super("Stale execution attempt");}
 }
-export type CardMutationParams = CardActorParams & { ruleDepth?:1; cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
+export type CardMutationParams = CardActorParams & { ruleDepth?:1; cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null; workFailure?: WorkFailure | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
 }
@@ -126,6 +129,8 @@ type CreateCardParams = CardActorParams & {
   dependsOn?: string[];
   closeWhen?: CardCloseWhen;
   allowedFolderIds?: readonly string[] | null;
+  createdByUserId?: string | null;
+  automationContext?: AutomationContext | null;
 };
 type AddCommentParams = CardMutationParams & { body:string; kind?:"comment" | "spoken"; mode?:"spoken" | "reply"; itemId?:number; questionId?:string; alreadyDelivered?:boolean };
 /** Path attachments already turned into R2 assets before the card transaction ran. */
@@ -411,6 +416,34 @@ export class CardControlPlaneService {
     if (!card) throw new Error("Card was not stored");
     return {...result,card};
   }
+  async createAutomationLinkedCard(sql: RepositorySql, params: CreateLinkedCardInput): Promise<{ cardId: string }> {
+    const [source] = await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.sourceCardId} FOR SHARE`;
+    if (!source) throw new Error("자동화 연결 카드의 원본 카드를 찾을 수 없습니다");
+    const idempotencyKey = `automation-run:${params.runId}:0`;
+    const [existing] = await sql<{ target_id: string }[]>`SELECT target_id FROM folder_operations
+      WHERE folder_id=${source.folder_id} AND target_kind='card' AND operation_type='create_card'
+        AND idempotency_key=${idempotencyKey} LIMIT 1`;
+    if (existing) return { cardId: existing.target_id };
+    const sourceOwner = typeof source.created_by_user_id === "string" ? source.created_by_user_id : null;
+    const cardId = randomUUID();
+    await this.createCardTx(sql, {
+      actorKind: "system",
+      actorSessionId: null,
+      folderId: source.folder_id,
+      title: params.title,
+      request: params.request,
+      assignee: { kind: "agent", agentId: params.assigneeAgentId },
+      idempotencyKey,
+      cardId,
+      createdByUserId: sourceOwner,
+      automationContext: params.automationContext,
+    });
+    for (const status of [...new Set(params.returnOn)]) {
+      await sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status,on_outcome,link_type,created_by_session_id)
+        VALUES(${randomUUID()},${cardId},${source.id},${status},NULL,${params.linkType},NULL)`;
+    }
+    return { cardId };
+  }
   private async prepareCreateCardParams(sql:RepositorySql,params:CreateCardParams):Promise<CreateCardParams> {
     if (params.actorKind !== "agent" || !params.actorSessionId) return params;
     if (params.assignee !== undefined && params.assignee?.kind !== "agent") return params;
@@ -476,17 +509,19 @@ export class CardControlPlaneService {
           [...collectCardAttachmentRefs({request:sourceBody,attachments:params.attachments ?? [],items:[],previousRefs:[],previousItems:[]}),
             ...(prepared?.refs ?? [])],
           legacyRefs);
+        const automationContextColumn=params.automationContext ? sql`,automation_context` : sql``;
+        const automationContextValue=params.automationContext ? sql`,${sql.json(params.automationContext)}` : sql``;
         const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id${automationContextColumn})
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
-          ${reviewSessionId},COALESCE(${(team && !team.privateId ? team.user : null) ?? personal?.link.receiver ?? (question && "offer" in question ? question.offer.user : null)}::uuid,
+          ${reviewSessionId},COALESCE(${params.createdByUserId ?? null}::uuid,${(team && !team.privateId ? team.user : null) ?? personal?.link.receiver ?? (question && "offer" in question ? question.offer.user : null)}::uuid,
             (SELECT ${effectiveSessionPerson(sql)} FROM sessions s
               WHERE s.session_id=${params.actorSessionId} AND NULLIF(btrim(${params.actorUserId ?? null}), '') IS NULL),
             creation_owner(${params.actorUserId ?? null},${params.actorSessionId})
-          )) RETURNING id,number,title`;
+          )${automationContextValue}) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
         if(team) await writeAtomRefs(sql,id,[{system:"atom",kind:"team",id:team.privateId??id}]);
         if (librarian) await linkQuestion(sql,id,librarian.ids);
@@ -1184,7 +1219,7 @@ export class CardControlPlaneService {
         WHERE c.id=${card.id}`;
       if (!owner) throw new Error("Source card owner unavailable");
       const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,...(owner.team ? {actorSessionId:owner.team,actorKind:"agent" as const} : {actorUserId:owner.email,actorKind:"system" as const,actorSessionId:null}),
-        assignee:agentId?{kind:"agent",agentId}:null});
+        assignee:agentId?{kind:"agent",agentId}:null,automationContext:readAutomationContext(card.automation_context)});
       linked.push({result:child,committedCard:child.card,previousStatus:child.card.status,previousAssigneeSessionId:null,cardChanged:true});
       return cardId;
     });
@@ -1242,10 +1277,21 @@ export class CardControlPlaneService {
         }
         return typeof applied === "string" ? applied : undefined;
       },
-      ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
-        ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard,personal,
+      inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
+        if(notifyMutation)({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard,personal,
           requireSteeringAttribution: params.requireSteeringAttribution === true}));
-      }}),
+        if(previousStatus!==undefined && committedCard){
+          await emitCardStatusAutomationTx(sql as unknown as AutomationSql,{
+            operationId:String(operation.id),
+            previousStatus,
+            card:committedCard,
+            actorKind:(params.actorKind ?? "agent") as "user"|"agent"|"system"|"llm"|"rule",
+            actorId:params.actorUserId ?? null,
+            actorSessionId:params.actorSessionId ?? null,
+            workFailure:params.workFailure ?? null,
+          });
+        }
+      },
       afterCommit: async () => {
         const questionChanged = applyQuestionChanged || operationType === "ask_card_question" || operationType === "answer_card_question"
           || operationType === "withdraw_card_question";
