@@ -80,6 +80,8 @@ export type RecurringFacadeItem = {
 
 export type RecurringFacade = { items: RecurringFacadeItem[] };
 
+export type ProcessCardSummary = { number: number | null; title: string };
+
 export type FolderOption = { id: string; name: string };
 
 export type FolderList = {
@@ -103,6 +105,7 @@ type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respo
 const BASE = "/api/settings/automation";
 const GLOBAL_VIEW_QUERY = "folderId";
 const FOLDER_LIST_PATH = "/api/folders?sessions=false";
+const RECURRING_JOBS_PATH = "/api/recurring-jobs";
 
 export class ProcessViewApiError extends Error {
   status: number;
@@ -172,6 +175,30 @@ export function createProcessViewApi(request: FetchLike = fetch) {
       send<{ runId: string; replayOfRunId: string }>("POST", `${BASE}/runs/${encodeURIComponent(runId)}/replay`, {}),
     getRecurringFacade: (folderId?: string) =>
       send<RecurringFacade>("GET", withFolderQuery(`${BASE}/recurring-facade`, folderId)),
+    getRecurringJobRepeats: async (): Promise<Record<string, boolean>> => {
+      const body = await send<{ jobs?: unknown } | null>("GET", RECURRING_JOBS_PATH);
+      const jobs = body && typeof body === "object" && Array.isArray(body.jobs) ? body.jobs : [];
+      const repeats: Record<string, boolean> = {};
+      for (const job of jobs) {
+        if (!job || typeof job !== "object") continue;
+        const record = job as Record<string, unknown>;
+        const trigger = record.event_trigger;
+        if (typeof record.job_id !== "string" || !trigger || typeof trigger !== "object") continue;
+        const repeat = (trigger as Record<string, unknown>).repeat;
+        if (typeof repeat === "boolean") repeats[record.job_id] = repeat;
+      }
+      return repeats;
+    },
+    getCardSummary: async (cardId: string): Promise<ProcessCardSummary> => {
+      const body = await send<{ card?: unknown } | null>("GET", `/api/cards/${encodeURIComponent(cardId)}`);
+      const card = body && typeof body === "object" ? body.card : undefined;
+      if (!card || typeof card !== "object") throw new ProcessViewApiError(0, "Missing card body");
+      const record = card as Record<string, unknown>;
+      const number = typeof record.number === "number" && Number.isFinite(record.number) ? record.number : null;
+      const title = typeof record.title === "string" ? record.title.trim() : "";
+      if (!title) throw new ProcessViewApiError(0, "Missing card title");
+      return { number, title };
+    },
     setRecurringEnabled: (jobId: string, input: RecurringFacadeToggle) =>
       send<{ item: RecurringFacadeItem }>("PUT", `${BASE}/recurring-facade/${encodeURIComponent(jobId)}/enabled`, input),
     listFolders: () => send<FolderList>("GET", FOLDER_LIST_PATH),

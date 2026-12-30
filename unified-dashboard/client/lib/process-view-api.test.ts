@@ -127,6 +127,40 @@ describe("process view api", () => {
     }]);
   });
 
+  it("reads a card summary from the existing card endpoint and keeps a missing number null", async () => {
+    const { request, calls } = fakeRequest((url) => {
+      if (url === "/api/cards/card%2Fone") return jsonResponse({ card: { id: "card/one", number: 3465, title: " 카드 제목 " } });
+      if (url === "/api/cards/card-two") return jsonResponse({ card: { id: "card-two", number: null, title: "보관된 카드" } });
+      return jsonResponse({ detail: "unexpected" }, 500);
+    });
+    const api = createProcessViewApi(request);
+
+    await expect(api.getCardSummary("card/one")).resolves.toEqual({ number: 3465, title: "카드 제목" });
+    await expect(api.getCardSummary("card-two")).resolves.toEqual({ number: null, title: "보관된 카드" });
+    expect(calls.map(call => call.url)).toEqual(["/api/cards/card%2Fone", "/api/cards/card-two"]);
+    expect(calls[0]).toMatchObject({ method: "GET", credentials: "same-origin" });
+  });
+
+  it("maps recurring job event repeat flags by job id", async () => {
+    const { request, calls } = fakeRequest((url, method) => {
+      if (method === "GET" && url === "/api/recurring-jobs") {
+        return jsonResponse({
+          jobs: [
+            { job_id: "job-a", event_trigger: { repeat: true } },
+            { job_id: "job-b", event_trigger: { repeat: false } },
+            { job_id: "job-c", event_trigger: {} },
+            { job_id: "job-d" },
+          ],
+        });
+      }
+      return jsonResponse({ detail: "unexpected" }, 500);
+    });
+    const api = createProcessViewApi(request);
+
+    await expect(api.getRecurringJobRepeats()).resolves.toEqual({ "job-a": true, "job-b": false });
+    expect(calls).toEqual([{ url: "/api/recurring-jobs", method: "GET", body: undefined, credentials: "same-origin" }]);
+  });
+
   it("keeps the status and server detail on a refused request", async () => {
     const { request } = fakeRequest(() => jsonResponse({ detail: "관리자만 볼 수 있습니다" }, 403));
     const api = createProcessViewApi(request);

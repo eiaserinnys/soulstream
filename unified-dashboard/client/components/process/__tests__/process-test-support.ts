@@ -1,7 +1,9 @@
 import { act } from "react";
 import { expect, vi } from "vitest";
+import { ProcessViewApiError } from "../../../lib/process-view-api";
 import type {
   FolderList,
+  ProcessCardSummary,
   ProcessStageRule,
   ProcessStageView,
   ProcessView,
@@ -96,6 +98,8 @@ export class FakeProcessApi implements ProcessViewApi {
   views = new Map<string, ProcessView>();
   facade = new Map<string, RecurringFacadeItem[]>();
   folders: FolderList = makeFolderList();
+  cardSummaries = new Map<string, ProcessCardSummary>();
+  recurringJobRepeats: Record<string, boolean> = {};
   resetResult: { rule: { version: number; [key: string]: unknown } } = { rule: { version: 2 } };
   replayResult = { runId: "run-replayed", replayOfRunId: "run-failed" };
 
@@ -110,6 +114,14 @@ export class FakeProcessApi implements ProcessViewApi {
   getRecurringFacade = vi.fn(async (folderId?: string): Promise<{ items: RecurringFacadeItem[] }> => ({
     items: clone(this.facade.get(folderId ?? GLOBAL_SCOPE) ?? []),
   }));
+
+  getRecurringJobRepeats = vi.fn(async (): Promise<Record<string, boolean>> => ({ ...this.recurringJobRepeats }));
+
+  getCardSummary = vi.fn(async (cardId: string): Promise<ProcessCardSummary> => {
+    const summary = this.cardSummaries.get(cardId);
+    if (!summary) throw new ProcessViewApiError(404, "Card not found");
+    return clone(summary);
+  });
 
   resetRuleHealth = vi.fn(async (_ruleId: string): Promise<{ rule: { version: number; [key: string]: unknown } }> => clone(this.resetResult));
 

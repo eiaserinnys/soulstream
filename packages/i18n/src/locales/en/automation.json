@@ -310,7 +310,9 @@
       "noError": "No recorded error.",
       "affectedCards": "Affected cards",
       "noAffectedCards": "No affected cards.",
-      "affectedCardLink": "Check card #{{cardId}}",
+      "affectedCardLink": "#{{number}} {{title}}",
+      "affectedCardLoading": "Loading card…",
+      "affectedCardUnavailable": "View card details",
       "lastFailedRun": "Last failed run {{date}}",
       "recoveryTitle": "Recovery",
       "resetTitle": "Reset circuit breaker",
@@ -318,6 +320,15 @@
       "resetAction": "Reset circuit breaker",
       "resetConfirm": "Reset the circuit breaker and clear the consecutive failure count? Previous failed run records remain for reference.",
       "resetPending": "Resetting…",
+      "setupResetTitle": "Restore to healthy after setup",
+      "setupResetDescription": "After completing the rule setup in settings, return the rule to healthy and clear the consecutive failure count.",
+      "setupResetAction": "Restore to healthy",
+      "setupResetConfirm": "Restore the rule to healthy after completing the rule setup in settings? Previous failed run records remain for reference.",
+      "reviewResetTitle": "Restore to healthy after review",
+      "reviewResetDescription": "After reviewing the rule in settings, return the rule to healthy and clear the consecutive failure count.",
+      "reviewResetAction": "Restore to healthy",
+      "reviewResetConfirm": "Restore the rule to healthy after reviewing it in settings? Previous failed run records remain for reference.",
+      "restorePending": "Restoring…",
       "replayTitle": "Replay last failed run",
       "replayDescription": "Replays the last failed run from the first step.",
       "replayAction": "Replay",
@@ -341,8 +352,8 @@
       "healthGuidance": {
         "healthy": "No action is needed.",
         "tripped": "Reset the circuit breaker before replaying.",
-        "setup_required": "Complete the rule setup in settings.",
-        "needs_review": "Review the rule in settings."
+        "setup_required": "Complete the rule setup in settings, then restore it to healthy below.",
+        "needs_review": "Review the rule in settings, then restore it to healthy below."
       }
     },
     "facade": {
@@ -351,6 +362,7 @@
       "scheduleCron": "Scheduled",
       "scheduleOnce": "Run once",
       "scheduleEvent": "On event",
+      "scheduleEventConnection": "When {{node}} connects",
       "healthHealthy": "Healthy",
       "healthError": "Error",
       "lastRun": "Last run {{date}}",

@@ -145,6 +145,9 @@ describe("ProcessControlView", () => {
       lastError: "연결 시간 초과", lastErrorAt: "2026-12-29T01:02:00Z", lastFailedRunId: "run-failed", affectedCards: CARD_IDS,
     });
     api.views.set(GLOBAL_SCOPE, makeView({ stages: [makeStage({ id: "intake", lane: "guard", rules: [tripped] })] }));
+    api.cardSummaries.set(CARD_IDS[0], { number: 3465, title: "가드 확인 카드" });
+    api.cardSummaries.set(CARD_IDS[1], { number: 3102, title: "결제 실패 알림 정리" });
+    api.cardSummaries.set(CARD_IDS[2], { number: null, title: "보관된 카드" });
     await mount(api);
     await waitFor(() => expect(q('[data-testid="process-problems"]')).toBeTruthy());
     await click(q('[data-testid="process-problem-guard-a"]')!);
@@ -164,8 +167,16 @@ describe("ProcessControlView", () => {
     expect(lastError.className).toContain("process-error-text");
     expect(view.container.querySelectorAll(".process-affected-cards li a")).toHaveLength(5);
     expect(q('[data-testid="process-affected-more"]')?.textContent).toBe("외 2건");
+    await waitFor(() => expect(q(`[data-testid="process-affected-card-${CARD_IDS[0]}"]`)?.textContent).toBe("#3465 가드 확인 카드"));
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[1]}"]`)?.textContent).toBe("#3102 결제 실패 알림 정리");
+    await waitFor(() => expect(q(`[data-testid="process-affected-card-${CARD_IDS[2]}"]`)?.textContent).toBe("카드 상세 보기"));
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[3]}"]`)?.textContent).toBe("카드 상세 보기");
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[4]}"]`)?.textContent).toBe("카드 상세 보기");
+    expect(api.getCardSummary).toHaveBeenCalledTimes(5);
+    expect(api.getCardSummary).not.toHaveBeenCalledWith(CARD_IDS[5]);
     expect(detail.textContent).not.toContain(CARD_IDS[5]);
-    expect(detail.textContent).toContain("11111111");
+    expect(detail.textContent).not.toContain("11111111");
+    expect(detail.textContent).not.toContain("#11111111");
     expect(q<HTMLAnchorElement>(`[data-testid="process-affected-card-${CARD_IDS[0]}"]`)?.getAttribute("href")).toBe(`/?card=${CARD_IDS[0]}`);
     expect(q<HTMLButtonElement>('[data-testid="process-replay-open"]')?.disabled).toBe(true);
     expect(q('[data-testid="process-replay-blocked"]')?.textContent).toBe("회로 차단을 먼저 해제해야 다시 실행할 수 있습니다.");
@@ -234,7 +245,8 @@ describe("ProcessControlView", () => {
     await waitFor(() => expect(q('[data-testid="process-rule-setup-rule"]')).toBeTruthy());
     await click(q('[data-testid="process-rule-setup-rule"]')!);
     expect(badges("process-rule-setup-rule")).toEqual(["설정 필요"]);
-    expect(q('[data-testid="process-health-guidance"]')?.textContent).toBe("설정에서 규칙 설정을 보완해 주세요.");
+    expect(q('[data-testid="process-health-guidance"]')?.textContent).toBe("설정에서 규칙 설정을 보완한 뒤 아래에서 정상 상태로 되돌려 주세요.");
+    expect(q<HTMLButtonElement>('[data-testid="process-reset-open"]')?.disabled).toBe(false);
     expect(q<HTMLButtonElement>('[data-testid="process-replay-open"]')?.disabled).toBe(true);
     expect(q('[data-testid="process-replay-blocked"]')?.textContent).toBe("건강 상태가 정상으로 돌아온 뒤 다시 실행할 수 있습니다.");
 
@@ -296,13 +308,17 @@ describe("ProcessControlView", () => {
       summary: { totalRules: 1, guardRules: 0, automationRules: 1, healthyRules: 1, unhealthyRules: 0, trippedRules: 0, pendingProposals: 0, affectedCardCount: 0 },
       stages: [makeStage({ id: "s", rules: [makeRule({ ruleId: "r", name: "규칙" })] })],
     }));
+    api.recurringJobRepeats = { "job-2": false, "job-4": true };
     api.facade.set(GLOBAL_SCOPE, [
       makeFacadeItem({ jobId: "job-1", title: "아침 정리", scheduleKind: "cron", scheduleSummary: "0 9 * * * (Asia/Seoul)", enabled: true, healthState: "healthy", lastRunAt: "2026-12-29T09:00:00Z", version: 3, ownerEmail: "owner-a@test" }),
       makeFacadeItem({ jobId: "job-2", title: "주간 보고", scheduleKind: "event", scheduleSummary: "node_connected (linode-blender-3)", enabled: false, healthState: "error", lastError: "권한 없음", pausedByKillSwitch: true, version: 1, ownerEmail: "owner-b@test" }),
       makeFacadeItem({ jobId: "job-3", title: "연말 정산", scheduleKind: "once", scheduleSummary: "2026-12-31T00:00:00.000Z", enabled: true, version: 2, ownerEmail: "owner-c@test" }),
+      makeFacadeItem({ jobId: "job-4", title: "노드 연결 동기화", scheduleKind: "event", scheduleSummary: "node_connected (node-b)", enabled: true, version: 1, ownerEmail: "owner-d@test" }),
+      makeFacadeItem({ jobId: "job-5", title: "미매칭 이벤트", scheduleKind: "event", scheduleSummary: "node_connected (node-c)", enabled: true, version: 1, ownerEmail: "owner-e@test" }),
     ]);
     await mount(api);
     await waitFor(() => expect(q('[data-testid="process-facade"]')).toBeTruthy());
+    await waitFor(() => expect(q('[data-testid="process-facade-row-job-2"]')?.textContent).toContain("linode-blender-3가 붙으면 · 1회"));
     const row1 = q('[data-testid="process-facade-row-job-1"]')!;
     expect(row1.textContent).toContain("매일 09:00");
     expect(row1.textContent).not.toContain("0 9 * * *");
@@ -315,6 +331,14 @@ describe("ProcessControlView", () => {
     const row3 = q('[data-testid="process-facade-row-job-3"]')!;
     expect(row3.textContent).toContain("1회 ·");
     expect(row3.textContent).not.toContain("2026-12-31T00:00:00.000Z");
+    await waitFor(() => expect(q('[data-testid="process-facade-row-job-4"]')?.textContent).toContain("node-b가 붙으면 · 매번"));
+    const row4 = q('[data-testid="process-facade-row-job-4"]')!;
+    expect(row4.textContent).toContain("이벤트");
+    const row5 = q('[data-testid="process-facade-row-job-5"]')!;
+    expect(row5.textContent).toContain("node-c가 붙으면");
+    expect(row5.textContent).not.toContain("1회");
+    expect(row5.textContent).not.toContain("매번");
+    expect(api.getRecurringJobRepeats).toHaveBeenCalledTimes(1);
     expect(text()).not.toMatch(/\b(cron|once|event|node_connected)\b/);
 
     const switch1 = row1.querySelector<HTMLElement>('[role="switch"]')!;
@@ -337,6 +361,101 @@ describe("ProcessControlView", () => {
     expect(q('[data-testid="process-facade-error-job-1"]')?.textContent).not.toContain("Rule version conflict");
     expect(q('[data-testid="process-facade-error-job-1"]')?.getAttribute("data-v3-selectable-content")).toBe("true");
     expect(q('[data-testid="process-facade-row-job-1"] [role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("keeps the facade list when the repeat lookup fails and uses a neutral phrase for an unmatched event job", async () => {
+    const api = new FakeProcessApi();
+    api.views.set(GLOBAL_SCOPE, makeView({ stages: [makeStage({ id: "s", rules: [makeRule({ ruleId: "r", name: "규칙" })] })] }));
+    api.facade.set(GLOBAL_SCOPE, [
+      makeFacadeItem({ jobId: "job-cron", title: "아침 정리", scheduleKind: "cron", scheduleSummary: "0 9 * * * (Asia/Seoul)" }),
+      makeFacadeItem({ jobId: "job-event", title: "노드 연결 정리", scheduleKind: "event", scheduleSummary: "node_connected (node-a)" }),
+    ]);
+    api.getRecurringJobRepeats.mockRejectedValueOnce(new ProcessViewApiError(503, "HTTP 503"));
+    await mount(api);
+    await waitFor(() => expect(q('[data-testid="process-facade-row-job-cron"]')).toBeTruthy());
+    await waitFor(() => expect(q('[data-testid="process-facade-row-job-event"]')?.textContent).toContain("node-a가 붙으면"));
+    const eventRow = q('[data-testid="process-facade-row-job-event"]')!;
+    expect(eventRow.textContent).toContain("이벤트");
+    expect(eventRow.textContent).not.toContain("1회");
+    expect(eventRow.textContent).not.toContain("매번");
+    expect(q('[data-testid="process-facade-row-job-cron"]')?.textContent).toContain("매일 09:00");
+    expect(q('[data-testid="process-facade-error"]')).toBeNull();
+    expect(q('[data-testid="process-loading"]')).toBeNull();
+    expect(api.getRecurringJobRepeats).toHaveBeenCalledTimes(1);
+    expect(api.getRecurringFacade).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows loading and unavailable card fallbacks, loads only visible cards, caches by id, and ignores stale responses", async () => {
+    const api = new FakeProcessApi();
+    const ruleA = makeRule({ ruleId: "rule-a", name: "카드 있는 규칙", affectedCards: CARD_IDS });
+    const ruleB = makeRule({ ruleId: "rule-b", name: "다른 규칙", affectedCards: [CARD_IDS[5]] });
+    api.views.set(GLOBAL_SCOPE, makeView({ stages: [makeStage({ id: "s", rules: [ruleA, ruleB] })] }));
+    api.cardSummaries.set(CARD_IDS[0], { number: 3465, title: "긴 카드 제목" });
+    api.cardSummaries.set(CARD_IDS[5], { number: 4000, title: "다른 카드" });
+    let resolveFirst!: (value: { number: number; title: string }) => void;
+    api.getCardSummary.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }));
+    await mount(api);
+    await waitFor(() => expect(q('[data-testid="process-rule-rule-a"]')).toBeTruthy());
+    await click(q('[data-testid="process-rule-rule-a"]')!);
+    await waitFor(() => expect(api.getCardSummary).toHaveBeenCalledTimes(5));
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[0]}"]`)?.textContent).toBe("카드 정보를 불러오는 중…");
+    await waitFor(() => expect(q(`[data-testid="process-affected-card-${CARD_IDS[1]}"]`)?.textContent).toBe("카드 상세 보기"));
+    expect(api.getCardSummary).not.toHaveBeenCalledWith(CARD_IDS[5]);
+
+    await click(q('[data-testid="process-rule-rule-b"]')!);
+    await waitFor(() => expect(q(`[data-testid="process-affected-card-${CARD_IDS[5]}"]`)?.textContent).toBe("#4000 다른 카드"));
+    await act(async () => { resolveFirst({ number: 3465, title: "긴 카드 제목" }); await Promise.resolve(); });
+    expect(q('[data-testid="process-detail-title"]')?.textContent).toBe("다른 규칙");
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[0]}"]`)).toBeNull();
+    expect(q(`[data-testid="process-affected-card-${CARD_IDS[5]}"]`)?.textContent).toBe("#4000 다른 카드");
+
+    const callsBefore = api.getCardSummary.mock.calls.length;
+    await click(q('[data-testid="process-rule-rule-a"]')!);
+    await waitFor(() => expect(q(`[data-testid="process-affected-card-${CARD_IDS[0]}"]`)?.textContent).toBe("#3465 긴 카드 제목"));
+    expect(api.getCardSummary.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("restores setup_required and needs_review rules to healthy with state-specific inline confirm", async () => {
+    const api = new FakeProcessApi();
+    const setup = makeRule({ ruleId: "setup-rule", name: "설정 규칙", plane: "automation", healthState: "setup_required" });
+    const setupHealthy = makeRule({ ruleId: "setup-rule", name: "설정 규칙", plane: "automation", healthState: "healthy" });
+    const review = makeRule({
+      ruleId: "review-rule", name: "검토 규칙", plane: "automation", healthState: "needs_review",
+      lastFailedRunId: "run-review", lastError: "검토 필요", lastErrorAt: "2026-12-29T01:00:00Z",
+    });
+    api.views.set(GLOBAL_SCOPE, makeView({ stages: [makeStage({ id: "s", lane: "automation", rules: [setup, review] })] }));
+    await mount(api);
+    await waitFor(() => expect(q('[data-testid="process-rule-setup-rule"]')).toBeTruthy());
+    await click(q('[data-testid="process-rule-setup-rule"]')!);
+    expect(q('[data-testid="process-health-guidance"]')?.textContent).toBe("설정에서 규칙 설정을 보완한 뒤 아래에서 정상 상태로 되돌려 주세요.");
+    const resetRow = q<HTMLButtonElement>('[data-testid="process-reset-open"]')!;
+    expect(resetRow.textContent).toBe("정상으로 되돌리기");
+    expect(resetRow.disabled).toBe(false);
+    expect(q('[data-testid="process-detail"]')?.textContent).toContain("설정 보완 후 정상으로 되돌리기");
+    await click(resetRow);
+    expect(q('[data-testid="process-reset-confirm"]')?.getAttribute("aria-label")).toBe("설정 보완 후 정상으로 되돌리기");
+    expect(q('[data-testid="process-reset-confirm"]')?.textContent).toContain("설정에서 규칙 설정을 보완한 뒤 정상 상태로 되돌릴까요? 이전 실패 실행 기록은 참고용으로 남습니다.");
+    expect(q('[data-testid="process-reset-confirm-ok"]')?.textContent).toBe("정상으로 되돌리기");
+    api.getProcessView.mockResolvedValueOnce(makeView({ stages: [makeStage({ id: "s", lane: "automation", rules: [setupHealthy, review] })] }));
+    await click(q('[data-testid="process-reset-confirm-ok"]')!);
+    expect(api.resetRuleHealth).toHaveBeenCalledWith("setup-rule");
+    await waitFor(() => expect(q('[data-testid="process-detail"]')?.getAttribute("data-health")).toBe("healthy"));
+    expect(q('[data-testid="process-reset-open"]')).toBeNull();
+    expect(q('[data-testid="process-health-guidance"]')?.textContent).toBe("추가 조치가 필요하지 않습니다.");
+    expect(api.views.get(GLOBAL_SCOPE)?.stages[0]?.rules[0]?.healthState).toBe("setup_required");
+
+    await click(q('[data-testid="process-rule-review-rule"]')!);
+    expect(q('[data-testid="process-health-guidance"]')?.textContent).toBe("설정에서 규칙을 검토한 뒤 아래에서 정상 상태로 되돌려 주세요.");
+    expect(q('[data-testid="process-pas"]')).toBeTruthy();
+    await click(q('[data-testid="process-reset-open"]')!);
+    expect(q('[data-testid="process-reset-confirm"]')?.textContent).toContain("설정에서 규칙을 검토한 뒤 정상 상태로 되돌릴까요? 이전 실패 실행 기록은 참고용으로 남습니다.");
+    expect(q('[data-testid="process-reset-confirm-ok"]')?.textContent).toBe("정상으로 되돌리기");
+    api.getProcessView.mockResolvedValueOnce(makeView({
+      stages: [makeStage({ id: "s", lane: "automation", rules: [setupHealthy, makeRule({ ruleId: "review-rule", name: "검토 규칙", plane: "automation", healthState: "healthy", lastFailedRunId: "run-review", lastError: "검토 필요", lastErrorAt: "2026-12-29T01:00:00Z" })] })],
+    }));
+    await click(q('[data-testid="process-reset-confirm-ok"]')!);
+    expect(api.resetRuleHealth).toHaveBeenLastCalledWith("review-rule");
+    await waitFor(() => expect(q('[data-testid="process-detail"]')?.getAttribute("data-health")).toBe("healthy"));
   });
 
   it("refreshes view and facade after closing settings without a loading flash, keeping selection and focus", async () => {

@@ -8,9 +8,10 @@ import { facadeHealthLabel, scheduleKindLabel } from "./process-labels";
 const PREFIX = "automation.processControl";
 
 export function ProcessRecurringFacade({
-  items, loadError, pendingJobs, errors, onRetry, onToggle,
+  items, eventRepeats, loadError, pendingJobs, errors, onRetry, onToggle,
 }: {
   items: RecurringFacadeItem[];
+  eventRepeats: Record<string, boolean>;
   loadError: ProcessErrorInfo | null;
   pendingJobs: Record<string, boolean>;
   errors: Record<string, ProcessErrorInfo>;
@@ -41,7 +42,7 @@ export function ProcessRecurringFacade({
                 </div>
                 <p className="process-facade-meta">
                   <span>{scheduleKindLabel(t, item.scheduleKind)}</span>
-                  <span>{formatRecurringSchedule(t, locale, item)}</span>
+                  <span>{formatRecurringSchedule(t, locale, item, item.scheduleKind === "event" ? eventRepeats[item.jobId] : undefined)}</span>
                   <span>{item.lastRunAt ? t(`${PREFIX}.facade.lastRun`, { date: formatDateTime(item.lastRunAt, i18n.language) }) : t(`${PREFIX}.facade.noRun`)}</span>
                 </p>
                 {item.lastError ? (

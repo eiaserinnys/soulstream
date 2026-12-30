@@ -8,6 +8,7 @@ import { ProcessFlow, ProcessRuleButton } from "../components/process/ProcessFlo
 import { ProcessRecurringFacade } from "../components/process/ProcessRecurringFacade";
 import { ProcessEmptyState, ProcessErrorState, ProcessForbiddenState, ProcessLoadingState } from "../components/process/ProcessStates";
 import { collectProblemRules } from "../components/process/process-labels";
+import { useAffectedCardSummaries } from "../components/process/useAffectedCardSummaries";
 import { useProcessControl } from "../components/process/useProcessControl";
 import { createProcessViewApi, type ProcessViewApi } from "../lib/process-view-api";
 import { V3GlobalToolbar } from "./V3GlobalToolbar";
@@ -42,6 +43,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
   useIndexDesignAttributes();
   useEffect(() => { initTheme(); }, []);
   const state = useProcessControl(api);
+  const cardSummaries = useAffectedCardSummaries(api.getCardSummary);
   const [configOpen, setConfigOpen] = useState(false);
   const [revealNonce, setRevealNonce] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
@@ -189,6 +191,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
               <ProcessEmptyState onOpenSettings={openSettings} />
               <ProcessRecurringFacade
                 items={state.facadeItems}
+                eventRepeats={state.eventRepeats}
                 loadError={state.facadeLoadError}
                 pendingJobs={state.pendingJobs}
                 errors={state.facadeErrors}
@@ -258,6 +261,8 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
                   pending={Boolean(state.selectedRule && state.pendingRuleId === state.selectedRule.ruleId)}
                   actionError={state.actionError}
                   replayNotice={state.replayNotice}
+                  cardLookups={cardSummaries.lookups}
+                  onLoadCardSummaries={cardSummaries.load}
                   onReset={state.resetHealth}
                   onReplay={state.replayLastFailure}
                   onEdit={openSettings}
@@ -267,6 +272,7 @@ function ProcessControlContent({ api: injected }: { api?: ProcessViewApi }) {
               </div>
               <ProcessRecurringFacade
                 items={state.facadeItems}
+                eventRepeats={state.eventRepeats}
                 loadError={state.facadeLoadError}
                 pendingJobs={state.pendingJobs}
                 errors={state.facadeErrors}

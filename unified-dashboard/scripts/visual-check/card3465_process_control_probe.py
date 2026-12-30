@@ -2,7 +2,7 @@
 from __future__ import annotations
 import atexit, re, sys, time
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "scripts" / "visual-check"), str(Path(__file__).parent)]
 from playwright.sync_api import expect
@@ -27,6 +27,14 @@ STAGE_SPECS = [
 ]
 STAGE_IDS = [spec["id"] for spec in STAGE_SPECS]
 CARD_IDS = [f"{0x1000a001 + i:08x}-4d5e-4f60-8a7b-000000000000" for i in range(23)]
+LONG_CARD_TITLE = "결제 실패 알림과 노드 연결 복구 상태를 함께 확인하는 아주 긴 카드 제목"
+CARD_FIXTURES = {
+    CARD_IDS[0]: {"number": 3465, "title": LONG_CARD_TITLE},
+    CARD_IDS[1]: {"number": 3102, "title": "결제 실패 알림 정리"},
+    CARD_IDS[2]: {"status": 404, "detail": "Card not found"},
+    CARD_IDS[3]: {"number": None, "title": "보관된 카드"},
+    CARD_IDS[4]: {"status": 403, "detail": "Forbidden"},
+}
 PREV_ERROR = "노드 응답이 일시적으로 지연되어 검수 확인에 실패했습니다."
 NEEDS_ERROR = "마감 승인 검토가 필요해 자동 마감을 보류했습니다."
 TRIPPED_ERROR = "빌드 실패가 연속 5회 이어져 회로가 차단되었습니다. 노드 연결과 빌드 환경을 확인해 주세요."
@@ -59,6 +67,7 @@ def default_jobs():
     return [make_job("job-morning", "아침 카드 정리", "cron", "0 9 * * * (Asia/Seoul)", last_run="2026-12-30T09:00:00Z", version=3),
             make_job("job-weekly", "주간 회고 보고", "once", "2026-12-31T09:00:00Z", enabled=False, health="error", last_error="노드 연결이 끊겨 실행하지 못했습니다.", version=1),
             make_job("job-event", "카드 완료 후 정리", "event", "node_connected (node-a)", last_run="2026-12-29T22:10:00Z", version=5),
+            make_job("job-event-always", "노드 연결 후 동기화", "event", "node_connected (node-b)", last_run="2026-12-30T08:10:00Z", version=2),
             make_job("job-ops", "운영 폴더 아침 정리", "cron", "30 8 * * 1-5 (Asia/Seoul)", last_run="2026-12-30T08:30:00Z", version=2, folder_id=FOLDER_OPS)]
 def build_view(folder_id, rules, kill_active):
     stage_by_id = {spec["id"]: {**spec, "rules": []} for spec in STAGE_SPECS}; unassigned = []
@@ -88,7 +97,11 @@ class ProcessControlFake(Fake):
         self.folder_rules = {FOLDER_OPS: [make_rule("folder-guard", "운영 폴더 접수 가드", "guard", "review")], FOLDER_EMPTY: []}
         self.rule_versions = {rule["ruleId"]: 0 for rule in self.all_rules()}
         self.rule_versions.update({"guard-tripped": 9, "auto-needs": 4, "folder-guard": 2})
-        self.jobs = {job["jobId"]: job for job in default_jobs()}; self.requests = []; self.held_view = []
+        self.jobs = {job["jobId"]: job for job in default_jobs()}
+        self.cards = {cid: dict(fixture) for cid, fixture in CARD_FIXTURES.items()}
+        self.event_repeats = {"job-event": False, "job-event-always": True}
+        self.fail_recurring_jobs = False
+        self.requests = []; self.held_view = []
     def all_rules(self):
         yield from self.global_rules
         for rules in self.folder_rules.values(): yield from rules
@@ -104,13 +117,31 @@ class ProcessControlFake(Fake):
     def facade_items(self, folder_id):
         if folder_id == FOLDER_OPS: return [self.item_view(self.jobs["job-ops"])]
         if folder_id == FOLDER_EMPTY: return []
-        return [self.item_view(self.jobs[job_id]) for job_id in ("job-morning", "job-weekly", "job-event")]
+        return [self.item_view(self.jobs[job_id]) for job_id in ("job-morning", "job-weekly", "job-event", "job-event-always")]
     def handle(self, route):
         request = route.request; url = urlsplit(request.url); path = url.path; method = request.method; query = parse_qs(url.query)
         if path == "/api/ui-events/config" and method == "GET": return route.fulfill(json={"enabled": False})
         if path == "/api/admin/multi-user" and method == "GET": return route.fulfill(json={"enabled": False})
         if path == "/api/folders" and method == "GET":
             self.requests.append({"method": method, "path": path, "query": query, "body": None}); return route.fulfill(json=FOLDERS)
+        if path.startswith("/api/cards/") and method == "GET":
+            self.requests.append({"method": method, "path": path, "query": query, "body": None})
+            card_id = unquote(path[len("/api/cards/"):]); fixture = self.cards.get(card_id)
+            if fixture is None or fixture.get("status"):
+                status = fixture.get("status", 404) if fixture else 404
+                return route.fulfill(status=status, json={"detail": fixture.get("detail", "Card not found") if fixture else "Card not found"})
+            return route.fulfill(json={"card": {"id": card_id, "number": fixture.get("number"), "title": fixture["title"]}})
+        if path == "/api/recurring-jobs" and method == "GET":
+            self.requests.append({"method": method, "path": path, "query": query, "body": None})
+            if self.fail_recurring_jobs: return route.fulfill(status=503, json={"detail": "Recurring jobs unavailable"})
+            jobs = []
+            for job in self.jobs.values():
+                if job["scheduleKind"] != "event": continue
+                match = re.match(r"^node_connected\s*\((.+)\)$", job["scheduleSummary"].strip())
+                trigger = {"type": "node_connected", "node_id": match.group(1).strip() if match else "unknown", "settle_seconds": 0, "cooldown_seconds": 0}
+                if job["jobId"] in self.event_repeats: trigger["repeat"] = self.event_repeats[job["jobId"]]
+                jobs.append({"job_id": job["jobId"], "schedule_kind": job["scheduleKind"], "event_trigger": trigger})
+            return route.fulfill(json={"jobs": jobs})
         if path.startswith("/api/settings/automation"):
             body = request.post_data_json if request.post_data else None
             self.requests.append({"method": method, "path": path, "query": query, "body": body}); return self.automation(route, method, path, query, body)
@@ -347,18 +378,18 @@ def flow_detail(page, ctx):
     assert detail.get_by_test_id("process-replay-open").is_enabled()
     detail = select_rule(ws, "guard-setup", "게시 전 에이전트 바인딩")
     assert detail.get_attribute("data-health") == "setup_required" and detail_badges(detail) == ["가드", "설정 필요"]
-    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("설정에서 규칙 설정을 보완해 주세요.")
+    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("설정에서 규칙 설정을 보완한 뒤 아래에서 정상 상태로 되돌려 주세요.")
     assert detail.locator(".process-detail-facts").count() == 0; expect(detail.get_by_test_id("process-last-error")).to_have_text("기록된 오류가 없습니다.")
-    expect(detail).to_contain_text("영향 카드가 없습니다."); assert detail.locator(".process-recovery-row").count() == 2
-    assert detail.get_by_test_id("process-reset-open").count() == 0 and detail.get_by_test_id("process-replay-open").count() == 0 and detail.get_by_test_id("process-pas").count() == 1
+    expect(detail).to_contain_text("영향 카드가 없습니다."); assert detail.locator(".process-recovery-row").count() == 3
+    assert detail.get_by_test_id("process-reset-open").is_enabled() and detail.get_by_test_id("process-replay-open").count() == 0 and detail.get_by_test_id("process-pas").count() == 1
     detail = select_rule(ws, "auto-needs", "카드 마감 승인 검토")
     assert detail.get_attribute("data-health") == "needs_review" and detail_badges(detail) == ["자동화", "검토 필요"]
-    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("설정에서 규칙을 검토해 주세요.")
+    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("설정에서 규칙을 검토한 뒤 아래에서 정상 상태로 되돌려 주세요.")
     facts = detail.locator(".process-detail-facts").inner_text()
     for token in ["연속 실패 1회", "대기 제안 1건", f"마지막 실패 실행 {fmt_date(page, '2026-12-30T07:55:00Z')}"]: assert token in facts, (token, facts)
     err = detail.get_by_test_id("process-last-error"); expect(err).to_have_text(NEEDS_ERROR); assert "process-error-text" in (err.get_attribute("class") or "") and "process-muted" not in (err.get_attribute("class") or "")
     assert_selectable(page, err, "마지막 오류")
-    assert detail.locator(".process-recovery-row").count() == 3 and detail.get_by_test_id("process-reset-open").count() == 0 and detail.get_by_test_id("process-pas").count() == 1
+    assert detail.locator(".process-recovery-row").count() == 4 and detail.get_by_test_id("process-reset-open").is_enabled() and detail.get_by_test_id("process-pas").count() == 1
     expect(detail.get_by_test_id("process-replay-open")).to_be_disabled(); expect(detail.get_by_test_id("process-replay-blocked")).to_have_text("건강 상태가 정상으로 돌아온 뒤 다시 실행할 수 있습니다.")
     detail = select_rule(ws, "guard-deploy", "배포 전 확인 가드")
     assert detail.get_attribute("data-health") == "healthy" and detail_badges(detail) == ["가드", "정상"]
@@ -375,12 +406,18 @@ def flow_detail(page, ctx):
     err = detail.get_by_test_id("process-last-error"); expect(err).to_have_text(TRIPPED_ERROR); assert "process-error-text" in (err.get_attribute("class") or "")
     assert_selectable(page, err, "마지막 오류")
     links = detail.locator(".process-affected-cards a"); assert links.count() == 5, links.count()
-    for index, cid in enumerate(CARD_IDS[:5]):
+    expected_cards = [(CARD_IDS[0], f"#3465 {LONG_CARD_TITLE}"), (CARD_IDS[1], "#3102 결제 실패 알림 정리"),
+                      (CARD_IDS[2], "카드 상세 보기"), (CARD_IDS[3], "카드 상세 보기"), (CARD_IDS[4], "카드 상세 보기")]
+    for cid, label in expected_cards:
         link = detail.get_by_test_id(f"process-affected-card-{cid}")
-        expect(link).to_have_text(f"카드 #{cid[:8]} 확인"); assert link.get_attribute("href") == f"/?card={cid}", link.get_attribute("href")
+        expect(link).to_have_text(label, timeout=10000); assert link.get_attribute("href") == f"/?card={cid}", link.get_attribute("href")
+        if label.startswith("#"): assert link.get_attribute("title") == label, link.get_attribute("title")
+    card_reqs = [r for r in fake.requests if r["method"] == "GET" and r["path"].startswith("/api/cards/")]
+    assert len(card_reqs) == 5 and {unquote(r["path"].rsplit("/", 1)[-1]) for r in card_reqs} == set(CARD_IDS[:5]), card_reqs
     expect(detail.get_by_test_id("process-affected-more")).to_have_text("외 18건")
     assert detail.get_by_test_id(f"process-affected-card-{CARD_IDS[5]}").count() == 0
     dtext = detail.inner_text(); assert CARD_IDS[0] not in dtext and CARD_IDS[-1] not in dtext and "run-8f3a21" not in dtext
+    assert not re.search(r"#[0-9a-f]{8}", dtext) and "카드 정보를 불러오는 중" not in dtext, dtext
     assert detail.locator(".process-recovery-row").count() == 4
     assert detail.get_by_test_id("process-reset-open").is_enabled() and detail.get_by_test_id("process-pas").is_visible() and detail.get_by_test_id("process-edit-rule").is_visible()
     expect(detail.get_by_test_id("process-replay-open")).to_be_disabled(); expect(detail.get_by_test_id("process-replay-blocked")).to_have_text("회로 차단을 먼저 해제해야 다시 실행할 수 있습니다.")
@@ -390,11 +427,15 @@ def flow_detail(page, ctx):
     once = once_time(page, "2026-12-31T09:00:00Z")
     for token in ["한 번 실행", f"1회 · {once}", "오류", "실행 기록 없음", "최근 오류: 노드 연결이 끊겨 실행하지 못했습니다."]: assert token in row_text(ws, "job-weekly"), (token, row_text(ws, "job-weekly"))
     assert_selectable(page, ws.get_by_test_id("process-facade-last-error-job-weekly"), "정기 작업 최근 오류")
+    expect(ws.get_by_test_id("process-facade-row-job-event")).to_contain_text("node-a가 붙으면 · 1회", timeout=10000)
+    expect(ws.get_by_test_id("process-facade-row-job-event-always")).to_contain_text("node-b가 붙으면 · 매번", timeout=10000)
     for token in ["이벤트", "node-a가 붙으면 · 1회", "정상", f"최근 실행 {fmt_date(page, '2026-12-29T22:10:00Z')}"]: assert token in row_text(ws, "job-event"), token
+    for token in ["이벤트", "node-b가 붙으면 · 매번", "정상", f"최근 실행 {fmt_date(page, '2026-12-30T08:10:00Z')}"]: assert token in row_text(ws, "job-event-always"), token
+    assert count_req(fake, "GET", "/api/recurring-jobs") == 1
     ftext = facade.inner_text()
     for raw in ["0 9 * * *", "(Asia/Seoul)", "2026-12-31T09:00:00Z", "node_connected"]: assert raw not in ftext, raw
     assert "비상 정지로 일시 정지" not in ftext
-    for title, checked in [("아침 카드 정리 활성", "true"), ("주간 회고 보고 활성", "false"), ("카드 완료 후 정리 활성", "true")]:
+    for title, checked in [("아침 카드 정리 활성", "true"), ("주간 회고 보고 활성", "false"), ("카드 완료 후 정리 활성", "true"), ("노드 연결 후 동기화 활성", "true")]:
         assert ws.get_by_role("switch", name=title, exact=True).get_attribute("aria-checked") == checked, title
     assert_switches_right(ws); assert_common(page, ws)
 def kill_switch(page, ctx):
@@ -417,10 +458,14 @@ def kill_switch(page, ctx):
                       "recurring_report": ["자동화", "규칙 없음"], "session_assignment": ["자동화", "규칙 없음"], "deploy": ["가드", "정상"]}
     for sid, badges in stage_expected.items(): assert stage_badges(ws, sid) == badges, (sid, stage_badges(ws, sid))
     facade = ws.get_by_test_id("process-facade")
-    assert "비상 정지로 일시 정지" in row_text(ws, "job-morning") and "비상 정지로 일시 정지" in row_text(ws, "job-event")
+    assert "비상 정지로 일시 정지" in row_text(ws, "job-morning") and "비상 정지로 일시 정지" in row_text(ws, "job-event") and "비상 정지로 일시 정지" in row_text(ws, "job-event-always")
     assert "비상 정지로 일시 정지" not in row_text(ws, "job-weekly") and "실행 기록 없음" in row_text(ws, "job-weekly")
     paused_count = facade.evaluate("root => [...root.querySelectorAll('[data-slot=badge]')].filter(b => b.textContent.trim() === '비상 정지로 일시 정지').length")
-    assert paused_count == 2, paused_count
+    assert paused_count == 3, paused_count
+    if w >= 768:
+        for rid in ["guard-tripped", "guard-setup", "auto-needs"]:
+            m = ws.get_by_test_id(f"process-rule-{rid}").evaluate("""btn => { const n=btn.querySelector('.process-rule-name').getBoundingClientRect(); const b=btn.querySelector('.process-rule-badges').getBoundingClientRect(); const r=btn.getBoundingClientRect(); return {btnH:r.height,nameR:n.right,nameMid:(n.top+n.bottom)/2,badgesL:b.left,badgesMid:(b.top+b.bottom)/2,badgeCount:btn.querySelectorAll('.process-rule-badges [data-slot=badge]').length}; }""")
+            assert m["badgeCount"] == 2 and m["nameR"] <= m["badgesL"] + 1 and abs(m["nameMid"] - m["badgesMid"]) <= 2.0 and m["btnH"] <= 60, (rid, m)
     assert_switches_right(ws)
     if w == 1440 and ctx["theme"] == "light": full_capture(page, ctx, "kill-switch-full")
     assert_common(page, ws)
@@ -444,6 +489,7 @@ def empty_state(page, ctx):
 def scroll_state(page, ctx):
     fake = ProcessControlFake(); ws = open_process(page, ctx, fake); w = ctx["width"]
     main = ws.get_by_test_id("process-control-main")
+    expect(ws.get_by_test_id("process-facade-row-job-event-always")).to_contain_text("node-b가 붙으면 · 매번", timeout=10000)
     initial = main.evaluate("el => ({height: el.scrollHeight, client: el.clientHeight, top: el.scrollTop})")
     assert initial["height"] > initial["client"] + 20 and initial["top"] == 0, initial
     toolbar0 = box(ws.get_by_test_id("v3-global-toolbar"))
@@ -476,14 +522,18 @@ def scroll_state(page, ctx):
     page.wait_for_function("() => { const m=document.querySelector('[data-testid=process-control-main]'); return m.scrollHeight - m.clientHeight - m.scrollTop <= 2; }", timeout=8000)
     page.wait_for_timeout(200)
     shot(page, ctx, "scroll-bottom")
-    geom = page.evaluate("""() => { const m=document.querySelector('[data-testid=process-control-main]'); const r=document.querySelector('[data-testid=process-facade-row-job-event]').getBoundingClientRect(); const mr=m.getBoundingClientRect(); const h=document.querySelector('[data-testid=v3-global-toolbar]').getBoundingClientRect();
-        return {scrollTop:m.scrollTop,max:m.scrollHeight-m.clientHeight,rowTop:r.top,rowBottom:r.bottom,rowLeft:r.left,rowRight:r.right,mainTop:mr.top,mainBottom:mr.bottom,padBottom:parseFloat(getComputedStyle(m).paddingBottom),headTop:h.top,headBottom:h.bottom,innerH:innerHeight,innerW:innerWidth}; }""")
+    geom = page.evaluate("""() => { const m=document.querySelector('[data-testid=process-control-main]'); const r=document.querySelector('[data-testid=process-facade-row-job-event-always]').getBoundingClientRect(); const mr=m.getBoundingClientRect(); const h=document.querySelector('[data-testid=v3-global-toolbar]').getBoundingClientRect(); const shell=document.querySelector('.v3-shell.process-control');
+        return {scrollTop:m.scrollTop,max:m.scrollHeight-m.clientHeight,rowTop:r.top,rowBottom:r.bottom,rowLeft:r.left,rowRight:r.right,mainTop:mr.top,mainBottom:mr.bottom,padBottom:parseFloat(getComputedStyle(m).paddingBottom),shellPad:parseFloat(getComputedStyle(shell).paddingBottom),headTop:h.top,headBottom:h.bottom,innerH:innerHeight,innerW:innerWidth}; }""")
     assert abs(geom["scrollTop"] - geom["max"]) <= 2, geom
     assert geom["rowTop"] >= geom["headBottom"] - 1 and geom["rowBottom"] <= geom["innerH"] - 12, geom
     assert abs((geom["mainBottom"] - geom["padBottom"]) - geom["rowBottom"]) <= 3, geom
+    assert abs(geom["mainBottom"] - geom["innerH"]) <= 1, geom
+    assert geom["shellPad"] == 0, geom
     assert geom["rowLeft"] >= 0 and geom["rowRight"] <= geom["innerW"] + 1, geom
+    plain_pad = page.evaluate("""() => { const el=document.createElement('div'); el.className='v3-shell'; el.style.cssText='position:absolute;visibility:hidden'; document.body.appendChild(el); const pad=parseFloat(getComputedStyle(el).paddingBottom); el.remove(); return pad; }""")
+    if w <= 760: assert abs(plain_pad - 58) <= 0.5, plain_pad
     t2 = box(ws.get_by_test_id("v3-global-toolbar")); near(t2["y"], toolbar0["y"], "맨 아래 스크롤 머리 바 y", 1.0); near(t2["height"], toolbar0["height"], "맨 아래 머리 바 높이", 1.0)
-    last_text = row_text(ws, "job-event"); assert "카드 완료 후 정리" in last_text and "node-a가 붙으면 · 1회" in last_text, last_text
+    last_text = row_text(ws, "job-event-always"); assert "노드 연결 후 동기화" in last_text and "node-b가 붙으면 · 매번" in last_text, last_text
     assert "0 9 * * *" not in ws.get_by_test_id("process-facade").inner_text()
     assert_common(page, ws)
 def resize(page, ctx):
@@ -582,7 +632,8 @@ def facade_error(page, ctx):
     before = count_req(fake, "GET", "/api/settings/automation/recurring-facade"); fake.fail_facade = False
     facade.get_by_test_id("process-facade-retry").click()
     expect(ws.get_by_test_id("process-facade-row-job-morning")).to_be_visible(timeout=15000)
-    assert error.count() == 0 and ws.locator(".process-facade-row").count() == 3
+    expect(ws.get_by_test_id("process-facade-row-job-event-always")).to_contain_text("node-b가 붙으면 · 매번", timeout=10000)
+    assert error.count() == 0 and ws.locator(".process-facade-row").count() == 4
     assert count_req(fake, "GET", "/api/settings/automation/recurring-facade") == before + 1
     text = facade.inner_text(); assert "0 9 * * *" not in text and "(Asia/Seoul)" not in text and "node_connected" not in text
     ws.get_by_test_id("process-facade").scroll_into_view_if_needed(); page.wait_for_timeout(100)
@@ -654,9 +705,13 @@ def drag_select(page, ctx):
 def facade_toggle(page, ctx):
     fake = ProcessControlFake(); ws = open_process(page, ctx, fake); assert_switches_right(ws)
     morning = row_text(ws, "job-morning"); weekly = row_text(ws, "job-weekly"); event = row_text(ws, "job-event")
+    expect(ws.get_by_test_id("process-facade-row-job-event")).to_contain_text("node-a가 붙으면 · 1회", timeout=10000)
+    expect(ws.get_by_test_id("process-facade-row-job-event-always")).to_contain_text("node-b가 붙으면 · 매번", timeout=10000)
+    event = row_text(ws, "job-event"); always = row_text(ws, "job-event-always")
     assert "예약 반복" in morning and "매일 09:00" in morning and "최근 실행" in morning, morning
     assert "한 번 실행" in weekly and f"1회 · {once_time(page, '2026-12-31T09:00:00Z')}" in weekly and "실행 기록 없음" in weekly and "오류" in weekly and "최근 오류: 노드 연결이 끊겨 실행하지 못했습니다." in weekly, weekly
     assert "이벤트" in event and "node-a가 붙으면 · 1회" in event and "정상" in event and "최근 실행" in event, event
+    assert "이벤트" in always and "node-b가 붙으면 · 매번" in always and "정상" in always and "최근 실행" in always, always
     all_text = ws.get_by_test_id("process-facade").inner_text()
     for raw in ["0 9 * * *", "(Asia/Seoul)", "2026-12-31T09:00:00Z", "node_connected", "30 8 * * 1-5"]: assert raw not in all_text, (raw, all_text)
     assert_selectable(page, ws.get_by_test_id("process-facade-last-error-job-weekly"), "정기 작업 최근 오류")
@@ -683,6 +738,7 @@ def scope_folder(page, ctx):
     fake = ProcessControlFake(); ws = open_process(page, ctx, fake)
     folders0 = count_req(fake, "GET", "/api/folders"); views0 = count_req(fake, "GET", "/api/settings/automation/process-view"); facades0 = count_req(fake, "GET", "/api/settings/automation/recurring-facade")
     select_rule(ws, "guard-tripped", "빌드 실패 반복 차단 가드")
+    expect(ws.get_by_test_id(f"process-affected-card-{CARD_IDS[0]}")).to_have_text(f"#3465 {LONG_CARD_TITLE}", timeout=10000)
     ws.get_by_role("combobox", name="범위", exact=True).click(); page.get_by_role("option", name="신규 프로젝트", exact=True).wait_for(timeout=10000)
     options = [text.strip() for text in page.get_by_role("option").all_inner_texts()]; assert options == ["전체", "운영 자동화", "신규 프로젝트"], options
     page.get_by_role("option", name="운영 자동화", exact=True).click()
@@ -794,19 +850,166 @@ def loading(page, ctx):
     fake.held_view.clear(); expect(ws.get_by_test_id("process-summary-meta")).to_be_visible(timeout=15000); expect(ws.get_by_test_id("process-flow")).to_be_visible()
     expect(ws.get_by_test_id("process-facade-row-job-morning")).to_be_visible(timeout=10000); assert ws.get_by_test_id("process-loading").count() == 0
     assert_common(page, ws)
-CONSOLE_ALLOW = ({"rule": "console-error", "selector": "console", "why": "실패·거부 장면을 만들려고 일부러 돌려준 503·403·409 응답의 브라우저 자원 오류"},)
+def rule_button_fit(page, ctx):
+    fake = ProcessControlFake()
+    deploy = next(rule for rule in fake.global_rules if rule["ruleId"] == "guard-deploy")
+    deploy.update(healthState="needs_review", enabled=False)
+    ws = open_process(page, ctx, fake); w = ctx["width"]
+    cases = [("auto-failure", 0), ("guard-setup", 1), ("guard-deploy", 2)]
+    for rid, badge_count in cases:
+        button = ws.get_by_test_id(f"process-rule-{rid}")
+        assert len(rule_badges(ws, f"process-rule-{rid}")) == badge_count, (rid, rule_badges(ws, f"process-rule-{rid}"))
+        button.scroll_into_view_if_needed(); page.wait_for_timeout(100)
+        m = button.evaluate("""btn => { const r=btn.getBoundingClientRect(), s=getComputedStyle(btn); const name=btn.querySelector('.process-rule-name'); const nr=name.getBoundingClientRect();
+            const wrap=btn.querySelector('.process-rule-badges'); const wr=wrap?wrap.getBoundingClientRect():null;
+            return {rectTop:r.top,rectBottom:r.bottom,height:r.height,clientHeight:btn.clientHeight,padTop:parseFloat(s.paddingTop),padBottom:parseFloat(s.paddingBottom),
+              borderTop:parseFloat(s.borderTopWidth),borderBottom:parseFloat(s.borderBottomWidth),rowGap:parseFloat(s.rowGap),flexDirection:s.flexDirection,
+              nameTop:nr.top,nameBottom:nr.bottom,nameLeft:nr.left,nameRight:nr.right,nameHeight:nr.height,
+              badgeCount:wrap?wrap.querySelectorAll('[data-slot="badge"]').length:0,badgesTop:wr?wr.top:null,badgesBottom:wr?wr.bottom:null,
+              badgesLeft:wr?wr.left:null,badgesHeight:wr?wr.height:null}; }""")
+        assert m["badgeCount"] == badge_count, (rid, m)
+        assert m["nameHeight"] <= 36 and m["height"] <= 90 and abs(m["height"] - (m["clientHeight"] + m["borderTop"] + m["borderBottom"])) <= 1.0, (rid, m)
+        if w <= 767:
+            assert m["flexDirection"] == "column", (rid, m)
+            has_badges = m["badgesHeight"] is not None
+            content_top = m["nameTop"]; content_bottom = m["badgesBottom"] if has_badges else m["nameBottom"]
+            content_h = content_bottom - content_top
+            expected_h = m["nameHeight"] + (m["rowGap"] + m["badgesHeight"] if has_badges else 0)
+            assert abs(content_h - expected_h) <= 1.5 and abs(m["clientHeight"] - (m["padTop"] + m["padBottom"] + content_h)) <= 1.5, (rid, m)
+            top_space = content_top - m["rectTop"] - m["borderTop"]; bottom_space = m["rectBottom"] - content_bottom - m["borderBottom"]
+            assert abs(top_space - m["padTop"]) <= 1.2 and abs(bottom_space - m["padBottom"]) <= 1.2 and abs(top_space - bottom_space) <= 1.2, (rid, m)
+            if has_badges:
+                assert abs(m["nameLeft"] - m["badgesLeft"]) <= 1.2 and abs((m["badgesTop"] - m["nameBottom"]) - m["rowGap"]) <= 1.5 and m["badgesHeight"] <= 30, (rid, m)
+        else:
+            assert m["flexDirection"] == "row", (rid, m)
+            if badge_count == 0:
+                assert m["height"] <= 48, (rid, m)
+            else:
+                assert m["height"] <= 64, (rid, m)
+                assert m["nameRight"] <= m["badgesLeft"] + 1 and m["nameTop"] < m["badgesBottom"] and m["badgesTop"] < m["nameBottom"], (rid, m)
+                assert abs((m["nameTop"] + m["nameBottom"]) / 2 - (m["badgesTop"] + m["badgesBottom"]) / 2) <= 2.0, (rid, m)
+        shot(page, ctx, f"rule-fit-{badge_count}")
+        button.screenshot(path=str(ctx["out"] / f"rule-fit-{badge_count}-{w}-{ctx['theme']}.png"), animations="disabled")
+    if w == 390:
+        detail = select_rule(ws, "auto-failure", "실패 대응 자동 분류")
+        wait_visible(page, "process-detail-title"); wait_visible(page, "process-health-guidance")
+        detail.get_by_test_id("process-detail-back").click()
+        wait_focus(page, "document.activeElement?.getAttribute('data-testid') === 'process-rule-auto-failure'")
+    assert_common(page, ws)
+def affected_cards(page, ctx):
+    fake = ProcessControlFake(); ws = open_process(page, ctx, fake); w = ctx["width"]
+    detail = select_rule(ws, "guard-tripped", "빌드 실패 반복 차단 가드"); wait_visible(page, "process-detail-title")
+    def requests():
+        return [r for r in fake.requests if r["method"] == "GET" and r["path"].startswith("/api/cards/")]
+    poll(lambda: len(requests()) >= 5, "영향 카드 조회 대기")
+    expected = [(CARD_IDS[0], f"#3465 {LONG_CARD_TITLE}"), (CARD_IDS[1], "#3102 결제 실패 알림 정리"),
+                (CARD_IDS[2], "카드 상세 보기"), (CARD_IDS[3], "카드 상세 보기"), (CARD_IDS[4], "카드 상세 보기")]
+    for cid, label in expected:
+        link = detail.get_by_test_id(f"process-affected-card-{cid}")
+        expect(link).to_have_text(label, timeout=10000); assert link.get_attribute("href") == f"/?card={cid}", link.get_attribute("href")
+        assert link.get_attribute("title") == (label if label.startswith("#") else None), (cid, link.get_attribute("title"))
+    assert len(requests()) == 5 and {unquote(r["path"].rsplit("/", 1)[-1]) for r in requests()} == set(CARD_IDS[:5]), requests()
+    expect(detail.get_by_test_id("process-affected-more")).to_have_text("외 18건")
+    assert detail.get_by_test_id(f"process-affected-card-{CARD_IDS[5]}").count() == 0
+    grid_cols = detail.locator(".process-affected-cards").evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+    assert grid_cols == (2 if w >= 1100 else 1), grid_cols
+    first_link = detail.get_by_test_id(f"process-affected-card-{CARD_IDS[0]}")
+    style = first_link.evaluate("""a => { const s=getComputedStyle(a); const r=a.getBoundingClientRect(); return {overflow:s.overflow,textOverflow:s.textOverflow,whiteSpace:s.whiteSpace,scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,height:r.height}; }""")
+    assert style["overflow"] == "hidden" and style["textOverflow"] == "ellipsis" and style["whiteSpace"] == "nowrap", style
+    assert style["scrollWidth"] > style["clientWidth"] and abs(style["height"] - 22) <= 0.6, style
+    lis = detail.locator(".process-affected-cards > li")
+    heights = lis.evaluate_all("els => els.map(el => el.getBoundingClientRect().height)")
+    assert len(heights) == 6 and max(heights) - min(heights) <= 1.0 and max(heights) <= 23, heights
+    dtext = detail.inner_text(); assert not re.search(r"#[0-9a-f]{8}", dtext) and "카드 정보를 불러오는 중" not in dtext, dtext
+    detail.scroll_into_view_if_needed(); page.wait_for_timeout(120)
+    shot(page, ctx, "affected-cards")
+    detail.locator(".process-affected-cards").screenshot(path=str(ctx["out"] / f"affected-cards-list-{w}-{ctx['theme']}.png"), animations="disabled")
+    select_rule(ws, "auto-needs", "카드 마감 승인 검토")
+    detail = select_rule(ws, "guard-tripped", "빌드 실패 반복 차단 가드")
+    expect(detail.get_by_test_id(f"process-affected-card-{CARD_IDS[0]}")).to_have_text(f"#3465 {LONG_CARD_TITLE}")
+    assert len(requests()) == 5, requests()
+    assert_common(page, ws)
+def event_repeat(page, ctx):
+    fake = ProcessControlFake(); ws = open_process(page, ctx, fake); w = ctx["width"]
+    facade = ws.get_by_test_id("process-facade")
+    expect(ws.get_by_test_id("process-facade-row-job-event")).to_contain_text("node-a가 붙으면 · 1회", timeout=10000)
+    expect(ws.get_by_test_id("process-facade-row-job-event-always")).to_contain_text("node-b가 붙으면 · 매번", timeout=10000)
+    assert count_req(fake, "GET", "/api/recurring-jobs") == 1
+    for token in ["예약 반복", "매일 09:00", "정상"]: assert token in row_text(ws, "job-morning"), (token, row_text(ws, "job-morning"))
+    weekly = row_text(ws, "job-weekly"); assert "한 번 실행" in weekly and f"1회 · {once_time(page, '2026-12-31T09:00:00Z')}" in weekly, weekly
+    for token in ["이벤트", "node-a가 붙으면 · 1회", "정상", f"최근 실행 {fmt_date(page, '2026-12-29T22:10:00Z')}"]: assert token in row_text(ws, "job-event"), token
+    for token in ["이벤트", "node-b가 붙으면 · 매번", "정상", f"최근 실행 {fmt_date(page, '2026-12-30T08:10:00Z')}"]: assert token in row_text(ws, "job-event-always"), token
+    ftext = facade.inner_text()
+    for raw in ["0 9 * * *", "(Asia/Seoul)", "node_connected", "event_trigger", "repeat", "job-event", "job-morning"]: assert raw not in ftext, raw
+    assert_switches_right(ws)
+    facade.scroll_into_view_if_needed(); page.wait_for_timeout(120)
+    shot(page, ctx, "event-repeat")
+    facade.screenshot(path=str(ctx["out"] / f"event-repeat-facade-{w}-{ctx['theme']}.png"), animations="disabled")
+    fake.fail_recurring_jobs = True
+    page.reload(wait_until="domcontentloaded"); view = page.get_by_test_id("process-control-view")
+    expect(view).to_be_visible(timeout=45000); assert_skin(page, ctx)
+    expect(view.get_by_test_id("process-facade-row-job-event")).to_be_visible(timeout=20000)
+    expect(view.get_by_test_id("process-facade-row-job-event-always")).to_be_visible(timeout=10000)
+    assert view.get_by_test_id("process-facade-error").count() == 0
+    event = row_text(view, "job-event"); always = row_text(view, "job-event-always")
+    assert "node-a가 붙으면" in event and "1회" not in event, event
+    assert "node-b가 붙으면" in always and "매번" not in always, always
+    assert "node_connected" not in view.get_by_test_id("process-facade").inner_text()
+    assert_switches_right(view)
+    view.get_by_test_id("process-facade").scroll_into_view_if_needed(); page.wait_for_timeout(120)
+    shot(page, ctx, "event-repeat-fallback")
+    assert_common(page, view)
+def setup_recovery(page, ctx):
+    fake = ProcessControlFake(); ws = open_process(page, ctx, fake); w = ctx["width"]
+    detail = select_rule(ws, "guard-setup", "게시 전 에이전트 바인딩")
+    wait_visible(page, "process-detail-title"); wait_visible(page, "process-health-guidance")
+    assert detail.get_attribute("data-health") == "setup_required" and detail_badges(detail) == ["가드", "설정 필요"]
+    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("설정에서 규칙 설정을 보완한 뒤 아래에서 정상 상태로 되돌려 주세요.")
+    assert detail.locator(".process-recovery-row").count() == 3 and detail.get_by_test_id("process-replay-open").count() == 0
+    reset_open = detail.get_by_test_id("process-reset-open"); expect(reset_open).to_be_enabled(); expect(reset_open).to_have_text("정상으로 되돌리기")
+    expect(detail).to_contain_text("설정 보완 후 정상으로 되돌리기")
+    expect(detail).to_contain_text("설정에서 규칙 설정을 보완한 뒤 정상 상태로 되돌리고 연속 실패 횟수를 초기화합니다.")
+    assert detail.get_by_test_id("process-pas").is_visible() and fake.find_rule("guard-setup")["healthState"] == "setup_required"
+    assert not any(r["method"] == "POST" and r["path"].endswith("/state") for r in fake.requests)
+    detail.locator(".process-recovery").scroll_into_view_if_needed(); page.wait_for_timeout(120)
+    shot(page, ctx, "setup-recovery-before")
+    reset_open.click(); confirm = detail.get_by_test_id("process-reset-confirm"); expect(confirm).to_be_visible()
+    assert confirm.get_attribute("role") == "group" and confirm.get_attribute("aria-label") == "설정 보완 후 정상으로 되돌리기"
+    expect(confirm.locator(".automation-confirm-desc")).to_have_text("설정에서 규칙 설정을 보완한 뒤 정상 상태로 되돌릴까요? 이전 실패 실행 기록은 참고용으로 남습니다.")
+    expect(confirm.get_by_test_id("process-reset-confirm-ok")).to_have_text("정상으로 되돌리기")
+    wait_focus(page, "document.activeElement?.getAttribute('data-testid') === 'process-reset-confirm-ok'")
+    assert confirm.evaluate("el => !!el.closest('.process-recovery')")
+    shot(page, ctx, "setup-recovery-confirm")
+    ws.get_by_test_id("process-reset-confirm-ok").click()
+    page.wait_for_function("() => document.querySelector('[data-testid=process-detail]')?.getAttribute('data-health') === 'healthy'", timeout=15000)
+    detail = ws.get_by_test_id("process-detail")
+    posts = [r for r in fake.requests if r["method"] == "POST" and r["path"] == "/api/settings/automation/rules/guard-setup/state"]
+    assert len(posts) == 1 and posts[0]["body"] == {"expectedVersion": 0, "resetHealth": True}, posts
+    assert fake.find_rule("guard-setup")["healthState"] == "healthy"
+    expect(detail.get_by_test_id("process-health-guidance")).to_have_text("추가 조치가 필요하지 않습니다.")
+    assert detail_badges(detail) == ["가드", "정상"] and detail.get_by_test_id("process-reset-open").count() == 0 and detail.locator(".process-recovery-row").count() == 1
+    wait_focus(page, "document.activeElement?.getAttribute('data-testid') === 'process-detail-title'")
+    detail.locator(".process-recovery").scroll_into_view_if_needed(); page.wait_for_timeout(100)
+    shot(page, ctx, "setup-recovery-after")
+    ws.get_by_test_id("process-facade").scroll_into_view_if_needed(); page.wait_for_timeout(120)
+    assert_common(page, ws)
+CONSOLE_ALLOW = ({"rule": "console-error", "selector": "console", "why": "실패·거부 장면을 만들려고 일부러 돌려준 503·403·404·409 응답의 브라우저 자원 오류"},)
 def scenario(probe):
     probe.use_button_shape("square"); process, base = start_vite(); atexit.register(lambda: (process.terminate(), process.wait(timeout=20)))
     probe.base_url = probe.base_url or base; probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", service_workers="block")
     def S(name, fn, widths, themes=("dark", "light"), allow=()): probe.state(name, fn, widths=widths, themes=list(themes), allow=allow, reuse_key=None, timeout_sec=90)
-    S("flow-detail", flow_detail, [1440, 1280, 1024, 390])
+    S("flow-detail", flow_detail, [1440, 1280, 1024, 390], allow=CONSOLE_ALLOW)
     S("kill-switch", kill_switch, [1440, 1280, 1024, 390], ("light",))
     S("empty-state", empty_state, [1440, 1280, 1024, 390], ("light",))
     S("scroll", scroll_state, [1440, 1280, 1024, 390], ("dark",))
-    S("resize", resize, [1440], ("dark",)); S("tab-flow", tab_flow, [1440], ("dark",)); S("config-refresh", config_refresh, [1440], ("dark",))
+    S("resize", resize, [1440], ("dark",)); S("tab-flow", tab_flow, [1440], ("dark",), CONSOLE_ALLOW); S("config-refresh", config_refresh, [1440], ("dark",))
     S("facade-error", facade_error, [1440, 390], ("dark",), CONSOLE_ALLOW)
-    S("narrow-click", narrow_click, [390], ("light",)); S("recovery-align", recovery_align, [390, 768], ("light",))
-    S("drag-select", drag_select, [1440], ("dark",)); S("facade-toggle", facade_toggle, [1440, 390], ("dark",), CONSOLE_ALLOW)
-    S("scope-folder", scope_folder, [1440, 390], ("dark",)); S("recovery-done", recovery_done, [1440, 390], ("dark",), CONSOLE_ALLOW)
+    S("narrow-click", narrow_click, [390], ("light",)); S("recovery-align", recovery_align, [390, 768], ("light",), CONSOLE_ALLOW)
+    S("drag-select", drag_select, [1440], ("dark",), CONSOLE_ALLOW); S("facade-toggle", facade_toggle, [1440, 390], ("dark",), CONSOLE_ALLOW)
+    S("scope-folder", scope_folder, [1440, 390], ("dark",), CONSOLE_ALLOW); S("recovery-done", recovery_done, [1440, 390], ("dark",), CONSOLE_ALLOW)
     S("error-retry", error_retry, [1440, 390], ("dark",), CONSOLE_ALLOW); S("forbidden", forbidden, [1440, 390], ("light",), CONSOLE_ALLOW)
     S("loading", loading, [1440, 390], ("dark",))
+    S("rule-button-fit", rule_button_fit, [390, 700, 768], ("light",))
+    S("affected-cards", affected_cards, [1440, 390], ("dark",), CONSOLE_ALLOW)
+    S("event-repeat", event_repeat, [1440, 390], ("dark",), CONSOLE_ALLOW)
+    S("setup-recovery", setup_recovery, [1440, 390], ("dark",))

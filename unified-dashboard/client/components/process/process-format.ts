@@ -55,6 +55,7 @@ export function formatRecurringSchedule(
   t: Translate,
   locale: string | undefined,
   item: Pick<RecurringFacadeItem, "scheduleKind" | "scheduleSummary">,
+  eventRepeat?: boolean,
 ): string {
   if (item.scheduleKind === "once") {
     if (!item.scheduleSummary) return t(`${PREFIX}.facade.scheduleUnknown`);
@@ -63,7 +64,12 @@ export function formatRecurringSchedule(
   if (item.scheduleKind === "event") {
     const match = /^node_connected\s*\((.+)\)$/.exec(item.scheduleSummary.trim());
     if (!match) return t(`${PREFIX}.facade.scheduleEvent`);
-    return t("jobs.recurring.connectionTrigger", { node: match[1]!.trim(), frequency: t("jobs.schedule.once") });
+    const node = match[1]!.trim();
+    if (eventRepeat === undefined) return t(`${PREFIX}.facade.scheduleEventConnection`, { node });
+    return t("jobs.recurring.connectionTrigger", {
+      node,
+      frequency: eventRepeat ? t("jobs.recurring.everyConnection") : t("jobs.schedule.once"),
+    });
   }
   const schedule = recurringScheduleFromExpressions(cronExpressions(item.scheduleSummary));
   const times = schedule.times.join(", ");
@@ -76,8 +82,4 @@ export function formatRecurringSchedule(
     return t(`${PREFIX}.facade.scheduleMonthly`, { days: schedule.monthDays.join(", "), times });
   }
   return t("jobs.schedule.advanced");
-}
-
-export function shortCardId(cardId: string): string {
-  return cardId.slice(0, 8);
 }

@@ -32,6 +32,7 @@ export function useProcessControl(api: ProcessViewApi) {
   const [view, setView] = useState<ProcessView | null>(null);
   const [folders, setFolders] = useState<FolderOption[]>([]);
   const [facadeItems, setFacadeItems] = useState<RecurringFacadeItem[]>([]);
+  const [eventRepeats, setEventRepeats] = useState<Record<string, boolean>>({});
   const [facadeLoadError, setFacadeLoadError] = useState<ProcessErrorInfo | null>(null);
   const [loadError, setLoadError] = useState<ProcessErrorInfo | null>(null);
   const [selectedRuleId, selectRule] = useState<string | null>(null);
@@ -43,6 +44,32 @@ export function useProcessControl(api: ProcessViewApi) {
   const [reloadToken, setReloadToken] = useState(0);
   const foldersLoaded = useRef(false);
   const requestId = useRef(0);
+  const eventRepeatKeyRef = useRef("");
+  const eventRepeatRequestRef = useRef(0);
+  const eventRepeatCacheRef = useRef<Record<string, boolean>>({});
+
+  const loadEventRepeats = useCallback((items: RecurringFacadeItem[]) => {
+    const eventIds = [...new Set(items.filter(item => item.scheduleKind === "event").map(item => item.jobId))].sort();
+    const key = eventIds.join("|");
+    if (!key) {
+      eventRepeatKeyRef.current = "";
+      eventRepeatRequestRef.current += 1;
+      setEventRepeats({});
+      return;
+    }
+    if (eventRepeatKeyRef.current === key) return;
+    eventRepeatKeyRef.current = key;
+    const token = ++eventRepeatRequestRef.current;
+    void api.getRecurringJobRepeats().then(result => {
+      if (token !== eventRepeatRequestRef.current) return;
+      const next = { ...eventRepeatCacheRef.current, ...result };
+      eventRepeatCacheRef.current = next;
+      setEventRepeats(next);
+    }).catch(() => {
+      if (token !== eventRepeatRequestRef.current) return;
+      eventRepeatKeyRef.current = "";
+    });
+  }, [api]);
 
   const load = useCallback(async (nextScope: string | null) => {
     const id = ++requestId.current;
@@ -76,7 +103,8 @@ export function useProcessControl(api: ProcessViewApi) {
     }
     setView(viewResult.value);
     setPhase("ready");
-  }, [api]);
+    if (facadeResult.status === "fulfilled") loadEventRepeats(facadeResult.value.items);
+  }, [api, loadEventRepeats]);
 
   useEffect(() => {
     void load(scope);
@@ -89,6 +117,9 @@ export function useProcessControl(api: ProcessViewApi) {
     setActionError(null);
     setReplayNotice(null);
     setFacadeErrors({});
+    eventRepeatKeyRef.current = "";
+    eventRepeatRequestRef.current += 1;
+    setEventRepeats({});
     setScope(nextScope);
   }, []);
 
@@ -118,10 +149,11 @@ export function useProcessControl(api: ProcessViewApi) {
     if (facadeResult.status === "fulfilled") {
       setFacadeItems(facadeResult.value.items);
       setFacadeLoadError(null);
+      loadEventRepeats(facadeResult.value.items);
     } else {
       setFacadeLoadError(processErrorInfo(facadeResult.reason));
     }
-  }, [api, scope]);
+  }, [api, scope, loadEventRepeats]);
 
   const resetHealth = useCallback(async (ruleId: string): Promise<boolean> => {
     setPendingRuleId(ruleId);
@@ -161,11 +193,14 @@ export function useProcessControl(api: ProcessViewApi) {
     setFacadeLoadError(null);
     try {
       const result = await api.getRecurringFacade(scope ?? undefined);
-      if (id === requestId.current) setFacadeItems(result.items);
+      if (id === requestId.current) {
+        setFacadeItems(result.items);
+        loadEventRepeats(result.items);
+      }
     } catch (error) {
       if (id === requestId.current) setFacadeLoadError(processErrorInfo(error));
     }
-  }, [api, scope]);
+  }, [api, scope, loadEventRepeats]);
 
   const toggleFacade = useCallback(async (item: RecurringFacadeItem, enabled: boolean) => {
     const previous = item;
@@ -213,6 +248,7 @@ export function useProcessControl(api: ProcessViewApi) {
     resetHealth,
     replayLastFailure,
     facadeItems,
+    eventRepeats,
     facadeLoadError,
     facadeErrors,
     pendingJobs,

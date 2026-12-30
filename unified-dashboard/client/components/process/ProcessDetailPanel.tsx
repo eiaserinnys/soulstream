@@ -1,25 +1,54 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button } from "@seosoyoung/soul-ui";
-import type { ProcessStageRule } from "../../lib/process-view-api";
+import type { ProcessRuleHealthState, ProcessStageRule } from "../../lib/process-view-api";
 import { formatDateTime } from "../automation/automation-controls";
 import { KillStateBadge, RuleHealthBadge } from "./ProcessBadges";
-import { processErrorText, shortCardId } from "./process-format";
+import { processErrorText } from "./process-format";
 import { healthGuidance, planeLabel } from "./process-labels";
+import type { AffectedCardLookup } from "./useAffectedCardSummaries";
 import type { ProcessActionError, ReplayNotice } from "./useProcessControl";
 
 const PREFIX = "automation.processControl";
 
 type ConfirmKind = "reset" | "replay";
+type ResetHealth = Exclude<ProcessRuleHealthState, "healthy">;
+type ResetCopy = { title: string; description: string; action: string; confirm: string; pending: string };
+
+const RESET_COPY: Record<ResetHealth, ResetCopy> = {
+  tripped: {
+    title: "resetTitle",
+    description: "resetDescription",
+    action: "resetAction",
+    confirm: "resetConfirm",
+    pending: "resetPending",
+  },
+  setup_required: {
+    title: "setupResetTitle",
+    description: "setupResetDescription",
+    action: "setupResetAction",
+    confirm: "setupResetConfirm",
+    pending: "restorePending",
+  },
+  needs_review: {
+    title: "reviewResetTitle",
+    description: "reviewResetDescription",
+    action: "reviewResetAction",
+    confirm: "reviewResetConfirm",
+    pending: "restorePending",
+  },
+};
 
 export function ProcessDetailPanel({
-  rule, killSwitchActive, pending, actionError, replayNotice, onReset, onReplay, onEdit, onGoPas, onBack,
+  rule, killSwitchActive, pending, actionError, replayNotice, cardLookups, onLoadCardSummaries, onReset, onReplay, onEdit, onGoPas, onBack,
 }: {
   rule: ProcessStageRule | null;
   killSwitchActive: boolean;
   pending: boolean;
   actionError: ProcessActionError | null;
   replayNotice: ReplayNotice | null;
+  cardLookups: Record<string, AffectedCardLookup>;
+  onLoadCardSummaries(cardIds: string[]): void;
   onReset(ruleId: string): Promise<boolean>;
   onReplay(ruleId: string, runId: string, failedAt: string | null): Promise<boolean>;
   onEdit(): void;
@@ -35,6 +64,13 @@ export function ProcessDetailPanel({
   const restoreRef = useRef<ConfirmKind | null>(null);
   const ruleId = rule?.ruleId ?? null;
   const healthState = rule?.healthState ?? null;
+  const affectedCards = rule?.affectedCards;
+  const visibleCards = useMemo(() => (affectedCards ?? []).slice(0, 5), [affectedCards]);
+  const hiddenCards = (affectedCards?.length ?? 0) - visibleCards.length;
+
+  useEffect(() => {
+    if (visibleCards.length > 0) onLoadCardSummaries(visibleCards);
+  }, [onLoadCardSummaries, visibleCards]);
 
   useEffect(() => {
     setConfirm(null);
@@ -111,8 +147,7 @@ export function ProcessDetailPanel({
     || Boolean(rule.trippedAt)
     || Boolean(rule.lastErrorAt)
     || rule.pendingProposalCount > 0;
-  const visibleCards = rule.affectedCards.slice(0, 5);
-  const hiddenCards = rule.affectedCards.length - visibleCards.length;
+  const resetCopy = rule.healthState === "healthy" ? null : RESET_COPY[rule.healthState];
   const replayConfirmText = rule.lastErrorAt
     ? t(`${PREFIX}.detail.replayConfirm`, { date: formatDateTime(rule.lastErrorAt, i18n.language) })
     : t(`${PREFIX}.detail.replayConfirmNoDate`);
@@ -158,13 +193,27 @@ export function ProcessDetailPanel({
         <h4 className="process-detail-label">{t(`${PREFIX}.detail.affectedCards`)}</h4>
         {visibleCards.length > 0 ? (
           <ul className="process-affected-cards">
-            {visibleCards.map(cardId => (
-              <li key={cardId}>
-                <a className="process-card-link" href={`/?card=${encodeURIComponent(cardId)}`} data-testid={`process-affected-card-${cardId}`}>
-                  {t(`${PREFIX}.detail.affectedCardLink`, { cardId: shortCardId(cardId) })}
-                </a>
-              </li>
-            ))}
+            {visibleCards.map(cardId => {
+              const lookup = cardLookups[cardId];
+              const isLoaded = lookup?.state === "loaded";
+              const label = lookup?.state === "loaded"
+                ? t(`${PREFIX}.detail.affectedCardLink`, { number: lookup.number, title: lookup.title })
+                : lookup?.state === "unavailable"
+                  ? t(`${PREFIX}.detail.affectedCardUnavailable`)
+                  : t(`${PREFIX}.detail.affectedCardLoading`);
+              return (
+                <li key={cardId}>
+                  <a
+                    className="process-card-link"
+                    href={`/?card=${encodeURIComponent(cardId)}`}
+                    title={isLoaded ? label : undefined}
+                    data-testid={`process-affected-card-${cardId}`}
+                  >
+                    {label}
+                  </a>
+                </li>
+              );
+            })}
             {hiddenCards > 0 ? (
               <li className="process-muted" data-testid="process-affected-more">{t(`${PREFIX}.detail.affectedCardsMore`, { count: hiddenCards })}</li>
             ) : null}
@@ -186,26 +235,26 @@ export function ProcessDetailPanel({
             {t(`${PREFIX}.detail.replayNotice`)}
           </p>
         ) : null}
-        {rule.healthState === "tripped" ? (
+        {resetCopy ? (
           confirm === "reset" ? (
-            <div className="automation-confirm process-inline-confirm" role="group" aria-label={t(`${PREFIX}.detail.resetTitle`)} data-testid="process-reset-confirm">
-              <p className="automation-confirm-title">{t(`${PREFIX}.detail.resetTitle`)}</p>
-              <p className="automation-confirm-desc">{t(`${PREFIX}.detail.resetConfirm`)}</p>
+            <div className="automation-confirm process-inline-confirm" role="group" aria-label={t(`${PREFIX}.detail.${resetCopy.title}`)} data-testid="process-reset-confirm">
+              <p className="automation-confirm-title">{t(`${PREFIX}.detail.${resetCopy.title}`)}</p>
+              <p className="automation-confirm-desc">{t(`${PREFIX}.detail.${resetCopy.confirm}`)}</p>
               <div className="automation-confirm-actions">
                 <Button variant="outline" size="sm" disabled={pending} onClick={cancelConfirm}>{t(`${PREFIX}.detail.confirmCancel`)}</Button>
                 <Button ref={confirmOkRef} variant="destructive" size="sm" disabled={pending} data-testid="process-reset-confirm-ok" onClick={() => { void confirmReset(); }}>
-                  {pending ? t(`${PREFIX}.detail.resetPending`) : t(`${PREFIX}.detail.resetAction`)}
+                  {pending ? t(`${PREFIX}.detail.${resetCopy.pending}`) : t(`${PREFIX}.detail.${resetCopy.action}`)}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="process-recovery-row">
               <div className="process-recovery-copy">
-                <h5 className="process-recovery-name">{t(`${PREFIX}.detail.resetTitle`)}</h5>
-                <p className="process-muted">{t(`${PREFIX}.detail.resetDescription`)}</p>
+                <h5 className="process-recovery-name">{t(`${PREFIX}.detail.${resetCopy.title}`)}</h5>
+                <p className="process-muted">{t(`${PREFIX}.detail.${resetCopy.description}`)}</p>
               </div>
               <Button ref={openResetRef} variant="outline" size="sm" disabled={pending} data-testid="process-reset-open" onClick={() => setConfirm("reset")}>
-                {t(`${PREFIX}.detail.resetAction`)}
+                {t(`${PREFIX}.detail.${resetCopy.action}`)}
               </Button>
             </div>
           )

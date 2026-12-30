@@ -310,7 +310,9 @@
       "noError": "記録されたエラーはありません。",
       "affectedCards": "影響カード",
       "noAffectedCards": "影響カードはありません。",
-      "affectedCardLink": "カード #{{cardId}} を確認",
+      "affectedCardLink": "#{{number}} {{title}}",
+      "affectedCardLoading": "カード情報を読み込み中…",
+      "affectedCardUnavailable": "カードの詳細を見る",
       "lastFailedRun": "最後の失敗実行 {{date}}",
       "recoveryTitle": "復旧",
       "resetTitle": "回路遮断を解除",
@@ -318,6 +320,15 @@
       "resetAction": "回路遮断を解除",
       "resetConfirm": "回路遮断を解除して連続失敗回数を初期化しますか？以前の失敗実行の記録は参考用に残ります。",
       "resetPending": "解除中…",
+      "setupResetTitle": "設定補完後に正常へ戻す",
+      "setupResetDescription": "設定でルールの設定を補った後、正常状態に戻して連続失敗回数を初期化します。",
+      "setupResetAction": "正常に戻す",
+      "setupResetConfirm": "設定でルールの設定を補った後、正常状態に戻しますか？以前の失敗実行の記録は参考用に残ります。",
+      "reviewResetTitle": "確認後に正常へ戻す",
+      "reviewResetDescription": "設定でルールを確認した後、正常状態に戻して連続失敗回数を初期化します。",
+      "reviewResetAction": "正常に戻す",
+      "reviewResetConfirm": "設定でルールを確認した後、正常状態に戻しますか？以前の失敗実行の記録は参考用に残ります。",
+      "restorePending": "戻しています…",
       "replayTitle": "最後の失敗実行を再実行",
       "replayDescription": "最後の失敗実行を最初の段階から再実行します。",
       "replayAction": "再実行",
@@ -341,8 +352,8 @@
       "healthGuidance": {
         "healthy": "追加の対応は必要ありません。",
         "tripped": "回路遮断を解除すると再実行できます。",
-        "setup_required": "設定でルールの設定を補ってください。",
-        "needs_review": "設定でルールを確認してください。"
+        "setup_required": "設定でルールの設定を補った後、下の操作で正常状態に戻してください。",
+        "needs_review": "設定でルールを確認した後、下の操作で正常状態に戻してください。"
       }
     },
     "facade": {
@@ -351,6 +362,7 @@
       "scheduleCron": "予約繰り返し",
       "scheduleOnce": "一度だけ実行",
       "scheduleEvent": "イベント",
+      "scheduleEventConnection": "{{node}}の接続時",
       "healthHealthy": "正常",
       "healthError": "エラー",
       "lastRun": "最近の実行 {{date}}",

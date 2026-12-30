@@ -310,7 +310,9 @@
       "noError": "没有记录的错误。",
       "affectedCards": "受影响卡片",
       "noAffectedCards": "没有受影响卡片。",
-      "affectedCardLink": "查看卡片 #{{cardId}}",
+      "affectedCardLink": "#{{number}} {{title}}",
+      "affectedCardLoading": "正在加载卡片信息…",
+      "affectedCardUnavailable": "查看卡片详情",
       "lastFailedRun": "最后失败运行 {{date}}",
       "recoveryTitle": "恢复",
       "resetTitle": "解除熔断",
@@ -318,6 +320,15 @@
       "resetAction": "解除熔断",
       "resetConfirm": "要解除熔断并重置连续失败次数吗？以前的失败运行记录会保留以供参考。",
       "resetPending": "解除中…",
+      "setupResetTitle": "补全配置后恢复正常",
+      "setupResetDescription": "在设置中补全规则配置后，将规则恢复正常状态并重置连续失败次数。",
+      "setupResetAction": "恢复正常",
+      "setupResetConfirm": "已在设置中补全规则配置，要恢复正常状态吗？以前的失败运行记录会保留以供参考。",
+      "reviewResetTitle": "检查后恢复正常",
+      "reviewResetDescription": "在设置中检查规则后，将规则恢复正常状态并重置连续失败次数。",
+      "reviewResetAction": "恢复正常",
+      "reviewResetConfirm": "已在设置中检查规则，要恢复正常状态吗？以前的失败运行记录会保留以供参考。",
+      "restorePending": "恢复中…",
       "replayTitle": "重放最后失败运行",
       "replayDescription": "从第一步重新执行最后失败运行。",
       "replayAction": "重新执行",
@@ -341,8 +352,8 @@
       "healthGuidance": {
         "healthy": "无需额外操作。",
         "tripped": "解除熔断后才能重新执行。",
-        "setup_required": "请在设置中补全规则配置。",
-        "needs_review": "请在设置中检查规则。"
+        "setup_required": "请在设置中补全规则配置，然后在下方将其恢复为正常状态。",
+        "needs_review": "请在设置中检查规则，然后在下方将其恢复为正常状态。"
       }
     },
     "facade": {
@@ -351,6 +362,7 @@
       "scheduleCron": "定时重复",
       "scheduleOnce": "执行一次",
       "scheduleEvent": "事件触发",
+      "scheduleEventConnection": "{{node}} 连接时",
       "healthHealthy": "正常",
       "healthError": "错误",
       "lastRun": "最近运行 {{date}}",

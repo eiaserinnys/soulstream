@@ -1,3 +1,7 @@
+.v3-shell.process-control {
+  padding-bottom: 0;
+}
+
 .process-control {
   display: flex;
   flex-direction: column;
@@ -404,7 +408,13 @@ html[data-solarized-light] .process-control {
 
   .process-rule-button {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: flex-start;
+  }
+
+  .process-rule-name {
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .process-rule-badges {
