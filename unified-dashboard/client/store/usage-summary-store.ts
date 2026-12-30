@@ -48,10 +48,7 @@ function connect(subscription: UsageSubscription) {
   source.onerror = () => {
     if (!isCurrent()) return;
     disconnect(subscription);
-    // EventSource does not expose HTTP status. Discard the projection until
-    // the server authenticates the replacement stream and sends a snapshot.
     useUsageSummaryStore.setState({
-      lastSuccess: null,
       outcome: "connectionError",
       loading: false,
       evaluatedAtMs: Date.now(),

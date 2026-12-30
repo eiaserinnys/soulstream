@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { deriveAiLiveness, type AiLivenessInput, type AiLivenessState } from "@seosoyoung/soul-ui";
+import { deriveAiLiveness, type AiLivenessInput, type AiLivenessState, type useAuth } from "@seosoyoung/soul-ui";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 import { adminTranslation } from "../components/config/admin-translation";
@@ -12,11 +12,18 @@ export function isCriticalAiState(state: AiLivenessState) {
   return state === "not_authenticated" || state === "error" || state === "disconnected";
 }
 
+export function aiLivenessViewer({ user, authEnabled, isAuthenticated }: Pick<ReturnType<typeof useAuth>, "user" | "authEnabled" | "isAuthenticated">) {
+  return {
+    email: isAuthenticated ? user?.email ?? (authEnabled === false ? null : undefined) : undefined,
+    isAdmin: user?.isAdmin === true || authEnabled === false,
+  };
+}
+
 const noCards: AiLivenessInput["cards"] = [];
 
 export function useAiLiveness(email: string | null | undefined, isAdmin: boolean, cards = noCards) {
   const scopeKey = `${window.location.origin}|${email ?? "anonymous"}`;
-  const { summary } = useUsageSummary({
+  const { summary, loadState } = useUsageSummary({
     enabled: email !== undefined,
     nodeId: null,
     scopeKey,
@@ -67,7 +74,7 @@ export function useAiLiveness(email: string | null | undefined, isAdmin: boolean
     }
   }, [targetedNodes, lookup]);
 
-  const liveness = email !== undefined && summary && connection !== "connecting" ? deriveAiLiveness({
+  const liveness = email !== undefined && summary && loadState !== "connectionError" && connection !== "connecting" ? deriveAiLiveness({
     summary,
     connectedNodeIds,
     isAdmin,

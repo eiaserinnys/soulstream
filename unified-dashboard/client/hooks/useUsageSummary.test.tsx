@@ -106,7 +106,7 @@ describe("useUsageSummary", () => {
     expect(UsageStreamFixture.connections.every(stream => stream.closed)).toBe(true);
   });
 
-  it("clears the old projection on disconnect and scope changes, then recovers", async () => {
+  it("retains usage on disconnect and clears it on scope changes", async () => {
     await render(initial);
     const [connection] = UsageStreamFixture.connections;
     await act(async () => connection.snapshot(usage));
@@ -114,7 +114,7 @@ describe("useUsageSummary", () => {
     await act(async () => connection.onerror?.());
     expect(connection.closed).toBe(true);
     expect(currentState().dataset.loadState).toBe("connectionError");
-    expect(currentState().textContent).toBe("none:");
+    expect(currentState().textContent).toContain("pas-node:claude=73");
     await advance(1000);
     const replacement = UsageStreamFixture.connections.at(-1)!;
     await act(async () => replacement.snapshot(usage));

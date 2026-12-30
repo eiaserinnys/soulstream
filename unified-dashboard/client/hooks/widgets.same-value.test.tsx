@@ -38,6 +38,10 @@ it("usage retains equal snapshots and advances evaluation time", async () => {
   expect(state.summary).toBe(first);
   expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
   expect(state.loading).toBe(false);
+  await advance(100);
+  await act(async () => stream.onerror?.());
+  expect(state.summary).toBe(first);
+  expect(state.loadState).toBe("connectionError");
 });
 
 it("skill guides retain equal refreshed data and apply changes", async () => {

@@ -67,7 +67,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const cards = useMemo(() => props.cards.filter(isConstellationCard), [props.cards]);
   const nodeConnectivity = props.nodeConnectivity ?? OFFLINE;
   const isAdmin = props.isAdmin === true;
-  const aiLiveness = useAiLiveness(email ?? undefined, isAdmin, props.cards);
+  const aiLiveness = useAiLiveness(props.aiViewer?.email, props.aiViewer?.isAdmin === true, props.cards);
   const isNodeConnected = useCallback((nodeId: string) => nodeConnectivity.connectedNodeIds.has(nodeId), [nodeConnectivity.connectedNodeIds]);
   const cursorScope = `${window.location.origin}|${email ?? "anonymous"}`;
   const isMobile = useIsMobile();

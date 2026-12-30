@@ -1,4 +1,5 @@
-import { useAiLiveness } from "./useAiLiveness";
+import { visibleConfigTabs } from "../components/config/configTabs";
+import { aiLivenessViewer, useAiLiveness } from "./useAiLiveness";
 import { AiLivenessPill } from "./AiLivenessPill";
 import { folderWriteError } from "./folder-messages";
 import { canEditRoot, isRootCreateShortcut, dashboardAccess, reloadFolderAccess } from "./folder-rights";
@@ -252,8 +253,10 @@ function V3DashboardContent() {
   const setActiveSession = useDashboardStore((state) => state.setActiveSession);
   const setActiveSessionSummary = useDashboardStore((state) => state.setActiveSessionSummary);
   const setActiveTab = useDashboardStore((state) => state.setActiveTab);
-  const aiLiveness = useAiLiveness(isAuthenticated ? user?.email ?? (authEnabled === false ? null : undefined) : undefined, Boolean(user?.isAdmin || authEnabled === false), deskCardList.cards);
-  const canManageAi = Boolean(user?.isAdmin || user?.canManageAccounts || authEnabled === false);
+  const aiViewer = aiLivenessViewer({ user, authEnabled, isAuthenticated });
+  const aiLiveness = useAiLiveness(aiViewer.email, aiViewer.isAdmin, deskCardList.cards);
+  const canManageAi = visibleConfigTabs(Boolean(user?.isAdmin), t, user?.canManageAccounts, user?.settingsPages)
+    .some(tab => tab.id === "coding_agents");
   const { nodes, nodeConnectivity } = useSessionNodeConnectivity();
   const folderStarChanges = useFolderStarChanges();
   const visibleIds = personal ? JSON.stringify(catalog?.folders.filter(f => !f.archived).map(f => f.id).sort()) : "";

@@ -1,4 +1,4 @@
-import { useAiLiveness } from "./useAiLiveness";
+import { aiLivenessViewer, useAiLiveness } from "./useAiLiveness";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, consumeBootstrapSection, initTheme, nextUsageSummaryNodeId, peekBootstrapSection, useAgentPortraitSync, useAuth, useBrowserNoticeOpener, useDashboardStore, useInitialCatalogLoad, useIsMobile, useNotification, useUserPreferencesSync, type SessionSummary } from '@seosoyoung/soul-ui';
@@ -61,7 +61,8 @@ export function PersistentSessionScreen({ sessionId }: { sessionId?: string }) {
 function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const { t, i18n } = useTranslation();
   const { user, refreshAuthStatus, isAuthenticated, authEnabled } = useAuth();
-  const aiLiveness = useAiLiveness(isAuthenticated ? user?.email ?? (authEnabled === false ? null : undefined) : undefined, Boolean(user?.isAdmin || authEnabled === false));
+  const aiViewer = aiLivenessViewer({ user, authEnabled, isAuthenticated });
+  const aiLiveness = useAiLiveness(aiViewer.email, aiViewer.isAdmin);
   const onConnectionError = useCallback(() => { void refreshAuthStatus().catch(() => undefined); }, [refreshAuthStatus]);
   useEffect(() => { initTheme(); }, []);
   useUserPreferencesSync(user?.email ?? null);
