@@ -339,3 +339,10 @@
     margin-inline-start: var(--v3-space-2);
   }
 }
+
+@media (max-width: 39.999rem) {
+  .automation-predicate-group-head > .dashboard-icon-cap {
+    width: calc(var(--spacing) * 9);
+    height: calc(var(--spacing) * 9);
+  }
+}

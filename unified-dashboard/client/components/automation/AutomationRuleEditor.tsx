@@ -127,17 +127,25 @@ export function AutomationRuleEditor({
   };
 
   useEffect(() => {
-    lastRuleKeyRef.current = ruleKey;
-  }, [ruleKey]);
-
-  useEffect(() => {
     if (!rule || lastRuleKeyRef.current === ruleKey) return;
     lastRuleKeyRef.current = ruleKey;
     if (dirty || saving) return;
     const nextDefinition = rule.revision?.definition ?? definition;
-    if (JSON.stringify(nextDefinition) === definitionJson) return;
+    if (
+      rule.name === name
+      && rule.description === description
+      && rule.scopeKind === scopeKind
+      && rule.inheritToChildren === inherit
+      && rule.enabled === enabled
+      && JSON.stringify(nextDefinition) === definitionJson
+    ) return;
     const next = snapshotValues({
-      name, description, scopeKind, inherit, enabled, definition: nextDefinition,
+      name: rule.name,
+      description: rule.description,
+      scopeKind: rule.scopeKind,
+      inherit: rule.inheritToChildren,
+      enabled: rule.enabled,
+      definition: nextDefinition,
     });
     resetValues(next);
     setBaseline(next);

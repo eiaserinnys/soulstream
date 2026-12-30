@@ -214,4 +214,44 @@ describe("AutomationWorkspace", () => {
     await click(q<HTMLButtonElement>('[data-testid="automation-runs-autoloader"] button')!);
     await waitUntil(() => expect(q('[data-run-id="run-c"]')).toBeTruthy());
   });
+
+  it("syncs a restored revision definition, name, and description into the mounted editor", async () => {
+    const beforeDefinition: RuleDefinition = {
+      ...definition(),
+      cooldownSeconds: 600,
+      when: { fact: "card.status", op: "eq", value: "before" },
+    };
+    const restoredDefinition: RuleDefinition = {
+      ...definition(),
+      cooldownSeconds: 1800,
+      maxPerDay: 5,
+      when: { fact: "card.status", op: "eq", value: "restored" },
+    };
+    const rule = makeRule({
+      id: "rule-restore", name: "복원 전 이름", description: "복원 전 설명", version: 2, activeRevisionId: "rev-2",
+      revision: revision({ ruleId: "rule-restore", revisionId: "rev-2", revisionNo: 2, definition: beforeDefinition }),
+    });
+    const server = new FakeAutomation({ rules: [rule] });
+    server.revisions = [
+      revision({ ruleId: "rule-restore", revisionId: "rev-2", revisionNo: 2, definition: beforeDefinition }),
+      revision({ ruleId: "rule-restore", revisionId: "rev-1", revisionNo: 1, definition: restoredDefinition }),
+    ];
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(q<HTMLInputElement>('input[aria-label="이름"]')?.value).toBe("복원 전 이름"));
+    await click(tab("리비전"));
+    const restoreRow = () => q<HTMLElement>('[data-revision-id="rev-1"]');
+    await waitUntil(() => expect(restoreRow()).toBeTruthy());
+    server.rules = server.rules.map(item => item.id === "rule-restore" ? { ...item, name: "복원한 이름", description: "복원한 설명" } : item);
+    await click(buttonIn(restoreRow()!, "복원")!);
+    await waitUntil(() => expect(server.calls.some(call => call.method === "POST" && call.path.endsWith("/revisions/rev-1/activate"))).toBe(true));
+    await waitUntil(() => expect(q<HTMLInputElement>('input[aria-label="이름"]')?.value).toBe("복원한 이름"));
+    await click(tab("편집"));
+    expect(q<HTMLInputElement>('input[aria-label="이름"]')!.value).toBe("복원한 이름");
+    expect(q<HTMLTextAreaElement>('textarea[aria-label="설명"]')!.value).toBe("복원한 설명");
+    const preview = q('[data-testid="automation-json-preview"]')!.textContent!;
+    expect(preview).toContain('"value": "restored"');
+    expect(preview).toContain('"cooldownSeconds": 1800');
+    expect(preview).toContain('"maxPerDay": 5');
+    expect(preview).not.toContain('"value": "before"');
+  });
 });

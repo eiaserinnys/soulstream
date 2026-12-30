@@ -135,7 +135,9 @@ export class FakeAutomation {
       if (rest === "/revisions" && method === "GET") return Response.json({ activeRevisionId: rule.activeRevisionId, revisions: this.revisions });
       const activate = rest!.match(/^\/revisions\/([^/]+)\/activate$/);
       if (activate && method === "POST") {
-        const updated = { ...rule, activeRevisionId: activate[1]!, version: body!.expectedVersion + 1 };
+        const activated = this.revisions.find(item => item.revisionId === activate[1]);
+        if (!activated) return Response.json({ detail: "Revision not found" }, { status: 404 });
+        const updated = { ...rule, activeRevisionId: activate[1]!, version: body!.expectedVersion + 1, revision: activated };
         this.rules = this.rules.map(item => item.id === id ? updated : item);
         return Response.json({ rule: updated });
       }
