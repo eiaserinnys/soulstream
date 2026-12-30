@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import type { Viewer } from "../src/usage/account_visibility.js";
 import { registerUsageSummaryRoutes } from "../src/usage/usage_summary_routes.js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,34 +26,46 @@ const POOL_AGGREGATE = {
   earliest_available_at: null,
 };
 
+async function openUsageStream(service: UsageSummaryService, viewer: Viewer) {
+  const app = Fastify();
+  let ready!: () => void;
+  const subscribed = new Promise<void>(resolve => { ready = resolve; });
+  let endStream!: () => void;
+  let closing = false;
+  registerUsageSummaryRoutes(app, {
+    viewer: async () => closing ? null : viewer,
+    service: {
+      getSummary: () => service.getSummary(),
+      collectOnce: () => service.collectOnce(),
+      subscribe(listener) {
+        endStream = () => listener(service.getSummary());
+        const unsubscribe = service.subscribe(listener);
+        ready();
+        return unsubscribe;
+      },
+    },
+  });
+  const response = app.inject("/api/usage/stream").then(value => value);
+  await subscribed;
+  return async (): Promise<UsageSummarySnapshot[]> => {
+    // The route resolves viewer permissions before writing queued frames.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    closing = true;
+    endStream();
+    const { body } = await response;
+    await app.close();
+    return body.split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)));
+  };
+}
+
 describe("UsageSummaryService", () => {
   it("streams each runtime transition once after the initial projected snapshot", async () => {
     const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => new Date(T0) });
     await service.collectOnce();
-    const app = Fastify();
-    const viewer = vi.fn(async () => ({
-      useScope: () => ({ kind: "all" as const }),
+    const frames = await openUsageStream(service, {
+      useScope: () => ({ kind: "all" }),
       canSetUp: () => false,
-    }));
-    let ready!: () => void;
-    const subscribed = new Promise<void>(resolve => { ready = resolve; });
-    let endStream!: () => void;
-    let closing = false;
-    registerUsageSummaryRoutes(app, {
-      viewer: async () => closing ? null : viewer(),
-      service: {
-        getSummary: () => service.getSummary(),
-        collectOnce: () => service.collectOnce(),
-        subscribe(listener) {
-          endStream = () => listener(service.getSummary());
-          const unsubscribe = service.subscribe(listener);
-          ready();
-          return unsubscribe;
-        },
-      },
     });
-    const response = app.inject("/api/usage/stream").then(value => value);
-    await subscribed;
     const rejectAuth = (createdAt: string) => service.observeProviderExecution({
       nodeId: "node-a", eventType: "error", createdAt,
       payload: { type: "error", usage_provider: "codex", error_code: "codex_auth_required" },
@@ -72,17 +85,85 @@ describe("UsageSummaryService", () => {
     };
     service.observeProviderExecution(success);
     service.observeProviderExecution(success);
-    // Let the route drain the queued projections before ending the stream.
-    await new Promise<void>(resolve => setImmediate(resolve));
-    closing = true;
-    endStream();
-    const { body } = await response;
-    const values = body.split("\n").filter(line => line.startsWith("data: ")).map(line => {
-      const { authRequired, limitRejectedUntil } = JSON.parse(line.slice(6)).nodes[0].providers.codex;
+    const values = (await frames()).map(frame => {
+      const { authRequired, limitRejectedUntil } = frame.nodes[0]!.providers.codex!;
       return [authRequired ?? false, limitRejectedUntil ?? null];
     });
     expect(values).toEqual([[false, null], [true, null], [false, null], [false, first], [false, second], [false, null]]);
-    await app.close();
+  });
+
+  it("streams Claude pool rejection changes and recovery using only visible accounts", async () => {
+    const nodeId = "node-a";
+    const service = serviceFor(poolRegistry([nodeId]),
+      () => pooledResponse(10, [poolAccount("affected"), poolAccount("other")]), { now: () => new Date(T0) });
+    await service.collectOnce();
+    const viewer = (accountIds: string[]): Viewer => ({
+      useScope: () => ({ kind: "accounts", accountIds }),
+      canSetUp: () => false,
+    });
+    const affected = await openUsageStream(service, viewer(["affected"]));
+    const mixed = await openUsageStream(service, viewer(["affected", "other"]));
+    const hidden = await openUsageStream(service, viewer(["other"]));
+    const admin = await openUsageStream(service, "admin");
+
+    const reject = (scope: string, createdAt: string) => service.observeProviderExecution({
+      nodeId, eventType: "error", createdAt,
+      payload: {
+        type: "error", error_code: "claude_rate_limit_stop_failure", account_id: "affected",
+        scope, resets_at: "2099-01-01T00:00:00.000Z", rate_limit_type: "five_hour",
+      },
+    });
+    const recover = (scope: string, createdAt: string) => service.observeProviderExecution({
+      nodeId, eventType: "result", createdAt,
+      payload: { type: "result", success: true, account_id: "affected", scope },
+    });
+    reject("all", T0);
+    reject("all", "2026-07-20T10:00:01.000Z");
+    recover("all", "2026-07-20T10:00:02.000Z");
+    recover("all", "2026-07-20T10:00:03.000Z");
+    reject("mike", "2026-07-20T10:00:04.000Z");
+    recover("mike", "2026-07-20T10:00:05.000Z");
+
+    const claudeFrames = async (read: typeof affected) => (await read()).map(frame => frame.nodes[0]!.providers.claude!);
+    const [one, both, other, all] = await Promise.all([
+      claudeFrames(affected), claudeFrames(mixed), claudeFrames(hidden), claudeFrames(admin),
+    ]);
+    expect(one.map(row => row.pool?.available_count)).toEqual([1, 0, 1, 1, 1]);
+    expect(one[3]!.scoped_pools?.mike?.available_count).toBe(0);
+    expect(one[4]!.scoped_pools?.mike).toBeUndefined();
+    expect(both.map(row => row.pool?.available_count)).toEqual([2, 1, 2, 2, 2]);
+    expect(both[3]!.scoped_pools?.mike?.available_count).toBe(1);
+    expect(other.map(row => row.pool?.available_count)).toEqual([1, 1, 1, 1, 1]);
+    expect(other.every(row => row.accounts?.length === 1 && row.accounts[0]?.id === "other"
+      && row.scoped_pools?.mike === undefined)).toBe(true);
+    expect(all[1]!.pool?.available_count).toBe(1);
+    for (const row of [...one, ...both, ...other, ...all]) expect(row).not.toHaveProperty("limitRejectedUntil");
+  });
+
+  it("masks disabled Antigravity after applying live state before the first sample", async () => {
+    let enabled = true;
+    const registry = { ...fakeRegistry(["node-a"]), isAntigravityEnabled: () => enabled };
+    let finishSample!: (sample: ReturnType<typeof threeProviderResponse>) => void;
+    const sample = new Promise<ReturnType<typeof threeProviderResponse>>(resolve => { finishSample = resolve; });
+    const service = serviceFor(registry, () => sample, { now: () => new Date(T0) });
+    const pending = service.collectOnce();
+    const frames = await openUsageStream(service, "admin");
+    const reject = (createdAt: string) => service.observeProviderExecution({
+      nodeId: "node-a", eventType: "error", createdAt,
+      payload: { usage_provider: "antigravity", error_code: "antigravity_auth_required" },
+    });
+    reject(T0);
+    expect(service.getSummary().nodes[0]?.providers.antigravity?.authRequired).toBe(true);
+    enabled = false;
+    service.signedIn("node-a", "antigravity");
+    reject("2026-07-20T10:00:01.000Z");
+    expect(service.getSummary().nodes[0]?.providers.antigravity).toBeNull();
+    const snapshots = await frames();
+    expect(snapshots.map(frame => frame.nodes[0]?.providers.antigravity?.authRequired ?? null))
+      .toEqual([null, true, null, null]);
+    finishSample(threeProviderResponse());
+    await pending;
+    expect(service.getSummary().nodes[0]?.providers.antigravity).toBeNull();
   });
 
   it("preserves existing availability for an operating node with all three providers", async () => {

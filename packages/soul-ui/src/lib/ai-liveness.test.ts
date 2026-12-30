@@ -7,7 +7,11 @@ const live: UsageSummaryProvider = {
   shortRemainingPercent: null, shortResetAt: null, quotas: [],
 };
 const nowMs = Date.parse("2026-12-30T00:00:00Z");
-function classify(claude: UsageSummaryProvider, overrides: Partial<AiLivenessInput> = {}) {
+function classify(
+  claude: UsageSummaryProvider,
+  overrides: Partial<AiLivenessInput> = {},
+  antigravity: UsageSummaryProvider | null = null,
+) {
   return deriveAiLiveness({
     nowMs, connectedNodeIds: new Set(["local"]), isAdmin: false, cards: [],
     providerForPreset: (_, preset) => preset === "custom-codex" ? "codex" : undefined,
@@ -15,7 +19,7 @@ function classify(claude: UsageSummaryProvider, overrides: Partial<AiLivenessInp
       generatedAt: "", collectedAt: null,
       nodes: [{
         nodeId: "local", stale: false, staleSince: null, fetchedAt: null,
-        providers: { claude, codex: { ...live, status: "not_configured" }, antigravity: null, opencode_go: null },
+        providers: { claude, codex: { ...live, status: "not_configured" }, antigravity, opencode_go: null },
       }],
     },
     ...overrides,
@@ -33,6 +37,25 @@ describe("deriveAiLiveness", () => {
     [{ status: "not_configured" }, "not_configured"],
   ] as const)("classifies provider input %j as %s", (provider, state) => {
     expect(classify({ ...live, ...provider }).state).toBe(state);
+  });
+
+  it("keeps an unused Antigravity unavailable sample out of the live rollup", () => {
+    const unavailable = { ...live, unavailable: true as const, status: "not_configured" as const };
+    const result = classify(live, {}, unavailable);
+    expect(result.state).toBe("authenticated");
+    expect(result.providers.map(row => row.backend)).toEqual(["claude"]);
+    expect(classify(live, {}, { ...unavailable, authRequired: true }).state).toBe("not_authenticated");
+    expect(classify(live, {}, { ...unavailable, status: "error" }).state).toBe("not_authenticated");
+    expect(classify(live, {}, { ...unavailable, status: "auto" }).state).toBe("not_authenticated");
+  });
+
+  it("uses an active runtime deadline ahead of stale or errored samples", () => {
+    const limitRejectedUntil = "2026-12-31T00:00:00Z";
+    const stale = { ...live, stale: true, limitRejectedUntil };
+    expect(classify(stale).state).toBe("rate_limited");
+    expect(classify({ ...stale, status: "error" }).state).toBe("rate_limited");
+    expect(classify(stale, { nowMs: Date.parse(limitRejectedUntil) }).state).toBe("stale");
+    expect(classify({ ...stale, authRequired: true }).state).toBe("not_authenticated");
   });
 
   it("handles disconnected nodes", () => {
@@ -66,6 +89,16 @@ describe("deriveAiLiveness", () => {
     const usable = { ...affected, id: "usable", auth_state: "idle" as const };
     const pool = { ...live, mode: "pool" as const };
     expect(classify({ ...pool, accounts: [affected] }).state).toBe("not_authenticated");
+    const disabled = classify({ ...pool, accounts: [{ ...usable, enabled: false }] });
+    expect(disabled.state).toBe("not_authenticated");
+    expect(disabled.providers[0]?.accounts).toEqual({ live: 0, total: 0, relogin: 0 });
+    expect(classify({ ...pool, accounts: [] }).state).toBe("not_configured");
+    const limited = classify({ ...pool, accounts: [usable], pool: {
+      available_count: 0, total_count: 1, best_weekly_remaining_percent: null,
+      best_weekly_resets_at: null, earliest_available_at: null,
+    } });
+    expect(limited.state).toBe("rate_limited");
+    expect(limited.providers[0]?.accounts).toEqual({ live: 0, total: 1, relogin: 0 });
     const mixed = classify({ ...pool, accounts: [affected, usable] });
     expect(mixed.state).toBe("authenticated");
     expect(mixed.providers[0]?.accounts).toEqual({ live: 1, total: 2, relogin: 1 });

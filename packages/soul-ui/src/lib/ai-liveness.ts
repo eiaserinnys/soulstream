@@ -25,11 +25,11 @@ function classify(
   nowMs: number,
   nodeStale: boolean,
 ) {
-  const enabled = backend === "claude" && usage.mode === "pool"
-    ? (usage.accounts ?? []).filter(account => account.enabled)
-    : [];
-  const live = enabled.filter(account => account.auth_state === "ok" || account.auth_state === "idle").length;
-  const relogin = enabled.length - live;
+  const poolAccounts = backend === "claude" && usage.mode === "pool" ? usage.accounts ?? [] : null;
+  const enabled = (poolAccounts ?? []).filter(account => account.enabled);
+  const authenticated = enabled.filter(account => account.auth_state === "ok" || account.auth_state === "idle").length;
+  const live = Math.min(authenticated, usage.pool?.available_count ?? authenticated);
+  const relogin = enabled.length - authenticated;
   const limitRejectedUntil = Date.parse(usage.limitRejectedUntil ?? "") > nowMs
     ? usage.limitRejectedUntil ?? null
     : null;
@@ -37,13 +37,14 @@ function classify(
     quota.purpose === undefined || quota.purpose === "execution");
   let state: AiLivenessState;
   if (!connected) state = "disconnected";
-  else if (usage.authRequired || usage.unavailable || (relogin > 0 && live === 0)) state = "not_authenticated";
-  else if (usage.status === "not_configured" && relogin === 0 && !limitRejectedUntil) state = "not_configured";
+  else if (usage.authRequired || (usage.unavailable && usage.status !== "not_configured")
+    || ((poolAccounts?.length ?? 0) > 0 && authenticated === 0)) state = "not_authenticated";
+  else if (limitRejectedUntil || (authenticated > 0 && live === 0)) state = "rate_limited";
+  else if ((usage.status === "not_configured" || poolAccounts?.length === 0) && relogin === 0) state = "not_configured";
   else if (usage.status === "error") state = "error";
   else if (usage.stale ?? nodeStale) state = "stale";
-  else if (limitRejectedUntil || (enabled.length > 0 && usage.pool?.available_count === 0)
-    || (quotas.length > 0 && quotas.every(quota => quota.remainingPercent === 0
-      && (quota.resetAt === null || quota.resetAt * 1000 > nowMs)))) state = "rate_limited";
+  else if (quotas.length > 0 && quotas.every(quota => quota.remainingPercent === 0
+    && (quota.resetAt === null || quota.resetAt * 1000 > nowMs))) state = "rate_limited";
   else state = "authenticated";
   return { state, limitRejectedUntil, accounts: usage.mode === "pool" ? { live, total: enabled.length, relogin } : null };
 }

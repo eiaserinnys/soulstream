@@ -1,3 +1,4 @@
+import type { runtimePoolBlocks } from "../claude_central/usage_projection.js";
 import type { ClaudeAccountScopedWindow } from "@soulstream/wire-schema";
 
 import type {
@@ -6,6 +7,7 @@ import type {
 } from "./usage_summary_service.js";
 
 export type UsageSummaryClaudeAccount = {
+  readonly [runtimePoolBlocks]?: ReadonlyMap<string, string | null>;
   readonly can_use?: boolean;
   readonly can_manage?: boolean;
   readonly id: string;
