@@ -197,7 +197,7 @@ async function readAuthorizedSessions(
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
   if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
   const payer = input.viewer && !input.viewer.all ? input.viewer.id : input.query.payer;
-  const candidates = !payer ? sql`` : sql`AND session_id IN (
+  const matchesPayer = !payer ? true : sql`session_id IN (
     SELECT session_id FROM session_statistics_facts f WHERE ${payer === "system" ? sql`payer_kind='system'`
       : payer === "before multi-user" ? sql`payer_kind IS NULL` : sql`payer_kind='user' AND payer_id=${payer}`}
   )`;
@@ -207,7 +207,7 @@ async function readAuthorizedSessions(
       FROM sessions
       WHERE (NOT ${input.access.restricted && !input.viewer}
         OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
-      ${candidates}
+      AND ${matchesPayer}
     )
     SELECT s.session_id, s.folder_id, s.card_id,
       card.folder_id AS card_folder_id
