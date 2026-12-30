@@ -696,12 +696,7 @@ describe("user card execution transport",()=>{
     const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:"node"},command:{payload}}));
     const bridge={sendPendingCommand:async(routed:any)=>{
       const payload=routed.command.payload;
-      if(payload.type==="create_session"){
-        await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,folder_id,model_preset)
-          VALUES(${payload.agentSessionId},'node','profile','initializing',${payload.cardId},'work','model')
-          ON CONFLICT(session_id) DO NOTHING`;
-        return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
-      }
+      if(payload.type==="create_session") return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
       return {type:"ack",status:"ok"};
     }};
     const runtime=await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
