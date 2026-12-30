@@ -6,6 +6,7 @@ import type { McpAuthConfig } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "./mcp/runtime.js";
 import { internalMcpPath } from "./mcp/endpoint_paths.js";
 import type { McpDrainResult } from "./mcp/shutdown_drain.js";
+import { registerAntigravityGateway } from "./mcp/antigravity_gateway.js";
 import { registerMcpRoutes } from "./mcp/transport.js";
 import {
   registerNotificationDlqRoutes,
@@ -45,6 +46,7 @@ export interface ServerParams {
    * MCP_ENABLED=true일 때 main.ts가 채워 전달.
    */
   mcp?: {
+    runnerStateDirectory?: string;
     runtime: McpRuntime;
     path: string;
     auth: McpAuthConfig;
@@ -67,6 +69,7 @@ export interface ServerParams {
 }
 
 export interface InternalMcpServerParams {
+  runnerStateDirectory?: string;
   logger: FastifyBaseLogger;
   runtime: McpRuntime;
   path: string;
@@ -120,6 +123,7 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
       logger: params.logger,
       runtime: params.mcp.runtime,
       path: internalMcpPath(params.mcp.path),
+      ...(params.mcp.runnerStateDirectory ? { runnerStateDirectory: params.mcp.runnerStateDirectory } : {}),
       auth: params.mcp.auth,
       statelessTransport: true,
       ...(params.mcp.restricted ? { restricted: params.mcp.restricted } : {}),
@@ -169,6 +173,12 @@ export async function buildInternalMcpServer(
     statelessTransport: params.statelessTransport,
     ...(params.restricted ? { restricted: params.restricted } : {}),
   });
+  if (params.runnerStateDirectory) {
+    registerAntigravityGateway(fastify, params.path, params.auth, params.runnerStateDirectory, async id => {
+      const session = await params.runtime.db.getSession(id);
+      return session?.status === "running" || session?.status === "initializing";
+    }, mcpRoutes.trackRequest);
+  }
   fastify.closeMcp = mcpRoutes.close;
   fastify.drainMcp = mcpRoutes.drain;
   return fastify;

@@ -24,17 +24,17 @@ it("advertises configured efforts and the Antigravity usage provider", () => {
   expect(catalog.advertise().find((p) => p.id === "preset-d")?.usage_provider).toBe("antigravity");
   expect(nodeEffortCapabilities().antigravity).toEqual(["low", "medium", "high", "xhigh", "max"]);
 });
-it("creates Antigravity through both factories without checking or spawning an installed CLI", () => {
+it("creates Antigravity through both factories without checking or spawning an installed CLI", async () => {
   const workspaceDir=makeTempDirSync("agy-factories-");
   const stateDirectory=join(workspaceDir,"state");
   const agent={ id:"test",name:"시험",backend:"claude" as const,workspace_dir:workspaceDir };
   const logger=pino({level:"silent"});
-  const factory=createEngineFactory({env:{CODEX_APP_SERVER_REQUEST_TIMEOUT_MS:30000,CODEX_APP_SERVER_STARTUP_TIMEOUT_MS:120000,CODEX_DETACHED_RESULT_RETENTION_MS:1800000,CLAUDE_SESSION_RUNTIME_V2_ENABLED:false,CLAUDE_ACCOUNT_POOL_ENABLED:false,CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS:60000,CLAUDE_SESSION_RUNTIME_MAX_ENTRIES:1,MCP_INTERNAL_PORT:4206,MCP_PATH:"/mcp",SOUL_RUNNER_STATE_DIR:stateDirectory},logger,codexProcessEnv:{},antigravityProcessEnv:{},buildClaudeProcessEnv:()=>({}),mcpConfigService:new McpConfigService({agentsConfigPath:join(workspaceDir,"agents.yaml")}),
+  const factory=createEngineFactory({env:{CODEX_APP_SERVER_REQUEST_TIMEOUT_MS:30000,CODEX_APP_SERVER_STARTUP_TIMEOUT_MS:120000,CODEX_DETACHED_RESULT_RETENTION_MS:1800000,CLAUDE_SESSION_RUNTIME_V2_ENABLED:false,CLAUDE_ACCOUNT_POOL_ENABLED:false,CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS:60000,CLAUDE_SESSION_RUNTIME_MAX_ENTRIES:1,MCP_ENABLED:true,EVENT_OUTBOX_DIR:stateDirectory,MCP_INTERNAL_PORT:4206,MCP_PATH:"/mcp",SOUL_RUNNER_STATE_DIR:stateDirectory},logger,codexProcessEnv:{},antigravityProcessEnv:{},buildClaudeProcessEnv:()=>({}),mcpConfigService:new McpConfigService({agentsConfigPath:join(workspaceDir,"agents.yaml")}),
     getModelCatalog:()=>MODEL_CATALOG,
   });
   expect(factory(agent,"antigravity").backendId).toBe("antigravity");
   const config=parseRunnerChildConfig({schemaVersion:1,sessionId:"test",backend:"antigravity",agent,paths:runnerProcessPaths(stateDirectory,"test"),codeSha:"test",snapshotPath:workspaceDir,codexAdapterMode:"sdk",antigravityCliPath:"/test/agy",claudeRuntimeV2Enabled:false,claudeRuntimeIdleTtlMs:60000,claudeRuntimeMaxEntries:1,claudeRuntimeTurnTimeoutMs:60000,internalMcpUrl:"http://127.0.0.1:4206/mcp",codexHome:null,rolloutRoot:null});
   expect(config.antigravityCliPath).toBe("/test/agy");
-  expect(createRunnerChildEngine(config,{} as never,logger).backendId).toBe("antigravity");
-  expect(()=>createRunnerChildEngine({...config,backend:"unknown" as never},{} as never,logger)).toThrow(/Unsupported backend/);
+  expect((await createRunnerChildEngine(config,{} as never,logger)).backendId).toBe("antigravity");
+  await expect(createRunnerChildEngine({...config,backend:"unknown" as never},{} as never,logger)).rejects.toThrow(/Unsupported backend/);
 });

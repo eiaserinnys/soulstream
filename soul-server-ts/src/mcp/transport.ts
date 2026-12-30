@@ -87,6 +87,7 @@ interface StatelessEntry {
 export interface McpRouteLifecycle {
   close: () => Promise<void>;
   drain: (timeoutMs: number) => Promise<McpDrainResult>;
+  trackRequest: (reply: FastifyReply, run: () => Promise<void>) => Promise<void>;
 }
 
 /**
@@ -237,6 +238,7 @@ export function registerMcpRoutes(
   };
   return {
     close,
+    trackRequest,
     drain: (timeoutMs: number) => requestDrain.drain(timeoutMs),
   };
 }

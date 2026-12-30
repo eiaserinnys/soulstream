@@ -173,6 +173,9 @@ export class RunnerProcessSpawner {
         ? {}
         : { runnerLeaseTimeoutMs: input.runnerLeaseTimeoutMs }),
       internalMcpUrl: input.internalMcpUrl,
+      ...(input.antigravityHttpGatewayEnabled !== undefined
+        ? { antigravityHttpGatewayEnabled: input.antigravityHttpGatewayEnabled }
+        : {}),
       ...(input.resolvedMcpServers
         ? { resolvedMcpServers: input.resolvedMcpServers }
         : {}),
