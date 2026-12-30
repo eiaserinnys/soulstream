@@ -49,7 +49,7 @@ async function setup(disabled = false) {
   });
   onTestFinished(() => {
     discovery.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
   await discovery.refresh();
   async function check(n: number) {
