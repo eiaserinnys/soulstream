@@ -649,5 +649,26 @@
   "startScreen": "最初の画面",
   "startScreenBoard": "カードボード",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation"
+  "startScreenConstellation": "Constellation",
+  "nodeResourceAlerts": {
+    "title": "ノードリソース警告",
+    "generalTitle": "基本設定",
+    "enabled": "全体を有効化",
+    "cooldownMinutes": "再通知クールダウン(分)",
+    "cpuTitle": "CPU",
+    "memoryTitle": "RAM",
+    "diskTitle": "DISK",
+    "metricEnabled": "{{metric}} 警告を有効化",
+    "usagePercentThreshold": "使用率しきい値(%)",
+    "loadPerCoreThreshold": "コアあたり 1 分負荷",
+    "minAvailableGib": "最小空き容量(GiB)",
+    "sustainedSeconds": "継続時間(秒)",
+    "recoveryMarginPercent": "回復余裕(%p)",
+    "restoreDefaults": "既定値に戻す",
+    "loadError": "ノードリソース警告設定を読み込めませんでした ({{status}})。",
+    "loadFailed": "ノードリソース警告設定を読み込めませんでした。",
+    "saveError": "ノードリソース警告設定を保存できませんでした ({{status}})。",
+    "saveFailed": "ノードリソース警告設定を保存できませんでした。",
+    "invalid": "入力値を確認してください。"
+  }
 }

@@ -649,5 +649,26 @@
   "startScreen": "First screen",
   "startScreenBoard": "Card board",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation"
+  "startScreenConstellation": "Constellation",
+  "nodeResourceAlerts": {
+    "title": "Node resource alerts",
+    "generalTitle": "General",
+    "enabled": "Enable all",
+    "cooldownMinutes": "Re-alert cooldown (minutes)",
+    "cpuTitle": "CPU",
+    "memoryTitle": "RAM",
+    "diskTitle": "DISK",
+    "metricEnabled": "{{metric}} alerts enabled",
+    "usagePercentThreshold": "Usage threshold (%)",
+    "loadPerCoreThreshold": "Load per core (1 min)",
+    "minAvailableGib": "Minimum available (GiB)",
+    "sustainedSeconds": "Sustained duration (seconds)",
+    "recoveryMarginPercent": "Recovery margin (%p)",
+    "restoreDefaults": "Restore defaults",
+    "loadError": "Could not load node resource alert settings ({{status}}).",
+    "loadFailed": "Could not load node resource alert settings.",
+    "saveError": "Could not save node resource alert settings ({{status}}).",
+    "saveFailed": "Could not save node resource alert settings.",
+    "invalid": "Check the entered values."
+  }
 }
