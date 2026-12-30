@@ -164,26 +164,25 @@ export const useSearchStore = create<SearchState>()(
       filters: { ...DEFAULT_SEARCH_FILTERS },
       recentQueries: [],
       recentSessionIds: [],
-      setQuery: (query) => set({
+      setQuery: (query) => set((state) => state.query === query ? state : ({
         query,
         selectedTarget: null,
         resultTargets: [],
         expandedRowSessionIds: [],
         conversation: null,
         arrival: null,
-      }),
-      setScope: (scope) => set({
+      })),
+      setScope: (scope) => set((state) => state.scope === scope ? state : ({
         scope,
         selectedTarget: null,
         resultTargets: [],
         expandedRowSessionIds: [],
         conversation: null,
         arrival: null,
-      }),
+      })),
       setFilters: (filters) => set((state) => ({
         filters: { ...state.filters, ...filters },
         selectedTarget: null,
-        resultTargets: [],
         expandedRowSessionIds: [],
         conversation: null,
         arrival: null,
@@ -191,7 +190,6 @@ export const useSearchStore = create<SearchState>()(
       resetFilters: () => set({
         filters: { ...DEFAULT_SEARCH_FILTERS },
         selectedTarget: null,
-        resultTargets: [],
         expandedRowSessionIds: [],
         conversation: null,
         arrival: null,

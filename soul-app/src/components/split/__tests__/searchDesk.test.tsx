@@ -397,6 +397,61 @@ describe('filtered tablet card lookup', () => {
     if (outcome === 'empty') expect(view.queryByTestId('card-search-row-card-result')).toBeNull();
   });
 
+
+  it('keeps ArrowDown and Enter working after pressing the active scope tab', () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => useSearchStore.getState().openTabletSearch());
+    fireEvent.press(view.getAllByRole('tab', { selected: true })[0]);
+    act(() => applySearchKeyboardCommand({ input: 'ArrowDown', command: false }));
+    act(sendEnter);
+    expect(view.getByTestId('desk-chat-session-b')).toBeTruthy();
+  });
+
+  it('offers session retry when semantic expansion fails and only cards are found', async () => {
+    const retry = jest.fn();
+    setMockSearch({ rows: [], expansionFailed: true, retry });
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('search');
+    });
+    await act(async () => { jest.advanceTimersByTime(250); });
+    await act(async () => resolveCards([card]));
+    expect(view.getByTestId('card-search-row-card-result')).toBeTruthy();
+    fireEvent.press(view.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.'));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the explicitly selected session when Enter is pressed during #42 lookup', async () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('#42');
+    });
+    await act(async () => { jest.advanceTimersByTime(250); });
+    fireEvent.press(view.getAllByTestId('search-session-row')[1]);
+    act(sendEnter);
+    expect(view.getByTestId('desk-chat-session-b')).toBeTruthy();
+    await act(async () => resolveCards([card]));
+    expect(useUIStore.getState().selectedCardId).toBeNull();
+  });
+
+  it('submits normal text without opening a result and jumps on #42 submit', async () => {
+    const view = render(<ThreePaneLayout />);
+    act(() => {
+      useSearchStore.getState().openTabletSearch();
+      useSearchStore.getState().setQuery('search');
+    });
+    fireEvent(view.getByTestId('session-search-input'), 'submitEditing');
+    expect(view.queryByTestId('desk-chat-session-a')).toBeNull();
+    expect(useUIStore.getState().selectedCardId).toBeNull();
+
+    fireEvent.changeText(view.getByTestId('session-search-input'), '#42');
+    fireEvent(view.getByTestId('session-search-input'), 'submitEditing');
+    await act(async () => resolveCards([card]));
+    expect(useUIStore.getState().selectedCardId).toBe(card.id);
+  });
+
   it('aborts a pending jump when Escape clears the query', async () => {
     render(<ThreePaneLayout />);
     act(() => {

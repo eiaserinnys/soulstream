@@ -1,7 +1,7 @@
 import { buildSearchListItems, searchListItemKey, type SearchListItem } from './searchListItems';
 import { CardSearchRow } from './CardSearchRow';
 import type { useCardSearch } from '../../hooks/useCardSearch';
-import type { CardSearchHit } from '../../../../packages/search-contract/src/search_model';
+import { parseCardSearchQuery, type CardSearchHit } from '../../../../packages/search-contract/src/search_model';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -343,7 +343,9 @@ export function SearchDeskList({
               onSubmitEditing={() => {
                 const store = useSearchStore.getState();
                 store.rememberQuery(query);
-                store.requestActivateSelection();
+                if ((scope === 'all' || scope === 'cards') && parseCardSearchQuery(query)?.isExplicitHashNumber) {
+                  store.requestActivateSelection();
+                }
               }}
               onFocus={() => useSearchStore.getState().setSearchInputFocused(true)}
               onBlur={() => useSearchStore.getState().setSearchInputFocused(false)}
@@ -385,7 +387,7 @@ export function SearchDeskList({
             {translate('app-sessions:search.cardSearchFailed')} {translate('admin:search.retrySearch')}
           </Text>}
           {cards.loading && scope === 'all' && rows.length > 0 && <SessionSearchRowSkeleton scope="cards" rows={1} />}
-          {error && !loading && listItems.length > 0 ? (
+          {(error || (searchIncomplete && rows.length === 0)) && !loading && listItems.length > 0 ? (
             <Text accessibilityRole="button" onPress={retry} style={screenStyles.searchPartialStatus}>
               {translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')}
             </Text>

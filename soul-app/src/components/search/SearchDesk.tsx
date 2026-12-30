@@ -147,7 +147,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
     if (activationRequestId === handledActivation.current) return;
     handledActivation.current = activationRequestId;
     const store = useSearchStore.getState();
-    if (cards.jump((hit) => useUIStore.getState().openCardOverlay(hit.id))) return;
+    if (!store.selectedTarget && cards.jump((hit) => useUIStore.getState().openCardOverlay(hit.id))) return;
     const target = store.selectedTarget ?? store.resultTargets[0];
     if (target?.kind === 'card') {
       useUIStore.getState().openCardOverlay(target.id);

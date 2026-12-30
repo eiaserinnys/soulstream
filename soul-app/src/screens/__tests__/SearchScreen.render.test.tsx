@@ -515,7 +515,7 @@ test('All shows four card hits alongside sessions and Cards opens CardDetail', a
   expect(navigate).toHaveBeenCalledWith('CardDetail', { cardId: 'card-4' });
 });
 
-test.each(['cards', 'sessions'])('All keeps successful results when %s fails', async (failure) => {
+test.each(['cards', 'sessions', 'semantic expansion'])('All keeps successful results when %s fails', async (failure) => {
   const card = {
     id: 'card-ok', number: 42, title: 'Matching card', folderName: 'Project',
     status: 'running', updatedAt: '2026-12-29T00:00:00Z', matchSource: 'title',
@@ -526,13 +526,19 @@ test.each(['cards', 'sessions'])('All keeps successful results when %s fails', a
       headers: { 'Content-Type': 'application/json' },
     }));
   if (failure === 'sessions') mockUseSessionSearch.mockReturnValue(hookState({ rows: [], error: 'Session search failed' }));
+  const retry = jest.fn();
+  if (failure === 'semantic expansion') mockUseSessionSearch.mockReturnValue(hookState({ rows: [], retry }));
   const view = render(<SearchScreen onOpenSession={jest.fn()} />);
   if (failure === 'cards') {
     await waitFor(() => expect(view.getByText(/카드 검색에 실패/)).toBeTruthy());
     expect(view.getAllByTestId('search-session-row')).toHaveLength(2);
   } else {
     await waitFor(() => expect(view.getByTestId('card-search-row-card-ok')).toBeTruthy());
-    expect(view.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.')).toBeTruthy();
+    const retryButton = view.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.');
+    if (failure === 'semantic expansion') {
+      fireEvent.press(retryButton);
+      expect(retry).toHaveBeenCalledTimes(1);
+    }
   }
 });
 
@@ -607,4 +613,21 @@ test('opening a phone session cancels a pending number jump and retains the card
   await act(async () => resolveCards(cardSearchResponse([numberSearchHit])));
   expect(navigate).not.toHaveBeenCalled();
   expect(view.getByTestId('card-search-row-card-42')).toBeTruthy();
+});
+
+test('Duo leaves #42 unselected while loading and honors a keyboard-selected session', async () => {
+  let resolveCards!: (response: Response) => void;
+  global.fetch = jest.fn().mockImplementation(() => new Promise<Response>((resolve) => {
+    resolveCards = resolve;
+  }));
+  useSearchStore.getState().openTabletSearch();
+  useSearchStore.getState().setQuery('#42');
+  const onOpenSession = jest.fn();
+  render(<SearchScreen tablet onOpenSession={onOpenSession} />);
+  expect(useSearchStore.getState().selectedTarget).toBeNull();
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+  act(() => applySearchKeyboardCommand({ input: 'ArrowDown', command: false }));
+  act(() => applySearchKeyboardCommand({ input: 'Enter', command: false }));
+  expect(onOpenSession).toHaveBeenCalledWith('session-1', 42);
+  await act(async () => resolveCards(cardSearchResponse([])));
 });

@@ -286,8 +286,12 @@ export function SearchScreen({
     });
     const store = useSearchStore.getState();
     store.setResultTargets(targets);
-    if (!useSearchStore.getState().selectedTarget && targets[0]) store.selectTarget(targets[0]);
-  }, [listItems, tablet]);
+    const current = useSearchStore.getState();
+    if (!current.selectedTarget && targets[0]
+        && !(cards.loading && parseCardSearchQuery(current.query)?.isExplicitHashNumber)) {
+      store.selectTarget(targets[0]);
+    }
+  }, [cards.loading, listItems, tablet]);
 
   useEffect(() => {
     if (
@@ -313,8 +317,8 @@ export function SearchScreen({
   useEffect(() => {
     if (activationRequestId === handledActivation.current) return;
     handledActivation.current = activationRequestId;
-    if (cards.jump((hit) => openCard(hit.id))) return;
     const store = useSearchStore.getState();
+    if (!store.selectedTarget && cards.jump((hit) => openCard(hit.id))) return;
     const target = store.selectedTarget ?? store.resultTargets[0];
     if (target?.kind === 'card') {
       openCard(target.id);
@@ -446,8 +450,11 @@ export function SearchScreen({
               onChangeText={useSearchStore.getState().setQuery}
               onSubmitEditing={() => {
                 useSearchStore.getState().rememberQuery(query);
-                if (tablet) useSearchStore.getState().requestActivateSelection();
-                else if (!cards.jump((hit) => openCard(hit.id))) {
+                if (tablet) {
+                  if ((scope === 'all' || scope === 'cards') && parseCardSearchQuery(query)?.isExplicitHashNumber) {
+                    useSearchStore.getState().requestActivateSelection();
+                  }
+                } else if (!cards.jump((hit) => openCard(hit.id))) {
                   const intent = parseCardSearchQuery(query);
                   const first = cards.hits[0];
                   if (intent?.isExplicitHashNumber && first?.exactNumberPin === true
@@ -490,7 +497,7 @@ export function SearchScreen({
               {translate('app-sessions:search.cardSearchFailed')} {translate('admin:search.retrySearch')}
             </Text>}
             {cards.loading && scope === 'all' && rows.length > 0 && <SessionSearchRowSkeleton scope="cards" rows={1} />}
-            {error && !loading && listItems.length > 0 ? (
+            {(error || (searchIncomplete && rows.length === 0)) && !loading && listItems.length > 0 ? (
               <Text accessibilityRole="button" onPress={retry} style={styles.searchPartialStatus}>
                 {translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')}
               </Text>
