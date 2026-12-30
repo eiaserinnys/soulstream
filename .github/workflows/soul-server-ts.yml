@@ -45,6 +45,8 @@ on:
       - '.github/workflows/soul-server-ts.yml'
   pull_request:
     paths:
+      - 'package.json'
+      - '.github/workflows/**'
       - 'soul-server-ts/src/**'
       - 'soul-server-ts/tests/**'
       - 'soul-server-ts/package.json'
@@ -106,6 +108,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changes"
             run=false
+            if ! git diff --quiet --no-renames --diff-filter=D HEAD^1 HEAD; then run=true; fi
             while IFS= read -r -d '' path; do
               case "$path" in
                 soul-app/*|soul-desktop/*|unified-dashboard/client/*|chrome-extension/*) continue ;;
@@ -202,6 +205,13 @@ jobs:
         shell: bash
         run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Verify runner headroom before increasing concurrency
+        run: |
+          # Three test workers, the coordinator and the PostgreSQL service.
+          free -m
+          test "$(nproc)" -ge 4
+          awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo
+
       - name: Test PostgreSQL MCP roundtrips against a shared database
         env:
           SOULSTREAM_TEST_PG_EPHEMERAL: "1"
@@ -214,7 +224,7 @@ jobs:
           tests/mcp/card-roundtrip.postgres.integration.test.ts
           tests/mcp/folder-object-roundtrip.postgres.integration.test.ts
           tests/mcp/pages-contract-parity.postgres.integration.test.ts
-          --minWorkers=1 --maxWorkers=2
+          --minWorkers=1 --maxWorkers=3
 
       - name: Test OAuth with shared PostgreSQL schemas and repeat
         env:
@@ -231,7 +241,7 @@ jobs:
             tests/event-ingress-delivery-latency.postgres.test.ts \
             tests/session-statistics-subagent-usage.postgres.test.ts \
             tests/mcp-central-store.postgres.test.ts \
-            --minWorkers=1 --maxWorkers=2 || result=$?
+            --minWorkers=1 --maxWorkers=3 || result=$?
           corepack pnpm --dir orch-server-ts exec vitest run \
             tests/oauth/oauth-flow.postgres.test.ts \
             --minWorkers=1 --maxWorkers=1 || result=$?
@@ -357,11 +367,44 @@ jobs:
         shell: bash
         run: corepack pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Verify runner headroom before increasing concurrency
+        run: |
+          # Four 1536 MiB heaps plus native allocations, coordinator and services.
+          free -m
+          test "$(nproc)" -ge 4
+          awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo
+
+      - id: versions
+        run: |
+          echo "node=$(node -v)" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
+          version=$(apt-cache policy bubblewrap | awk '/Candidate:/ {print $2}')
+          if [[ -z "$version" || "$version" == "(none)" ]]; then
+            sudo apt-get update
+            version=$(apt-cache policy bubblewrap | awk '/Candidate:/ {print $2}')
+          fi
+          echo "deb=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache Node compilation
+        uses: actions/cache@v6
+        with:
+          path: /tmp/node-compile-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-compile-${{ hashFiles('pnpm-lock.yaml') }}-${{ steps.versions.outputs.node }}
+      - name: Cache bubblewrap package
+        uses: actions/cache@v6
+        with:
+          path: /tmp/bubblewrap
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.image }}-bubblewrap-${{ steps.versions.outputs.deb }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install bubblewrap for isolation tests
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
+          mkdir -p /tmp/bubblewrap
+          pushd /tmp/bubblewrap
+          if ! compgen -G 'bubblewrap_*.deb' > /dev/null; then
+            sudo apt-get update
+            apt-get download bubblewrap
+          fi
+          sudo apt-get install -y ./bubblewrap_*.deb
+          popd
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
@@ -370,9 +413,11 @@ jobs:
           fi
 
       - name: Test soul-server-ts
+        env:
+          NODE_COMPILE_CACHE: /tmp/node-compile-cache
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
-          --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=2
+          --shard=${{ matrix.shard }} --minWorkers=1 --maxWorkers=4
           --exclude 'tests/runner/*_full_slice_postgres.test.ts'
           --exclude 'tests/mcp/scripted-worker-driver.test.ts'
 

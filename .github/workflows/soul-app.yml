@@ -16,6 +16,10 @@ on:
       - '.github/workflows/soul-app-testflight.yml'
   pull_request:
     paths:
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/**'
       - 'soul-app/**'
       - 'packages/soul-ui/**'
       - 'packages/chat-ui/**'
@@ -61,5 +65,12 @@ jobs:
         with:
           path: ~/.cache/soulstream-jest
           key: jest-${{ runner.os }}-node24-${{ hashFiles('soul-app/package-lock.json', 'soul-app/jest.config.js') }}
+      - name: Verify runner headroom before increasing concurrency
+        run: |
+          # Four 1536 MiB heaps plus native allocations, coordinator and services.
+          free -m
+          test "$(nproc)" -ge 4
+          awk '/MemAvailable:/ { exit ($2 < 10 * 1024 * 1024) }' /proc/meminfo
+
       - name: Test app
-        run: npm test -- --ci --maxWorkers=2 --testTimeout=60000 --cacheDirectory "$HOME/.cache/soulstream-jest"
+        run: npm test -- --ci --maxWorkers=4 --testTimeout=60000 --cacheDirectory "$HOME/.cache/soulstream-jest"
