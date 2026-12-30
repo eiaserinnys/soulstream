@@ -32,22 +32,16 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
   const lease = startPostgresTestContainer({ user: "tester", password: "test", database: "online_test" });
   t.after(() => lease.stop());
   const url = "postgres://tester:test@127.0.0.1:" + lease.port + "/online_test";
-  const sql = postgres(url, { onnotice() {} });
+  const sql = postgres(url, { connection: { search_path: "public" }, onnotice() {} });
   t.after(() => sql.end({ timeout: 1 }));
   const env = { DATABASE_URL: url, HANIEL_SERVICE_CWD: root, HANIEL_BACKUP_DIR: root + "/fresh", HANIEL_REQUEST_ID: "fresh",
     HANIEL_RELEASE_ID: "fresh", HANIEL_DEPLOY_REPO: "test", HANIEL_PREVIOUS_HEAD: "old",
     HANIEL_TARGET_HEAD: "new", HANIEL_MANIFEST_DIGEST: "manifest", HANIEL_DATABASE_CONTRACT_DIGEST: "contract",
     HANIEL_DEPLOYMENT_JOURNAL: root + "/deploy", HANIEL_DATABASE_AFFECTED_SERVICES: "test" };
-  const run = (mode, options) => runDatabaseRelease(mode, { env, ...options });
+  const run = (mode) => runDatabaseRelease(mode, { env });
   await run("preflight");
   await run("apply");
   await run("verify");
-  await sql`CREATE SCHEMA custom`;
-  await sql`CREATE ROLE migration_role LOGIN PASSWORD 'test'`;
-  await sql`GRANT CREATE ON DATABASE online_test TO migration_role`;
-  await sql`GRANT CREATE ON SCHEMA public TO migration_role`;
-  await sql`GRANT USAGE, CREATE ON SCHEMA custom TO migration_role`;
-  await sql`ALTER ROLE migration_role SET search_path = custom, public`;
   await sql`CREATE TABLE fixture (body text)`;
   await sql`INSERT INTO fixture SELECT md5(i::text) FROM generate_series(1,1000) i`;
   const manifestPath = root + "/migration-manifest.json";
@@ -71,6 +65,16 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     journal.error = null;
     await writeFile(path, JSON.stringify(journal));
   }
+  // Run an ordinary upgrade while the installed tables and ledger are isolated.
+  await sql`ALTER SCHEMA public RENAME TO isolated`;
+  await sql`ALTER ROLE tester IN DATABASE online_test SET search_path = isolated`;
+  await append("996_isolated.sql", "ALTER TABLE fixture ADD COLUMN IF NOT EXISTS isolated_check text;");
+  await run("apply");
+  await run("verify");
+  const [isolated] = await sql`SELECT release_id FROM isolated.schema_migrations WHERE migration_id = '996_isolated.sql'`;
+  assert.equal(isolated.release_id, "996_isolated.sql");
+  await sql`ALTER SCHEMA isolated RENAME TO public`;
+  await sql`ALTER ROLE tester IN DATABASE online_test RESET search_path`;
   await sql`CREATE FUNCTION fail_record() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT FROM fixture WHERE body = 'fail') THEN RAISE EXCEPTION 'ledger interrupted'; END IF; RETURN NEW; END $$`;
   await sql`CREATE TRIGGER fail_record BEFORE INSERT ON schema_migrations FOR EACH ROW EXECUTE FUNCTION fail_record()`;
   await sql`CREATE ROLE limited`;
@@ -82,19 +86,14 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
     await restricted`RESET ROLE`;
     restricted.release();
   }
+  await sql`CREATE SCHEMA custom`;
+  await sql`CREATE TABLE custom.schema_migrations (sentinel text)`;
+  await sql`ALTER ROLE tester IN DATABASE online_test SET search_path = custom, public`;
+  const migration = postgres(url, { onnotice() {} });
+  t.after(() => migration.end({ timeout: 1 }));
+  const [role] = await migration`SELECT current_schema() AS schema`;
+  assert.equal(role.schema, "custom");
   assert.equal((await append("997_online.sql", online)).additive_only, true);
-  const custom = postgres(url.replace("tester:", "migration_role:"), { onnotice() {} });
-  t.after(() => custom.end({ timeout: 1 }));
-  await assert.rejects(run("apply", {
-    sql,
-    async migrationRun() {
-      const [context] = await custom`SELECT current_schema() AS schema`;
-      assert.equal(context.schema, "custom");
-      await buildOnlineIndexes(custom, onlineOperations(extension));
-      throw new Error("extension installed before interruption");
-    },
-  }), /extension installed before interruption/);
-  await simulateInterruptedApply();
   // A pre-existing writer makes the concurrent build wait deterministically.
   async function cancelBuild(start, checkLease = true) {
     let attempt;
@@ -137,6 +136,9 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
   await run("apply");
   const [installed] = await sql`SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname = 'pg_trgm'`;
   assert.equal(installed.schema, "public");
+  const [ledger] = await migration`SELECT release_id FROM public.schema_migrations WHERE migration_id = '997_online.sql'`;
+  assert.equal(ledger.release_id, "997_online.sql");
+  assert.equal((await migration`SELECT * FROM custom.schema_migrations`).length, 0);
   assert.equal((await state()).indisvalid, true);
   assert.equal((await state()).oid, built.oid);
   await assert.rejects(buildOnlineIndexes(sql, onlineOperations(index.replace("body", "other"))), /Conflicting online index/);
@@ -169,7 +171,7 @@ test("real release retries cancelled and unrecorded builds", { timeout: 60000 },
   const [repaired] = await sql`SELECT indexrelid::int AS oid, indisvalid FROM pg_index WHERE indexrelid='repaired_idx'::regclass`;
   assert.equal(repaired.indisvalid, true);
   assert.notEqual(repaired.oid, invalid.oid);
-  assert.equal((await sql`SELECT migration_id FROM schema_migrations WHERE migration_id = '998_repair.sql'`).length, 0);
+  assert.equal((await sql`SELECT migration_id FROM public.schema_migrations WHERE migration_id = '998_repair.sql'`).length, 0);
   await sql`DELETE FROM fixture WHERE body='fail'`;
   await sql`CREATE TABLE unrelated (id int)`;
   await assert.rejects(run("apply"), /AMBIGUOUS_COMMIT_STATE/);

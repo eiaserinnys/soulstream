@@ -26,6 +26,7 @@ import {
   assertDatabaseReleaseApplyGate,
   inspectUserObjectInventory,
 } from "./database-release-journal.mjs";
+import { resolveMigrationSchema } from "./database-release-inventory.mjs";
 import { databaseReleaseFailure } from "./database-release-result.mjs";
 
 const MODES = new Set([
@@ -40,24 +41,36 @@ const LEDGER_COLUMNS = [
 ];
 
 export async function inspectSchemaShape(sql) {
+  const { schema } = await resolveMigrationSchema(sql);
+  return inspectResolvedSchemaShape(sql, schema);
+}
+
+async function inspectResolvedSchemaShape(sql, schema) {
+  if (schema === null) throw new Error("no migration schema in search_path");
   const [relations, columns] = await Promise.all([
     sql`
+      WITH relations AS (
+        SELECT pg_class.oid, relname, relkind
+        FROM pg_class
+        JOIN pg_namespace ON pg_namespace.oid = relnamespace
+        WHERE nspname = ${schema}
+      )
       SELECT
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('sessions')) AS sessions,
-        to_regclass('idx_markdown_documents_folder_id') IS NOT NULL AS markdown_folder_index,
-        EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('sessions')
+        (SELECT relkind::text FROM relations WHERE relname = 'sessions') AS sessions,
+        EXISTS (SELECT 1 FROM relations WHERE relname = 'idx_markdown_documents_folder_id') AS markdown_folder_index,
+        EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = (SELECT oid FROM relations WHERE relname = 'sessions')
           AND tgname = 'board_assert_session_ydoc_refs_removed_trigger' AND NOT tgisinternal)
           AS legacy_session_assertion,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('folders')) AS folders,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('folder_operations')) AS folder_operations,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('cards')) AS cards,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('card_reports')) AS card_reports,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('card_questions')) AS card_questions
+        (SELECT relkind::text FROM relations WHERE relname = 'folders') AS folders,
+        (SELECT relkind::text FROM relations WHERE relname = 'folder_operations') AS folder_operations,
+        (SELECT relkind::text FROM relations WHERE relname = 'cards') AS cards,
+        (SELECT relkind::text FROM relations WHERE relname = 'card_reports') AS card_reports,
+        (SELECT relkind::text FROM relations WHERE relname = 'card_questions') AS card_questions
     `,
     sql`
       SELECT table_name, column_name
       FROM information_schema.columns
-      WHERE table_schema = current_schema()
+      WHERE table_schema = ${schema}
         AND (
           (table_name = 'cards' AND column_name IN ('folder_id', 'request'))
           OR (table_name = 'markdown_documents' AND column_name = 'folder_id')
@@ -81,34 +94,37 @@ export async function inspectSchemaShape(sql) {
 }
 
 export async function readMigrationLedger(sql) {
-  const table = await sql`
-    SELECT to_regclass('schema_migrations')::text AS name
-  `;
-  if (!table[0]?.name) return [];
+  return readResolvedLedger(sql, await resolveMigrationSchema(sql));
+}
+
+async function readResolvedLedger(sql, { schema, has_ledger }) {
+  if (!has_ledger) return [];
   return await sql`
     SELECT migration_id, checksum, release_id, ordinal, applied_at, applied_kind
-    FROM schema_migrations
+    FROM ${sql(schema)}.schema_migrations
     ORDER BY ordinal
   `;
 }
 
 export async function readMigrationPlan(sql, migrations = null) {
   const inventory = migrations ?? await loadMigrationManifest();
+  const target = await resolveMigrationSchema(sql);
   const [ledger, shape] = await Promise.all([
-    readMigrationLedger(sql),
-    inspectSchemaShape(sql),
+    readResolvedLedger(sql, target),
+    inspectResolvedSchemaShape(sql, target.schema),
   ]);
   return {
     migrations: inventory,
+    schema: target.schema,
     ledger,
     shape,
     ...buildMigrationPlan(inventory, ledger, shape),
   };
 }
 
-async function ensureLedger(sql) {
-  await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
+async function ensureLedger(sql, schema) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS ${sql(schema)}.schema_migrations (
       migration_id TEXT PRIMARY KEY,
       checksum TEXT NOT NULL CHECK (checksum ~ '^[a-f0-9]{64}$'),
       release_id TEXT NOT NULL,
@@ -118,12 +134,12 @@ async function ensureLedger(sql) {
         applied_kind IN ('bootstrap', 'migration', 'fresh_install', 'recovery')
       )
     )
-  `);
+  `;
 }
 
-async function recordMigration(sql, migration, releaseId, appliedKind) {
+async function recordMigration(sql, schema, migration, releaseId, appliedKind) {
   await sql`
-    INSERT INTO schema_migrations (
+    INSERT INTO ${sql(schema)}.schema_migrations (
       migration_id, checksum, release_id, ordinal, applied_kind
     ) VALUES (
       ${migration.id}, ${migration.sha256}, ${releaseId},
@@ -217,10 +233,10 @@ EXECUTE FUNCTION session_delivery_failed_webhook();
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS always_load_tools JSONB;
 `;
 
-async function rebaseLegacyLedger(sql, baseline, releaseId, env) {
+async function rebaseLegacyLedger(sql, schema, baseline, releaseId, env) {
   const rows = await sql`
     SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
-    FROM schema_migrations
+    FROM ${sql(schema)}.schema_migrations
     ORDER BY ordinal
   `;
   const digest = computeLedgerDigest(rows);
@@ -230,8 +246,8 @@ async function rebaseLegacyLedger(sql, baseline, releaseId, env) {
   const backupDirectory = env.HANIEL_BACKUP_DIR?.trim();
   if (backupDirectory) await writeLedgerBackup(backupDirectory, rows);
   if (digest === LEGACY_BETA_V1_LEDGER_DIGEST) await sql.unsafe(LEGACY_BETA_UPGRADE);
-  await sql`DELETE FROM schema_migrations`;
-  await recordMigration(sql, baseline, releaseId, "bootstrap");
+  await sql`DELETE FROM ${sql(schema)}.schema_migrations`;
+  await recordMigration(sql, schema, baseline, releaseId, "bootstrap");
 }
 
 async function writeLedgerBackup(directory, rows) {
@@ -266,17 +282,17 @@ async function checkedUpgrade(tx, migrations, env, releaseGate) {
 }
 
 async function recordUpgrade(tx, plan, migrations, releaseId, env) {
-  await ensureLedger(tx);
+  await ensureLedger(tx, plan.schema);
   let pending = plan.pending;
   if (plan.rebase) {
-    await rebaseLegacyLedger(tx, pending[0], releaseId, env);
+    await rebaseLegacyLedger(tx, plan.schema, pending[0], releaseId, env);
     pending = pending.slice(1);
   }
   for (const migration of pending) {
     if (!onlineOperations(migration.sql)) await tx.unsafe(migration.sql);
-    await recordMigration(tx, migration, releaseId, "migration");
+    await recordMigration(tx, plan.schema, migration, releaseId, "migration");
   }
-  if (plan.rebase) validateLedger(migrations, await readMigrationLedger(tx));
+  if (plan.rebase) validateLedger(migrations, await readResolvedLedger(tx, { schema: plan.schema, has_ledger: true }));
 }
 
 async function applyPending(sql, migrations, releaseId, env, releaseGate, initial) {
@@ -355,9 +371,9 @@ async function freshInstall(sql, migrations, releaseId, env, releaseGate) {
     if (checkpoint.count !== 1) {
       throw new Error("fresh-install session statistics checkpoint initialization failed");
     }
-    await ensureLedger(tx);
+    await ensureLedger(tx, plan.schema);
     for (const migration of migrations) {
-      await recordMigration(tx, migration, releaseId, "fresh_install");
+      await recordMigration(tx, plan.schema, migration, releaseId, "fresh_install");
     }
     return plan;
   });

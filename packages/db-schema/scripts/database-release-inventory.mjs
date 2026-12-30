@@ -32,6 +32,25 @@ export function fingerprintInventory(inventory) {
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
+// Resolve the installed schema through visible tables, or the fresh-install default.
+export async function resolveMigrationSchema(sql) {
+  const [target] = await sql`
+    SELECT schema_name AS schema,
+      CASE WHEN schema_name IS NOT NULL THEN
+        to_regclass(format('%I.schema_migrations', schema_name)) IS NOT NULL
+      ELSE false END AS has_ledger
+    FROM (
+      SELECT COALESCE((
+        SELECT namespace.nspname
+        FROM pg_class
+        JOIN pg_namespace namespace ON namespace.oid = relnamespace
+        WHERE pg_class.oid = COALESCE(to_regclass('sessions'), to_regclass('folders'), to_regclass('cards'))
+      ), current_schema()) AS schema_name
+    ) target_schema
+  `;
+  return target;
+}
+
 export async function inspectUserObjectInventory(sql) {
   const objects = await sql.unsafe(`
     WITH extension_owned AS (
@@ -482,9 +501,9 @@ export async function inspectUserObjectInventory(sql) {
   const relationCount = canonical.filter((item) => item.kind === "relation").length;
   const routineCount = canonical.filter((item) => item.kind === "routine").length;
   const typeCount = canonical.filter((item) => item.kind === "type").length;
-  const ledgerTable = await sql`SELECT to_regclass('schema_migrations')::text AS name`;
-  const ledger = ledgerTable[0]?.name
-    ? await sql`SELECT COUNT(*)::int AS count FROM schema_migrations`
+  const { schema, has_ledger } = await resolveMigrationSchema(sql);
+  const ledger = has_ledger
+    ? await sql`SELECT COUNT(*)::int AS count FROM ${sql(schema)}.schema_migrations`
     : [{ count: 0 }];
   return {
     object_count: canonical.length,
