@@ -123,13 +123,17 @@ export async function removeWorktreeLocked(options: {
         },
       );
     }
-    const expectedSha = await options.git.removalHead({
+    const removalHead = await options.git.removalHead({
       repoId: record.repoId,
       path: record.canonicalPath,
       worktreeId: record.worktreeIdentity,
       branch,
       partial: workspaceState === "registered_partial",
     });
+    const detached = registration !== undefined && registration.branch === undefined;
+    const expectedSha = detached
+      ? (await options.git.branchHead(record.repoId, branch)) ?? removalHead
+      : removalHead;
     timings.precheck += Date.now() - precheckStart; precheckFinished = true;
     record = await timed(timings, "beginRemove", () => options.host.beginRemove({
       ...actor, worktreeId: record.id, expectedSha,
