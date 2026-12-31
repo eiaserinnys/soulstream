@@ -90,7 +90,7 @@ export const turnUsageHandlers = {
       turns: page.rows.map((row) => ({
         ...row.attribution,
         session_id: visible.has(row) ? row.session_id : null,
-        event_id: row.event_id,
+        event_id: visible.has(row) ? row.event_id : null,
         at: toIsoString(row.at),
         kind: row.kind,
         ...(row.model === undefined ? {} : { model: row.model }),
@@ -102,7 +102,7 @@ export const turnUsageHandlers = {
         ...(row.first_call_input_tokens === undefined ? {} : { first_call_input_tokens: row.first_call_input_tokens }),
         ...(row.first_call_cached_tokens === undefined ? {} : { first_call_cached_tokens: row.first_call_cached_tokens }),
         ...(!visible.has(row) || row.injection_chars === undefined ? {} : { injection_chars: row.injection_chars }),
-        ...(row.kind !== "no_usage" || row.ended === undefined ? {} : { ended: row.ended }),
+        ...(!visible.has(row) || row.kind !== "no_usage" || row.ended === undefined ? {} : { ended: row.ended }),
         ...(row.kind !== "no_usage" || row.tool_calls === undefined ? {} : { tool_calls: row.tool_calls }),
         ...(row.subagent_input_tokens === undefined ? {} : { subagent_input_tokens: row.subagent_input_tokens }),
         ...(row.subagent_cached_input_tokens === undefined
@@ -140,21 +140,10 @@ export const turnUsageHandlers = {
     const repositories = await options.sessions.repositoryProvider();
     const rows = await repositories.eventReads.summarizeTurnUsage({ since, until, ...await usageScope(options,args,context) });
     const visible = new Set(await visibleSessionResults(options, rows));
-    for (const row of rows) {
-      if (visible.has(row)) continue;
-      row.session_id = "unclassified";
-      delete row.display_name;
-      delete row.agent_id;
-      delete row.node_id;
-      delete row.client_id;
-      delete row.session_type;
-      delete row.created_at;
-      delete row.injection_chars;
-    }
     return jsonResult({
       since: since.toISOString(),
       until: until.toISOString(),
-      ...summarizeTurnUsage(rows, since.toISOString(), until.toISOString()),
+      ...summarizeTurnUsage(rows, since.toISOString(), until.toISOString(), visible),
     });
   },
 } satisfies Record<"list_turn_usage" | "summarize_turn_usage", McpToolHandler>;

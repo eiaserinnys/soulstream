@@ -363,3 +363,53 @@ describe("summarize_turn_usage MCP response", () => {
     });
   });
 });
+
+describe("usage in unreadable folders", () => {
+  const period = { since: "2026-10-01T00:00:00Z", until: "2026-10-02T00:00:00Z" };
+  const at = "2026-10-01T01:00:00Z";
+  const caller = { ...context, principal: "external" as const, oauthPerson: { email: "viewer@example.org" } as never };
+
+  function restricted(reads: Record<string, unknown>) {
+    return {
+      ...options(reads),
+      resolveOwnerAccess: async () => ({
+        restricted: true, allowedFolderIds: ["public"],
+        policy: { allows: (folder: string) => folder === "public" },
+      }),
+      cluster: { readSession: async (id: string) => ({ folder_id: id === "visible" ? "public" : "private" }) },
+    } as unknown as McpHostOptions;
+  }
+
+  it("counts distinct hidden new sessions without returning their metadata", async () => {
+    const rows = [10, 30].map((tokens, i) => ({
+      session_id: "hidden-" + i, display_name: "hidden-name", created_at: at,
+      agent_id: i ? "hidden-agent" : null, session_type: "llm", client_id: "hidden-client",
+      node_id: "hidden-node", injection_chars: 999, model: "main", turns: 1, turns_without_usage: 0,
+      first_call_input_tokens: tokens,
+      subagent_models: [{ model: "helper", input_tokens: 4, output_tokens: 2, cached_input_tokens: 0, cache_write_tokens: 0 }],
+    }));
+    const host = restricted({ summarizeTurnUsage: async () => rows });
+    const result = await executeMcpTool(host, "summarize_turn_usage", period, caller);
+    expect(result.structuredContent).toMatchObject({
+      totals: { sessions: 2, new_sessions: 2 },
+      by_agent_model: [{ model: "main", new_sessions: 2, first_call_input_median: 20 }],
+      subagents_by_agent_model: [{ model: "helper", sessions: 2 }],
+      top_sessions: [{ session_id: "unclassified" }, { session_id: "unclassified" }],
+    });
+    expect(JSON.stringify(result)).not.toMatch(/hidden-|created_at|2026-10-01T01:00|injection_chars|session_type|client_id|node_id/);
+  });
+
+  it("only returns event details and session metadata for visible no-usage turns", async () => {
+    const rows = ["visible", "hidden"].map((id, i) => ({
+      session_id: id, event_id: 11 + i, kind: "no_usage", at, name: id, injection_chars: 40 + i,
+      ended: id + "-reason", tool_calls: 2, attribution: { payer: "user", account: "team" },
+    }));
+    const host = restricted({ listTurnUsage: async () => ({ total: 2, rows }) });
+    const result = await executeMcpTool(host, "list_turn_usage", period, caller);
+    expect(result.structuredContent?.sessions).toEqual({ visible: { name: "visible" } });
+    expect(result.structuredContent?.turns).toEqual([
+      expect.objectContaining({ session_id: "visible", event_id: 11, ended: "visible-reason", injection_chars: 40 }),
+      { session_id: null, event_id: null, at, kind: "no_usage", tool_calls: 2, payer: "user", account: "team" },
+    ]);
+  });
+});
