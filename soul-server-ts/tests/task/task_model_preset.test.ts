@@ -92,15 +92,22 @@ const kimiPreset: ModelPreset = {
   },
 };
 
+function catalogWith(
+  resolve: (id: string) => ModelPreset,
+  presetAliases: ModelCatalogConfig["preset_aliases"] = [],
+) {
+  return { resolve, snapshot: () => ({ preset_aliases: presetAliases }) as ModelCatalogConfig };
+}
+
 describe("task model preset runtime", () => {
   it("uses the recorded backend when the preset is missing and the catalog backend when available", () => {
     const claude = { ...agent, backend: "claude" as const };
     const task = makeTask({ modelPreset: "gemini", model: "gemini", recordedModelBackend: "antigravity" });
-    const missing = { resolve: () => { throw new UnknownModelPresetError("gemini"); } };
+    const missing = catalogWith(() => { throw new UnknownModelPresetError("gemini"); });
     expect(applyModelPresetRuntime(task, claude, missing)).toBe("preset_unavailable");
     expect(effectiveTaskBackend(task, claude)).toBe("antigravity");
     expect(task.modelPresetEnv).toBeUndefined();
-    expect(applyModelPresetRuntime(task, claude, { resolve: () => kimiPreset })).toBe("applied");
+    expect(applyModelPresetRuntime(task, claude, catalogWith(() => kimiPreset))).toBe("applied");
     expect(effectiveTaskBackend(task, claude)).toBe("claude");
     expect(task.modelPresetEnv).toEqual(kimiPreset.env);
   });
@@ -111,7 +118,7 @@ describe("task model preset runtime", () => {
     });
     const resolve = vi.fn().mockReturnValue(kimiPreset);
 
-    applyModelPresetRuntime(task, agent, { resolve });
+    applyModelPresetRuntime(task, agent, catalogWith(resolve));
 
     expect(resolve).toHaveBeenCalledWith("kimi-victor");
     expect(task).toMatchObject({
@@ -134,8 +141,8 @@ describe("task model preset runtime", () => {
     const defaultTask = makeTask();
     const legacyTask = makeTask({ model: "legacy-model" });
 
-    applyModelPresetRuntime(defaultTask, agent, { resolve });
-    applyModelPresetRuntime(legacyTask, agent, { resolve });
+    applyModelPresetRuntime(defaultTask, agent, catalogWith(resolve));
+    applyModelPresetRuntime(legacyTask, agent, catalogWith(resolve));
 
     expect(defaultTask).toMatchObject({
       modelPreset: "codex-sol",
@@ -161,7 +168,7 @@ describe("task model preset runtime", () => {
       model: "claude-opus-4-6",
     } satisfies ModelPreset);
 
-    applyModelPresetRuntime(task, aliasAgent!, { resolve });
+    applyModelPresetRuntime(task, aliasAgent!, catalogWith(resolve));
 
     expect(resolve).toHaveBeenCalledWith("claude-sigma");
     expect(task).toMatchObject({
@@ -181,7 +188,7 @@ describe("task model preset runtime", () => {
       throw new UnknownModelPresetError("removed-preset");
     });
 
-    expect(applyModelPresetRuntime(task, agent, { resolve })).toBe(
+    expect(applyModelPresetRuntime(task, agent, catalogWith(resolve))).toBe(
       "preset_unavailable",
     );
     expect(task).toMatchObject({
@@ -190,6 +197,32 @@ describe("task model preset runtime", () => {
     });
     expect(task.modelPresetBackend).toBeUndefined();
     expect(effectiveTaskBackend(task, agent)).toBe("codex");
+  });
+
+  it("replaces the stored model of a retired alias only when it matches retired_model", () => {
+    const target: ModelPreset = { id: "new-sol", label: "New Sol", backend: "codex", model: "gpt-new-sol" };
+    const aliases = [{ id: "old-sol", target: "new-sol", label: "Old Sol", retired_model: "gpt-old-sol" }];
+    const resolve = vi.fn((id: string) => {
+      if (id === "old-sol" || id === "new-sol") return target;
+      throw new UnknownModelPresetError(id);
+    });
+    const catalog = catalogWith(resolve, aliases);
+
+    const retired = makeTask({ modelPreset: "old-sol", model: "gpt-old-sol" });
+    expect(applyModelPresetRuntime(retired, agent, catalog)).toBe("applied");
+    expect(retired).toMatchObject({
+      modelPreset: "new-sol",
+      model: "gpt-new-sol",
+      modelPresetBackend: "codex",
+    });
+
+    const custom = makeTask({ modelPreset: "old-sol", model: "gpt-custom-sol" });
+    expect(applyModelPresetRuntime(custom, agent, catalog)).toBe("applied");
+    expect(custom).toMatchObject({
+      modelPreset: "new-sol",
+      model: "gpt-custom-sol",
+      modelPresetBackend: "codex",
+    });
   });
 });
 

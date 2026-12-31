@@ -58,7 +58,7 @@ describe("card tool guidance", () => {
   it("asks for a node name check instead of exposing an internal HTTP path", async () => {
     const cluster = {
       sessions: { router: { waitForNode: vi.fn().mockResolvedValue(undefined) } },
-      nodeAgentProfiles: { modelPresetProvider: { listForNode: () => undefined } },
+      nodeAgentProfiles: { modelPresetProvider: { listForNode: () => undefined, isRetiredPreset: () => false } },
     };
     const result = await call({ cluster }, "list_node_model_presets", { node_id: "no-such-node" });
     expect(result.isError).toBe(true);

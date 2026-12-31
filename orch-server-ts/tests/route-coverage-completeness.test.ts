@@ -248,6 +248,7 @@ function createAllOptInRouteApp() {
       ...inert,
       modelPresetProvider: {
         listForNode: () => [],
+        isRetiredPreset: () => false,
       },
     },
     agentContextOverviewRoutes: inert,
