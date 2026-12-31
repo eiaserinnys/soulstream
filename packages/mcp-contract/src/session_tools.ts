@@ -234,6 +234,9 @@ export const sessionTools = {
         "세션 하나 또는 기간의 턴별 사용량을 시간순으로 조회한다. kind는 complete, failed, no_usage다. input_tokens는 캐시를 포함한 턴 입력 합계다. first_call_input_tokens는 사용량 응답에 기록된 해당 턴의 첫 모델 호출 전체 입력 토큰 수다. 캐시를 포함하며 측정값이 없으면 생략한다. injection_chars는 주입 텍스트의 UTF-16 길이다. 비용은 정가 추정이다. 기간 전체 합계는 summarize_turn_usage로 본다.",
       annotations: { readOnlyHint: true },
       inputSchema: {
+        payer: z.string().trim().min(1).optional(),
+        group: z.string().trim().min(1).optional(),
+        account: z.string().trim().min(1).optional(),
         session_id: z.string().min(1).optional(),
         since: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시작 시각. 포함.").optional(),
         until: z.string().min(1).describe("오프셋이 명시된 ISO 8601 끝 시각. 제외. 생략하면 호출 시각.").optional(),
@@ -247,6 +250,9 @@ export const sessionTools = {
         "기간의 턴 사용량을 에이전트와 모델별로 요약한다. 해당 기간에 만들어진 세션에 한해 주입 글자 수와 측정된 첫 호출 전체 입력 토큰 통계를 제공한다. 턴별 결과는 list_turn_usage로 본다.",
       annotations: { readOnlyHint: true },
       inputSchema: {
+        payer: z.string().trim().min(1).optional(),
+        group: z.string().trim().min(1).optional(),
+        account: z.string().trim().min(1).optional(),
         since: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시작 시각. 포함."),
         until: z.string().min(1).describe("오프셋이 명시된 ISO 8601 끝 시각. 제외. 생략하면 호출 시각.").optional(),
       },

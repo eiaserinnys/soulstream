@@ -2,7 +2,7 @@ import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 export const settingsPages = [
   "audit_log", "contradictions", "access_explain", "session_review",
-  "card_dispatch", "summaries", "node_placement",
+  "card_dispatch", "summaries", "node_placement", "usage_view_all",
 ] as const;
 
 export type SettingsPage = typeof settingsPages[number];

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { UsageStatsDayDetail, UsageStatsOverview, UsageStatsPeriod, UsageStatsProvider } from "../../../../packages/wire-schema/src/session_statistics";
+import type { UsageFilters, UsageStatsDayDetail, UsageStatsOverview, UsageStatsPeriod, UsageStatsProvider } from "../../../../packages/wire-schema/src/session_statistics";
 import {
   usageStatsFilterKey,
   type UsageStatsLoadState,
@@ -30,11 +30,13 @@ function makeQuery(
   anchor: string,
   filter: UsageStatsFilter,
   projectId: string | null,
+  dimensions: UsageFilters,
 ): string {
   const params = new URLSearchParams({ period, anchor });
   if (filter.provider) params.set("provider", filter.provider);
   if (filter.kind === "model") params.set("model", filter.model);
   if (projectId) params.set("project_ids", projectId);
+  for (const [key,value] of Object.entries(dimensions)) if (value) params.set(key,value);
   return params.toString();
 }
 
@@ -57,6 +59,7 @@ export function useUsageStats({
   anchor,
   filter,
   projectId,
+  dimensions = {},
   selectedDate,
 }: {
   request: typeof fetch;
@@ -64,12 +67,13 @@ export function useUsageStats({
   anchor: string;
   filter: UsageStatsFilter;
   projectId: string | null;
+  dimensions?: UsageFilters;
   selectedDate: string | null;
 }) {
   const [retryCount, setRetryCount] = useState(0);
   const filterKey = usageStatsFilterKey(filter.kind, filter.provider, filter.model);
-  const queryKey = JSON.stringify([period, anchor, filterKey, projectId]);
-  const query = makeQuery(period, anchor, filter, projectId);
+  const queryKey = JSON.stringify([period, anchor, filterKey, projectId, dimensions]);
+  const query = makeQuery(period, anchor, filter, projectId, dimensions);
   const [overviewResult, setOverviewResult] = useState<ResourceState<UsageStatsOverview>>({
     key: "",
     retryCount: 0,

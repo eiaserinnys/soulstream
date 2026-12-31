@@ -276,6 +276,14 @@
     "empty": "権限の競合はありません。"
   },
   "stats": {
+    "payer": "負担者",
+    "group": "グループ",
+    "account": "アカウント",
+    "every": "すべて",
+    "historical": "マルチユーザー導入前",
+    "privateAccount": "個人アカウント",
+    "systemPayer": "システム",
+    "unavailableFilter": "利用不可",
     "week": "週間",
     "month": "月間",
     "all": "全期間",

@@ -1,3 +1,4 @@
+import { scopedUsage } from "./usage_access.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import { buildDailyDay, buildDailyOverview } from "./session_statistics_daily_merge.js";
@@ -11,6 +12,15 @@ import type { SessionStatisticsReadRequest, SessionStatisticsReadResult, Session
 
 /** Same shape as the event ingress warn sink: structured fields first, a sentence second. */
 export type SessionStatisticsWarnSink = (fields: Record<string, unknown>, message: string) => void;
+
+// Live slices and the background calculator are shared by all readers.
+function sharedInput(input: SessionStatisticsReadRequest, anchor: string): SessionStatisticsReadRequest {
+  return {
+    asOf: input.asOf, timezone: input.timezone, visibleFolders: input.visibleFolders,
+    day: null, query: { period: "all", anchor },
+    access: { restricted: false, allowedFolderIds: [] },
+  };
+}
 
 type LiveEntry = { value?: SessionStatisticsDailyState; refreshing?: Promise<SessionStatisticsDailyState> };
 
@@ -46,14 +56,14 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
   }
 
   protected override async loadOverview(input: SessionStatisticsReadRequest) {
-    const prepared = await this.prepare(input, "overview");
+    const prepared = scopedUsage(input.query, input.viewer) ? null : await this.prepare(input, "overview");
     return prepared === null ? super.loadOverview(input)
       : { ...buildDailyOverview(prepared.read, prepared.days, this.modelCatalog.snapshot()),
         ...(prepared.unpreparedDays ? { unprepared_days: prepared.unpreparedDays } : {}) };
   }
 
   protected override async loadDay(input: SessionStatisticsReadRequest & { day: string }) {
-    const prepared = await this.prepare(input, "day");
+    const prepared = scopedUsage(input.query, input.viewer) ? null : await this.prepare(input, "day");
     return prepared === null ? super.loadDay(input)
       : buildDailyDay(prepared.read, prepared.days, input.day, this.modelCatalog.snapshot());
   }
@@ -130,8 +140,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
     let entry = this.liveOverview.get(day);
     if (entry === undefined) { entry = {}; this.liveOverview.set(day, entry); }
     const target = entry;
-    const sliceInput = { ...input, day: null, query: { period: "all" as const, anchor: day },
-      access: { restricted: false, allowedFolderIds: [] } };
+    const sliceInput = sharedInput(input, day);
     const readSlice = () => repository.readOverviewSlice
       ? repository.readOverviewSlice(sliceInput, day)
       : repository.readSlice!(sliceInput, day);
@@ -158,12 +167,11 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
     const target = entry;
     if (target.value && Date.parse(target.value.asOf) > Date.parse(input.asOf)) {
       // Historical verification must not consume a snapshot from its future.
-      return repository.readSlice!({ ...input, query: { period: "all", anchor: day } }, day)
+      return repository.readSlice!(sharedInput(input, day), day)
         .then(read => createSessionStatisticsDailyState(read, day, this.modelCatalog.snapshot()));
     }
     if (!target.value || Date.parse(input.asOf) - Date.parse(target.value.asOf) >= 60_000) {
-      target.refreshing ??= repository.readSlice!({ ...input, day: null,
-        query: { period: "all", anchor: day }, access: { restricted: false, allowedFolderIds: [] } }, day)
+      target.refreshing ??= repository.readSlice!(sharedInput(input, day), day)
         .then(read => { const value = createSessionStatisticsDailyState(read, day, this.modelCatalog.snapshot());
           target.value = value; return value; })
         .finally(() => { target.refreshing = undefined; });
@@ -181,7 +189,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
       let computed = false;
       try {
         computed = await calculateSessionStatisticsDay(await this.dailyRepositoryProvider(), {
-          ...input, day: null, asOf: this.now().toISOString(),
+          ...sharedInput(input, input.query.anchor), asOf: this.now().toISOString(),
         }, this.modelCatalog.snapshot(), quiet, error => this.reportFailure("probe", error), this.warn);
       } catch (error) { this.reportFailure("tick", error); }
       if (!this.closed) {

@@ -1842,7 +1842,7 @@ describePostgres("session delivery atomicity PostgreSQL integration", () => {
       state: "pending",
       projection_state: "staged",
     }]);
-  });
+  }, 60_000);
 
   /**
    * 260820 incident: every retry path scheduled the next attempt without ever

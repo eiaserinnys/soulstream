@@ -1,3 +1,6 @@
+import { usagePredicate, usageViewer, type UsageViewer } from "../../usage/usage_access.js";
+import type { UsageFilters } from "@soulstream/wire-schema/session-statistics";
+import type { LivePostgresSql } from "../../runtime/live_db_sql.js";
 import type { ModelCatalogSource } from "../../model/model_catalog_source.js";
 import type { SqlClient } from "../control_plane_types.js";
 import { readSubagentUsage, subagentRollupFields } from "./turn_usage_subagent_reader.js";
@@ -7,7 +10,19 @@ import {
   type TurnSubagentModelUsage,
 } from "./turn_usage_subagents.js";
 
-export interface TurnUsageQuery {
+interface TurnUsageAccess extends UsageFilters {
+  viewerEmail?: string;
+  requireUsageViewer?: boolean;
+}
+
+async function resolveTurnUsageViewer(sql: SqlClient, query: TurnUsageAccess) {
+  const viewer = query.viewerEmail ? await usageViewer(sql as unknown as LivePostgresSql, query.viewerEmail) : undefined;
+  // With multi-user off, an absent viewer would otherwise mean installation-wide access.
+  if (query.requireUsageViewer && !viewer) throw new Error("Usage access denied");
+  return viewer;
+}
+
+export interface TurnUsageQuery extends TurnUsageAccess {
   sessionId?: string;
   since?: Date;
   until: Date;
@@ -15,12 +30,13 @@ export interface TurnUsageQuery {
   limit: number;
 }
 
-export interface TurnUsageSummaryQuery {
+export interface TurnUsageSummaryQuery extends TurnUsageAccess {
   since: Date;
   until: Date;
 }
 
 export interface TurnUsageRow {
+  attribution?: {payer: string; account: string | null; account_kind: string | null};
   session_id: string;
   event_id: number;
   at: Date;
@@ -75,7 +91,7 @@ export interface TurnUsageSessionRow {
   subagent_models?: TurnSubagentModelUsage[];
 }
 
-type TurnUsageScope = {
+type TurnUsageScope = UsageFilters & {
   sessionId?: string;
   since?: Date;
   until?: Date;
@@ -133,6 +149,7 @@ type TurnUsageSummarySqlRow = Omit<TurnUsageSessionRow,
   | "subagent_cost_usd"
   | "subagent_models"
 > & {
+  event_ids: string[];
   turns: string | number;
   turns_without_usage: string | number;
   input_tokens: string | number | null;
@@ -149,7 +166,8 @@ export async function listTurnUsage(
   query: TurnUsageQuery,
   catalog?: ModelCatalogSource,
 ): Promise<{ rows: TurnUsageRow[]; total: number }> {
-  const ctes = createTurnUsageCtes(sql, query);
+  const viewer = await resolveTurnUsageViewer(sql, query);
+  const ctes = createTurnUsageCtes(sql, query, viewer);
   const rawRows = await sql<TurnUsageListSqlRow[]>`
     ${ctes}, page AS MATERIALIZED (
       SELECT t.*, count(*) OVER ()::bigint AS total_count
@@ -172,7 +190,7 @@ export async function listTurnUsage(
     SELECT
       t.session_id,
       t.event_id,
-      t.at,
+      t.at, t.attribution,
       t.kind,
       t.model,
       t.input_tokens,
@@ -242,6 +260,7 @@ export async function listTurnUsage(
     event_id: Number(row.event_id),
     at: row.at,
     kind: row.kind,
+    ...(row.attribution && {attribution: row.attribution}),
     ...optionalString("model", row.model),
     ...optionalNumber("input_tokens", row.input_tokens),
     ...optionalNumber("cached_input_tokens", row.cached_input_tokens),
@@ -299,7 +318,8 @@ async function runTurnUsageSummary(
   query: TurnUsageSummaryQuery,
   catalog?: ModelCatalogSource,
 ): Promise<TurnUsageSessionRow[]> {
-  const ctes = createTurnUsageCtes(sql, query);
+  const viewer = await resolveTurnUsageViewer(sql, query);
+  const ctes = createTurnUsageCtes(sql, query, viewer);
   const rows = await sql<TurnUsageSummarySqlRow[]>`
     ${ctes}, manifest_pick AS MATERIALIZED (
       SELECT DISTINCT ON (session_id) session_id, id
@@ -309,6 +329,7 @@ async function runTurnUsageSummary(
     )
     SELECT
       grouped.session_id,
+      grouped.event_ids,
       grouped.turns,
       grouped.turns_without_usage,
       grouped.input_tokens,
@@ -329,6 +350,7 @@ async function runTurnUsageSummary(
     FROM (
       SELECT
         session_id,
+        array_agg(event_id::text) AS event_ids,
         count(*) FILTER (WHERE kind <> 'no_usage')::integer AS turns,
         count(*) FILTER (WHERE kind = 'no_usage')::integer AS turns_without_usage,
         sum(input_tokens) AS input_tokens,
@@ -341,14 +363,14 @@ async function runTurnUsageSummary(
     ) grouped
     LEFT JOIN (
       SELECT DISTINCT ON (session_id) session_id, model
-      FROM usage_rec
+      FROM turn_rows
       WHERE model IS NOT NULL
-      ORDER BY session_id, created_at, id
+      ORDER BY session_id, at, event_id
     ) model USING (session_id)
     LEFT JOIN (
       SELECT DISTINCT ON (session_id) session_id, first_call_input_tokens
-      FROM usage_rec
-      ORDER BY session_id, created_at, id
+      FROM turn_rows WHERE kind <> 'no_usage'
+      ORDER BY session_id, at, event_id
     ) first_usage USING (session_id)
     LEFT JOIN sessions s ON s.session_id = grouped.session_id
     LEFT JOIN manifest_pick mp ON mp.session_id = grouped.session_id
@@ -379,19 +401,20 @@ async function runTurnUsageSummary(
     since: query.since,
     until: query.until,
   }, "summary", catalog);
-  return mapped.map((row) => {
+  return mapped.map((row,index) => {
+    const selected = new Set(rows[index]!.event_ids.map(Number));
     const sessionUsage = subagentUsage.get(row.session_id);
     if (!sessionUsage) return row;
     const rollup = aggregateSubagentRollups(
       [...sessionUsage.rollups]
-        .filter(([eventId]) => !sessionUsage.anchorEventIds.has(eventId))
+        .filter(([eventId]) => selected.has(eventId) && !sessionUsage.anchorEventIds.has(eventId))
         .map(([, value]) => value),
     );
     return rollup ? { ...row, ...subagentRollupFields(rollup) } : row;
   });
 }
 
-function createTurnUsageCtes(sql: SqlClient, scope: TurnUsageScope) {
+function createTurnUsageCtes(sql: SqlClient, scope: TurnUsageScope, viewer?: UsageViewer) {
   const conditions = sql`
     ${scope.since ? sql`AND created_at >= ${scope.since}` : sql``}
     ${scope.until ? sql`AND created_at < ${scope.until}` : sql``}
@@ -467,7 +490,7 @@ function createTurnUsageCtes(sql: SqlClient, scope: TurnUsageScope) {
       WHERE s.is_user
         AND (s.next_is_user IS NULL OR s.next_is_user)
         AND (s.next_user_id IS NOT NULL OR en.max_end_id > s.id)
-    ), turn_rows AS (
+    ), all_turns AS (
       SELECT
         session_id,
         id AS event_id,
@@ -499,6 +522,18 @@ function createTurnUsageCtes(sql: SqlClient, scope: TurnUsageScope) {
         NULL::numeric AS first_call_cached_tokens,
         next_user_id
       FROM no_usage
+    ), turn_rows AS (
+      SELECT t.*, jsonb_build_object(
+        'payer',COALESCE(f.payer_id,f.payer_kind,'before multi-user'),
+        'account_kind', f.account_kind,
+        'account', CASE WHEN f.account_kind='personal' AND f.payer_id IS DISTINCT FROM ${viewer?.id ?? null}::text
+          THEN 'personal account' ELSE f.account_id END
+      ) AS attribution
+      FROM all_turns t LEFT JOIN LATERAL (
+        SELECT payer_kind, payer_id, account_kind, account_id FROM session_statistics_facts
+        WHERE session_id=t.session_id AND event_id=t.event_id ORDER BY part_key LIMIT 1
+      ) f ON true
+      WHERE ${usagePredicate(sql, scope, viewer) as ReturnType<typeof sql>}
     )
   `;
 }

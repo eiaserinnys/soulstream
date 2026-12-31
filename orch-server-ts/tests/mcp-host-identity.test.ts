@@ -4,6 +4,24 @@ import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import * as executor from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
+it.each(["list_turn_usage", "summarize_turn_usage"])("denies %s to restricted sessions on a paired node", async tool => {
+  const app = Fastify();
+  registerMcpHostRoutes(app, {
+    authBearerToken: "service",
+    nodeCredentials: { resolve: (node_id: string) => ({ node_id }) },
+    cluster: { readSession: async () => ({ node_id: "local", agent_id: "worker" }) },
+    resolveSessionOwner: async () => ({ ownerEmail: "reader@example.com", callerInfo: {}, access: {restricted:true} }),
+  } as unknown as McpHostOptions);
+  try {
+    const response = await app.inject({
+      method: "POST", url: "/api/mcp/host/" + tool, headers: { authorization: "Bearer local" },
+      payload: { args: {}, context: {principal:"internal", node_id:"local", caller_session_id:"s"} },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.body).toContain("restricted sessions");
+  } finally { await app.close(); }
+});
+
 it("binds the paired node and ignores caller claims", async () => {
   const app = Fastify();
   const execute = vi.spyOn(executor, "executeMcpTool").mockResolvedValue({ content: [] });

@@ -73,8 +73,10 @@ const INLINE_SYNTHETIC_TERMINAL_VARIANTS = TERMINAL_VARIANTS.filter(
 
 describePostgres("Claude background delivery PostgreSQL integration", () => {
   let harness: FullSchemaPostgresHarness;
+  let harnessCleanedUp = false;
 
   beforeAll(async () => {
+    harnessCleanedUp = false;
     harness = await createFullSchemaPostgresHarness();
   }, 45_000);
 
@@ -91,6 +93,7 @@ describePostgres("Claude background delivery PostgreSQL integration", () => {
   });
 
   afterAll(async () => {
+    harnessCleanedUp = true;
     await harness.cleanup();
   });
 
@@ -441,10 +444,22 @@ describePostgres("Claude background delivery PostgreSQL integration", () => {
         await runtimeV2Catalog(reapplied, reappliedSchema),
       );
     } finally {
-      await harness.sql.unsafe(`DROP SCHEMA IF EXISTS ${freshSchema} CASCADE`);
-      await harness.sql.unsafe(`DROP SCHEMA IF EXISTS ${reappliedSchema} CASCADE`);
+      if (!harnessCleanedUp) {
+        const failures: unknown[] = [];
+        for (const schema of [freshSchema, reappliedSchema]) {
+          try {
+            await harness.sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+          } catch (error) {
+            const code = (error as { code?: string }).code;
+            if (code !== "CONNECTION_ENDED" && code !== "CONNECTION_CLOSED") {
+              failures.push(error);
+            }
+          }
+        }
+        if (failures.length > 0) throw failures[0];
+      }
     }
-  });
+  }, 60_000);
 });
 
 function makeLifecycle(sql: SqlClient): ClaudeBackgroundTaskLifecycle {

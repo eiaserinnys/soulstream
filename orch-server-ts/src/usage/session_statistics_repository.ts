@@ -1,4 +1,5 @@
 import { summaryViewer } from "../session/session_resource_access.js";
+import { scopedUsage, usageOptions } from "./usage_access.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
 import { zonedDate } from "./system_timezone.js";
@@ -152,7 +153,9 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
             recordedAtFrom: period.recordedAtFrom,
             recordedAtBefore: period.recordedAtBefore,
           },
-          { asOf: input.asOf, readPurpose },
+          { asOf: input.asOf, readPurpose, ...(scopedUsage(input.query, input.viewer) && {
+            usageScope: {query: input.query, viewer: input.viewer}
+          }) },
         );
         costDecimals = await readSelectedCostDecimals(
           transaction,
@@ -168,6 +171,11 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
       }
 
       return {
+        hiddenSessions: input.viewer && input.access.restricted
+          ? new Set(sessions.filter(session => session.projectId === null).map(session => session.sessionId))
+          : undefined,
+        attribution: input.viewer && input.day === null
+          ? await usageOptions(transaction, input.viewer, period.recordedAtFrom, period.recordedAtBefore) : undefined,
         query: input.query,
         asOf: input.asOf,
         range: period.range,
@@ -190,13 +198,19 @@ async function readAuthorizedSessions(
   const viewer = summaryViewer(input.access);
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
   if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
+  const payer = input.viewer && !input.viewer.all ? input.viewer.id : input.query.payer;
+  const matchesPayer = !payer ? true : sql`session_id IN (
+    SELECT session_id FROM session_statistics_facts f WHERE ${payer === "system" ? sql`payer_kind='system'`
+      : payer === "before multi-user" ? sql`payer_kind IS NULL` : sql`payer_kind='user' AND payer_id=${payer}`}
+  )`;
   const rows = await sql<readonly SessionSqlRow[]>`
     WITH authorized_sessions AS (
       SELECT session_id, folder_id, card_id
       FROM sessions
-      WHERE (NOT ${input.access.restricted}
+      WHERE (NOT ${input.access.restricted && !input.viewer}
         OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
       AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
+      AND ${matchesPayer}
     )
     SELECT s.session_id, s.folder_id, s.card_id,
       card.folder_id AS card_folder_id
@@ -271,10 +285,16 @@ async function readAuthorizedEarliest(
   const viewer = summaryViewer(input.access);
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
   if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
-  const rows = await sql<readonly EarliestSqlRow[]>`
+  const rows = input.viewer && !input.viewer.all ? await sql<readonly EarliestSqlRow[]>`
+    SELECT min(f.recorded_at) AS earliest_created_at FROM session_statistics_facts f
+    JOIN sessions s ON s.session_id = f.session_id
+    WHERE f.payer_kind='user' AND f.payer_id=${input.viewer.id} AND f.fact_kind='usage'
+      AND (${viewer ?? null}::text IS NULL OR NOT s.summary_run OR s.agent_owner_user_id::text = ${viewer ?? null})
+      AND f.recorded_at < ${input.asOf}::timestamptz
+  ` : await sql<readonly EarliestSqlRow[]>`
     SELECT min(created_at) AS earliest_created_at
     FROM sessions
-    WHERE (NOT ${input.access.restricted}
+    WHERE (NOT ${input.access.restricted && !input.viewer}
       OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
       AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
       AND created_at < ${input.asOf}::timestamptz

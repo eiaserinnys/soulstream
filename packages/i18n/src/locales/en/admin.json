@@ -276,6 +276,14 @@
     "empty": "No permission contradictions."
   },
   "stats": {
+    "payer": "Payer",
+    "group": "Group",
+    "account": "Account",
+    "every": "All",
+    "historical": "before multi-user",
+    "privateAccount": "personal account",
+    "systemPayer": "System",
+    "unavailableFilter": "Unavailable",
     "week": "Week",
     "month": "Month",
     "all": "All time",
