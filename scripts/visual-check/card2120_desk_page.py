@@ -146,12 +146,62 @@ def settled(page):
     page.wait_for_function(IMAGES_READY)
 
 
+def appearance_for_theme(theme):
+    if theme == "dark":
+        return "dark"
+    if theme in ("light", "solarized-light"):
+        return "solarized-light"
+    raise ValueError(f"unsupported theme: {theme!r}")
+
+
+def preferences_route(ctx, *, email=EMAIL, base_preferences=None):
+    appearance = appearance_for_theme(ctx["theme"])
+    prefs = {"appearance": appearance, "wallpaper": {"mode": "bokeh"}, "language": "ko"}
+    if base_preferences:
+        prefs.update(base_preferences)
+    prefs["appearance"] = appearance
+
+    def handle(route):
+        if route.request.method == "PUT":
+            prefs.update(route.request.post_data_json or {})
+        return route.fulfill(json={"email": email, "preferences": dict(prefs), "hasBackground": False,
+                                   "backgroundUrl": None, "updatedAt": None})
+
+    return handle
+
+
+def assert_skin(page, ctx, *, require_index_design=True, surface_selector=None, timeout=10000):
+    appearance = appearance_for_theme(ctx["theme"])
+    dark = "true" if appearance == "dark" else "false"
+    light = "false" if appearance == "dark" else "true"
+    conditions = [
+        f"h.classList.contains('dark') === {dark}",
+        f"h.hasAttribute('data-solarized-light') === {light}",
+    ]
+    if require_index_design:
+        conditions.append("h.dataset.design === 'index' && h.dataset.look === 'obsidian'")
+    if surface_selector:
+        bright = "avg >= 180" if appearance != "dark" else "avg <= 60"
+        conditions.append(
+            "(() => { const el = document.querySelector(" + json.dumps(surface_selector) + ");"
+            " if (!el) return false;"
+            " const rgb = getComputedStyle(el).backgroundColor.match(/\\d+/g);"
+            " if (!rgb || rgb.length < 3) return false;"
+            " const avg = (Number(rgb[0]) + Number(rgb[1]) + Number(rgb[2])) / 3;"
+            f" return {bright}; }})()"
+        )
+    page.wait_for_function("() => { const h = document.documentElement; return " + " && ".join(conditions) + "; }",
+                           timeout=timeout)
+
+
 def prepare(page, ctx, cards, unread, width):
+    appearance = appearance_for_theme(ctx["theme"])
     fake = DeskFake(cards)
+    fake.preferences["appearance"] = appearance
     resize(page, width)
     seen = {card["id"]: ago(0) for card in cards if card["id"] not in unread}
     storage = {
-        "soul-dashboard-theme": ctx["theme"], "ls.webglGlass": "0", "soul-language": "ko",
+        "soul-dashboard-theme": appearance, "ls.webglGlass": "0", "soul-language": "ko",
         "soulstream-pas-device:" + EMAIL: json.dumps({"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": False,
                                                       "weeklyUsageNodeSelection": None}),
         "soulstream:card-status-seen:v1:" + EMAIL: json.dumps({"baseline": "2020-01-01T00:00:00.000Z", "seen": seen}),
@@ -171,6 +221,7 @@ def open_pas(page, ctx, cards=None, unread=UNREAD, width=None):
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
     expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
     expect(page.get_by_text("지금 진행 중인 카드 상황을 알려 줘.")).to_be_visible()
+    assert_skin(page, ctx, require_index_design=False)
     page.evaluate("() => document.fonts.ready")
     page.wait_for_function(IMAGES_READY)
     if width >= 1180:
@@ -203,6 +254,7 @@ def open_dashboard(page, ctx, cards):
     fake = prepare(page, ctx, cards, UNREAD, ctx["width"])
     page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded")
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
+    assert_skin(page, ctx)
     page.locator('.v3-card-board [data-card-id="desk-2120"] .v3-postit-open').click()
     settled(page)
     expect(detail(page).get_by_test_id("card-now-panel")).to_have_count(0)
