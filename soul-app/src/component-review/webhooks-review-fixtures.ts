@@ -82,11 +82,13 @@ const initialDeliveries = (): DeliveryDto[] => [
 ];
 const currentDeliveries = () => { deliveryStore ??= initialDeliveries(); return deliveryStore; };
 
-const requestStore = (): InboundRequestDto[] => [
+const replayedRequests = new Set<string>();
+const initialRequests = (): InboundRequestDto[] => [
   { request_id: 'req_01HZSAMPLE000000000000001', status: 'accepted', session: { state: 'idle' }, received_at: ago(2 * minute) },
   { request_id: 'req_01HZSAMPLE000000000000002', status: 'processing', session: { state: 'running' }, received_at: ago(20 * minute) },
   { request_id: 'req_01HZSAMPLE000000000000003', status: 'completed', session: { state: 'idle' }, received_at: ago(3 * hour) },
-  { request_id: 'req_01HZSAMPLE000000000000004', status: 'failed', session: { state: 'error' }, received_at: ago(26 * hour) },
+  { request_id: 'req_01HZSAMPLE000000000000004', status: 'failed', session: { state: 'error' }, received_at: ago(26 * hour),
+    last_error: 'Execution admission failed and running transition compensation failed.', can_replay: true },
   { request_id: 'req_01HZSAMPLE000000000000005', status: 'processing', session: { state: 'idle' }, received_at: ago(3 * day) },
   { request_id: `req_01HZSAMPLE${'0'.repeat(80)}6`, status: 'completed', session: { state: 'idle' }, received_at: ago(400 * day) },
   { request_id: 'req_01HZSAMPLE000000000000007', status: 'filtered', session: { state: 'idle' }, received_at: ago(401 * day) },
@@ -167,7 +169,14 @@ export const webhooksFixtures = {
     if (is('requests-error') && once('requests')) throw failure(503, { detail: 'unavailable' });
     if (is('requests-loading')) return never();
     if (is('requests-empty')) return [];
-    return requestStore();
+    return initialRequests().map(request => replayedRequests.has(request.request_id)
+      ? { ...request, status: 'accepted', last_error: undefined, can_replay: undefined }
+      : request);
+  },
+  replayInboundWebhookRequest: async (_id: string, requestId: string): Promise<void> => {
+    if (!initialRequests().some(request => request.request_id === requestId && request.can_replay)
+      || replayedRequests.has(requestId)) throw failure(409, { detail: 'replay unavailable' });
+    replayedRequests.add(requestId);
   },
   revokeInboundWebhook: async (id: string): Promise<void> => {
     if (is('revoke-error')) throw failure(500, { detail: 'unavailable' });

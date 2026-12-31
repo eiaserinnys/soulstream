@@ -248,10 +248,10 @@ export class TaskDeliveryTurnReceipt {
         continue;
       }
       if (queuedForNextTurn(task, receipt.intervention)) continue;
-      if (receipt.accountWaitReason && !receipt.recordAttempted &&
+      if (receipt.accountWaitReason && !receipt.recordAttempted) {
         await this.consumption.deferWebhookBeforeTurn(
           task, receipt.intervention, receipt.accountWaitReason, "before_model",
-        )) {
+        );
         receipt.carried = true;
         continue;
       }
@@ -261,6 +261,10 @@ export class TaskDeliveryTurnReceipt {
         "delivery turn ended without a consumption receipt",
       );
     }
+  }
+
+  hasUnstartedWebhook(): boolean {
+    return this.receipts.some(receipt => receipt.accountWaitReason !== undefined && !receipt.recordAttempted);
   }
 
   /**

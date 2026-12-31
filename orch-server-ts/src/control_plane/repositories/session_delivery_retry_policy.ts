@@ -83,6 +83,9 @@ export function deliveryRetryOrDeadLetterSet(
     (source = 'external'
       AND payload #>> '{caller_info,transport}' IS NOT DISTINCT FROM 'webhook'
       AND target_receipt_id IS NULL
+      AND last_error IS DISTINCT FROM 'runner_receipt_unknown'
+      AND dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
+      AND ${input.reason !== "runner_receipt_unknown"}
       AND (dispatching_at IS NULL OR ${input.provenBeforeModel === true}))
   ` : sql`FALSE`;
   const exhausted = sql`(NOT (${waiting}) AND ${budgetExhausted})`;

@@ -13,6 +13,8 @@ import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { deliveryRetryOrDeadLetterSet } from "../src/control_plane/repositories/session_delivery_retry_policy.js";
 import { replayPendingImmediateDeliveriesForNode } from "../src/production.js";
+import { settleInterventionDelivery } from "../src/session/session_action_command_delivery.js";
+import { TaskDeliveryLedgerGate } from "../../soul-server-ts/src/task/task_delivery_ledger_gate.js";
 import {
   ExternalAccessGrantRepository,
 } from "../src/external_access/external_access_grant_repository.js";
@@ -568,6 +570,67 @@ describe("inbound webhook management", () => {
     }
   });
 
+  it.each(["worker", "deferred acknowledgement"])("fences unknown webhook handoff from the %s path", async (path) => {
+    const { app, service } = createManagementApp();
+    const repository = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
+    const gate = new TaskDeliveryLedgerGate(true, repository);
+    try {
+      const grant = (await issueRequest(app, {
+        target_session_id: TARGET_SESSION, label: "Unknown handoff", auth_mode: "key",
+      })).json();
+      const post = () => receiveKey(app, grant.id, grant.secret, '{"text":"notice"}', { "idempotency-key": "unknown" });
+      expect((await post()).statusCode).toBe(202);
+      await service.settleDispatches();
+      const [receipt] = await harness.sql<{ delivery_id: string }[]>`
+        SELECT delivery_id FROM external_input_receipts WHERE grant_id = ${grant.id}
+      `;
+      const deliveryId = receipt!.delivery_id;
+      const claimed = (await repository.claimAttemptForTarget(deliveryId, TARGET_SESSION, "unknown-token"))!;
+      if (path === "worker") {
+        const admission = await gate.beginDispatch({ kind: "admitted", deliveryId, row: claimed });
+        await gate.recordResult(admission, { delivered: null, reason: "verdict_unknown", consumeWhen: null });
+      } else {
+        await settleInterventionDelivery({
+          verdict: { deferredAck: { status: "ok", outcome: "unknown", delivered: null } as never },
+          preClaim: { repository, deliveryId, attemptToken: "unknown-token" },
+          agentSessionId: TARGET_SESSION, deliveryId, detached: false, warn: () => {},
+        });
+      }
+      await expect(repository.get(deliveryId)).resolves.toMatchObject({
+        aggregate_state: "dead_letter", last_error: "runner_receipt_unknown",
+        queued_at: null, dispatching_at: null,
+      });
+      const [history] = (await requestsRequest(app, grant.id)).json().items;
+      expect(history).toMatchObject({ request_id: "unknown", status: "failed", last_error: "runner_receipt_unknown" });
+      expect(history).not.toHaveProperty("can_replay");
+      expect((await app.inject({
+        method: "POST", url: `/api/webhooks/inbound/${grant.id}/requests/replay`,
+        headers: { "x-user-email": OWNER_EMAIL }, payload: { request_id: "unknown" },
+      })).statusCode).toBe(409);
+      expect((await post()).json()).toMatchObject({ request_id: "unknown" });
+      await service.settleDispatches();
+      expect(dispatched).toHaveLength(1);
+      const duplicate = dispatched.at(-1)!.body;
+      await expect(gate.admit({
+        agentSessionId: TARGET_SESSION, text: String(duplicate.text), user: String(duplicate.user),
+        callerInfo: duplicate.caller_info as never, context: duplicate.context_items as never,
+        source: "external", deliveryId, deliveryIntent: "human_live_steer",
+        completionId: String(duplicate.completion_id), relationKey: String(duplicate.relation_key),
+        deliveryCreatedAt: String(duplicate.created_at),
+      })).resolves.toMatchObject({ kind: "suppressed", reason: "delivery_dead_letter" });
+      await harness.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+      const send = vi.fn();
+      await replayPendingImmediateDeliveriesForNode({
+        nodeId: "node-1", connectionId: "fixture", deliveries: repository,
+        sessionRouter: { routeExistingSessionPendingCommand: vi.fn() } as never,
+        sessionBridge: { sendPendingCommand: send } as never, warn: () => {},
+      });
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
   it("shows a genuinely exhausted notice and only replays it with no worker receipt", async () => {
     const { app, service } = createManagementApp();
     const repository = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
@@ -623,7 +686,15 @@ describe("inbound webhook management", () => {
       expect((await replay()).statusCode).toBe(409);
       expect((await requestsRequest(app, grant.id)).json().items[0]).not.toHaveProperty("can_replay");
       await harness.sql`
-        UPDATE session_deliveries SET queued_at = NULL WHERE delivery_id = ${deliveryId}
+        UPDATE session_deliveries SET queued_at = NULL, target_session_id = NULL
+        WHERE delivery_id = ${deliveryId}
+      `;
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toMatchObject({
+        status: "failed", last_error: "execution admission failed",
+      });
+      expect((await requestsRequest(app, grant.id)).json().items[0]).not.toHaveProperty("can_replay");
+      await harness.sql`
+        UPDATE session_deliveries SET target_session_id = ${TARGET_SESSION} WHERE delivery_id = ${deliveryId}
       `;
       await harness.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
       expect((await Promise.all([replay(), replay()])).map(result => result.statusCode).sort())

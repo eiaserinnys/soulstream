@@ -159,6 +159,7 @@ export type NodeSessionUpdatedEvent = {
   committedIngress?: true;
   /** Freshly applied effect only. Replays also carry canonical session state. */
   appliedEventId?: number;
+  waitingForWebhookRetry?: true;
   /** Fresh activity only. Keep sender identity out of the shared session payload. */
   activity?: { eventId: number; body: string; actorEmail?: string };
 };

@@ -30,7 +30,7 @@ import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeCodexEngine } from "../helpers/task_fixture.js";
+import { makeCodexEngine, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -102,8 +102,16 @@ function stubAdvertisedPresets(): void {
   )));
 }
 
-function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
+function limitEngine(backendId: EnginePort["backendId"], refusedWebhook = false): EnginePort {
   return makeCodexEngine(async function* () {
+    if (refusedWebhook) {
+      yield {
+        type: "error", error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account refused the input", fatal: true, account_input_not_sent: true,
+        timestamp: 1,
+      } as SSEEventPayload;
+      throw new Error("Claude account refused the input");
+    }
     const mapper = new AntigravityEventMapper("quota-turn");
     mapper.accept({ event: "result", result: {
       status: "ERROR",
@@ -230,7 +238,7 @@ function makeResumeScheduleRuntime(
   return { db, service, getSchedule: () => schedule };
 }
 
-function makeHarness(task: Task) {
+function makeHarness(task: Task, refusedWebhook = false) {
   const persistenceDouble = makeEventPersistenceTestDouble();
   const modelCatalog = makeModelCatalog();
   const db = {
@@ -258,12 +266,13 @@ function makeHarness(task: Task) {
   const notify = vi.fn(async () => undefined);
   const contextBuilder = makeContextBuilder();
   const requestedBackends: Array<string | undefined> = [];
+  const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
   // 첫 실행은 한도로 끝나고, 이어 받은 세대는 결과를 낸다.
   const executor = makeTaskExecutor({
     engineFactory: (_profile, backend) => {
       requestedBackends.push(backend);
       return requestedBackends.length === 1
-        ? limitEngine(backend ?? "antigravity")
+        ? limitEngine(backend ?? "antigravity", refusedWebhook)
         : completingEngine(backend ?? "claude", "native-next");
     },
     db,
@@ -272,6 +281,7 @@ function makeHarness(task: Task) {
     logger,
     contextBuilder: contextBuilder as never,
     completionNotifier: { notify } as unknown as CompletionNotifier,
+    deliveryConsumptionRecorder: delivery,
     modelCatalog,
     sessionMutations: { setModelSelection: vi.fn(async () => undefined) },
     sessionModelFallbackRuntime: {
@@ -294,6 +304,7 @@ function makeHarness(task: Task) {
     notify,
     contextBuilder,
     requestedBackends,
+    delivery,
   };
 }
 
@@ -312,6 +323,22 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
+  it("leaves a refused webhook with the delivery queue after choosing a fallback", async () => {
+    stubAdvertisedPresets();
+    const task = makeTask();
+    task.interventionQueue.push({
+      text: "webhook notice", user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook" },
+      deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
+    });
+    const harness = makeHarness(task, true);
+    await run(harness, task);
+    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("claude-sigma");
+    expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+    expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
+    expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    expect(harness.notify).not.toHaveBeenCalled();
+  });
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
     const task = makeTask("codex-6.1-quebec");
     task.codexThreadId = "native-old";

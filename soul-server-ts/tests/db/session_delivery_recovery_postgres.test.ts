@@ -17,6 +17,11 @@ import { UNSUPPORTED_BACKEND_REASON } from
   "../../src/engine/claude_delivery_transcript_receipt.js";
 import { TaskDeliveryLedgerGate } from
   "../../src/task/task_delivery_ledger_gate.js";
+import { TaskDeliveryConsumption } from "../../src/task/task_delivery_consumption.js";
+import { TaskDeliveryTurnReceipt } from "../../src/task/task_delivery_turn_receipt.js";
+import { PersistenceHostRequestError } from "../../src/control_plane/persistence_host_transport.js";
+import type { SSEEventPayload } from "../../src/engine/protocol.js";
+import pino from "pino";
 import { TaskExecutorFinalizer } from
   "../../src/task/task_executor_finalizer.js";
 import { TaskInterventionRoute } from
@@ -66,6 +71,98 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
   afterAll(async () => {
     await harness.cleanup();
   });
+
+  it.each(["ack withheld", "requeue response lost", "old host"])(
+    "settles a proven webhook refusal on the pre-dispatched path with %s",
+    async (scenario) => {
+      const deliveryId = "refused-webhook";
+      const request = {
+        agentSessionId: "caller-session", text: "webhook notice", user: "",
+        callerInfo: { source: "external", transport: "webhook" },
+        source: "external", deliveryIntent: "human_live_steer" as const,
+        deliveryId, completionId: "refusal-completion", relationKey: "refusal-relation",
+      };
+      const canonical = buildCanonicalDeliveryPayload(request);
+      await repository.register({
+        deliveryId, targetSessionId: request.agentSessionId, source: request.source,
+        intent: request.deliveryIntent, relationKey: request.relationKey, completionId: request.completionId,
+        payload: canonical.payload, payloadHash: canonical.payloadHash, createdAt: new Date(),
+      });
+      await harness.sql`UPDATE session_deliveries SET created_at = NOW() - INTERVAL '2 days',
+        attempt_count = 15 WHERE delivery_id = ${deliveryId}`;
+      const defer = repository.deferUnstartedWebhook.bind(repository);
+      const legacyRetry = vi.spyOn(repository, "retryDeliveryAttempt");
+      const markUncertain = vi.spyOn(repository, "markUncertain");
+      const refusal = vi.spyOn(repository, "deferUnstartedWebhook").mockImplementationOnce(async (...args) => {
+        if (scenario === "old host") {
+          throw new PersistenceHostRequestError("session-deliveries", "defer_unstarted_webhook", "unknown operation", 404);
+        }
+        const result = await defer(...args);
+        if (scenario === "requeue response lost") throw new Error("connection closed after commit");
+        return result;
+      });
+      try {
+        const gate = new TaskDeliveryLedgerGate(true, repository);
+        const consumption = new TaskDeliveryConsumption(gate, pino({ level: "silent" }));
+        const task: Task = {
+          agentSessionId: request.agentSessionId, status: "completed", prompt: "",
+          createdAt: new Date(), lastEventId: 42, lastReadEventId: 0, interventionQueue: [],
+        };
+        const route = new TaskInterventionRoute({
+          getTask: () => task, loadEvictedTask: async () => null, rememberTask: () => {},
+          runningInterventionTransition: { deliver: vi.fn(), queueOnly: vi.fn() },
+          autoResumeTransition: { async resume(resumed, message, start, options) {
+            await options?.afterRunningTransition?.();
+            enqueueInterventionOnce(resumed, message);
+            start(resumed);
+            return { autoResumed: true };
+          } },
+          deliveryLedgerGate: gate,
+        });
+        const start = vi.fn();
+        const dispatch = async (token: string) => {
+          const claim = await repository.claimAttemptForTarget(deliveryId, request.agentSessionId, token);
+          expect(claim).not.toBeNull();
+          await route.addIntervention({
+            ...request, deliveryPreDispatched: true, deliveryAttemptToken: token,
+            deliveryPayloadHash: canonical.payloadHash,
+          }, start);
+          return task.interventionQueue.shift()!;
+        };
+        const message = await dispatch("original");
+        await expect(repository.get(deliveryId)).resolves.toMatchObject({ state: "claimed" });
+        const turn = new TaskDeliveryTurnReceipt(consumption, [message]);
+        await turn.observe(task, {
+          type: "error", fatal: true, error_code: "claude_rate_limit_stop_failure",
+          message: "account blocked", account_input_not_sent: true, timestamp: 1,
+        } as SSEEventPayload);
+        await turn.settleEndedTurn(task);
+        await expect(repository.get(deliveryId)).resolves.toMatchObject({
+          state: scenario === "old host" ? "queued" : "pending",
+          attempt_count: 15, target_receipt_id: null,
+        });
+        expect(legacyRetry).not.toHaveBeenCalled();
+        expect(markUncertain).not.toHaveBeenCalled();
+        if (scenario === "old host") return;
+
+        // The late pre-dispatch acknowledgement has its original claim token.
+        await repository.beginDispatch(deliveryId, "original");
+        await repository.markQueued(deliveryId, "original");
+        await harness.sql`UPDATE session_deliveries SET next_attempt_at = NOW() WHERE delivery_id = ${deliveryId}`;
+        const recovered = await dispatch("recovered");
+        expect(recovered.deliveryId).toBe(message.deliveryId);
+        await gate.recordConsumed(recovered, task, "event:43");
+        await expect(repository.get(deliveryId)).resolves.toMatchObject({
+          state: "consumed", target_receipt_id: "event:43",
+        });
+        await expect(repository.claimAttemptForTarget(deliveryId, task.agentSessionId, "repeated")).resolves.toBeNull();
+      } finally {
+        refusal.mockRestore();
+        legacyRetry.mockRestore();
+        markUncertain.mockRestore();
+      }
+    },
+  );
 
   it("uses SKIP LOCKED across workers", async () => {
     await register("delivery-locked", "relation-locked", {

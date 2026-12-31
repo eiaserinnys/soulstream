@@ -57,6 +57,23 @@ def inbound_detail_past(page, ctx):
     return modal(page)
 
 
+def inbound_replay(page, ctx):
+    open_inbound(page, ctx)
+    request_id = 'req_01HZSAMPLE000000000000004'
+    row = by(page, f'inbound-request-{request_id}')
+    action = by(page, f'inbound-replay-{request_id}')
+    scroll_to(page, action)
+    expect(row).to_contain_text('Execution admission failed and running transition compensation failed.')
+    expect(action).to_be_visible()
+    assert_screen(page, ctx)
+    shot(page, ctx, 'failed')
+    action.click()
+    expect(row).to_contain_text(hook('inbound.accepted'))
+    expect(action).to_have_count(0)
+    assert_focus(page, 'inbound-requests-refresh', '다시 보내기 뒤')
+    return modal(page)
+
+
 def requests_state(state, expect_id, text=None):
     def run(page, ctx):
         open_inbound(page, ctx, state)

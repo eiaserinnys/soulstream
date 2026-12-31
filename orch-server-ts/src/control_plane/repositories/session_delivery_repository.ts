@@ -39,6 +39,44 @@ import {
 
 const DEFAULT_DISPATCH_LEASE_MS = 120_000;
 
+/** Shared by the owner history projection and the atomic replay transition. */
+export function unacceptedWebhookDeadLetter(sql: SqlClient) {
+  return sql`
+    delivery.state = 'uncertain' AND delivery.aggregate_state = 'dead_letter'
+    AND delivery.attempt_token IS NULL
+    AND delivery.target_receipt_id IS NULL AND delivery.queued_at IS NULL
+    AND delivery.dispatching_at IS NULL
+    AND delivery.last_error IS DISTINCT FROM 'runner_receipt_unknown'
+    AND delivery.dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
+    AND EXISTS (SELECT 1 FROM sessions WHERE session_id = delivery.target_session_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM session_delivery_attempts AS attempt
+      WHERE attempt.delivery_id = delivery.delivery_id
+        AND (attempt.outcome = 'accepted' OR attempt.target_receipt_id IS NOT NULL
+          OR attempt.reason = 'runner_receipt_unknown')
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM external_replies AS reply
+      WHERE reply.grant_id = receipt.grant_id AND reply.request_id = receipt.request_id
+    )
+  `;
+}
+
+export async function replayUnacceptedWebhook(sql: SqlClient, grantId: string, requestId: string): Promise<boolean> {
+  const rows = await sql<{ delivery_id: string }[]>`
+    UPDATE session_deliveries AS delivery
+    SET state = 'pending', aggregate_state = 'pending', attempt_count = 0,
+        next_attempt_at = NOW(), updated_at = NOW(),
+        last_error = NULL, dead_letter_reason = NULL, dead_lettered_at = NULL
+    FROM external_input_receipts AS receipt
+    WHERE receipt.grant_id = ${grantId}::uuid AND receipt.request_id = ${requestId}
+      AND receipt.filtered = FALSE AND delivery.delivery_id = receipt.delivery_id
+      AND ${unacceptedWebhookDeadLetter(sql)}
+    RETURNING delivery.delivery_id
+  `;
+  return rows.length === 1;
+}
+
 /**
  * 만료 sweep이 닫은 행의 투영. 이 메서드는 반환형이 개수(number)라 결과 행을
  * 밖으로 낼 수 없어, persistence host 디스패치가 선택적 관찰자로 행을 받는다.
@@ -266,6 +304,25 @@ export class SessionDeliveryRepository {
     attemptToken: string,
     error: string,
     retryDelayMs: number,
+  ): Promise<SessionDeliveryRow | null> {
+    return this.releaseDeliveryAttempt(deliveryId, attemptToken, error, retryDelayMs);
+  }
+
+  async deferUnstartedWebhook(
+    deliveryId: string,
+    attemptToken: string,
+    error: string,
+    phase: "before_runner" | "before_model",
+  ): Promise<SessionDeliveryRow | null> {
+    if (phase !== "before_runner" && phase !== "before_model") return null;
+    return this.releaseDeliveryAttempt(deliveryId, attemptToken, error, 60_000, phase);
+  }
+
+  private async releaseDeliveryAttempt(
+    deliveryId: string,
+    attemptToken: string,
+    error: string,
+    retryDelayMs: number,
     webhookFailure?: "before_runner" | "before_model",
   ): Promise<SessionDeliveryRow | null> {
     return await withDeliveryTransaction(this.sql, async (transaction) => {
@@ -284,9 +341,11 @@ export class SessionDeliveryRepository {
           AND attempt_token = ${attemptToken}
           AND state IN ('claimed', 'dispatching', 'queued')
           AND (${webhookFailure === undefined} OR (
-            state = 'queued' AND source = 'external'
+            source = 'external'
             AND payload #>> '{caller_info,transport}' = 'webhook'
             AND target_receipt_id IS NULL
+            AND last_error IS DISTINCT FROM 'runner_receipt_unknown'
+            AND dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
             AND (dispatching_at IS NULL OR ${webhookFailure === "before_model"})
           ))
         RETURNING *

@@ -947,7 +947,7 @@ export class TaskExecutor {
     }
   }
 
-  private async decidePersistentLimitHit(task: Task): Promise<void> {
+  private async decidePersistentLimitHit(task: Task, webhookOwnsRetry: boolean): Promise<void> {
     const runtime = this.options.persistentDecisionRuntime;
     if (
       !runtime
@@ -980,7 +980,7 @@ export class TaskExecutor {
       : decision.action === "wait_until" && decision.wake_at
         ? new Date(decision.wake_at)
         : undefined;
-    if (scheduleAt && task.terminalEventId !== undefined) {
+    if (!webhookOwnsRetry && scheduleAt && task.terminalEventId !== undefined) {
       const scheduleArgs = [task.agentSessionId, task.terminalEventId, scheduleAt, now] as const;
       if (decision.action === "new_generation") {
         await runtime.scheduleService.scheduleResumeAfterLimit(
@@ -2235,6 +2235,7 @@ export class TaskExecutor {
       await this._finalize(
         task,
         () => this.settleEndedTurnReceipts(task, endedTurnReceipts),
+        endedTurnReceipts.some(receipt => receipt.hasUnstartedWebhook()),
       );
     }
   }
@@ -3005,6 +3006,7 @@ export class TaskExecutor {
       await this._finalize(
         task,
         () => this.settleEndedTurnReceipts(task, terminalTurnReceipts),
+        terminalTurnReceipts.some(receipt => receipt.hasUnstartedWebhook()),
       );
       if (recoveryFailure?.preparation !== undefined) {
         await this.settlePreparationFailure(task, undefined, recoveryFailure.preparation);
@@ -3310,6 +3312,7 @@ export class TaskExecutor {
   private async _finalize(
     task: Task,
     settleEndedTurnDeliveries?: () => Promise<void>,
+    webhookOwnsRetry = false,
   ): Promise<void> {
     // 일반 세션의 다음 모델 pending은 terminal 저장보다 먼저 내구 기록되어야
     // 재개 뒤 첫 실행이 새 세대로 시작한다. 저장에 실패하면 기존 종료로 둔다.
@@ -3325,12 +3328,15 @@ export class TaskExecutor {
             await settleEndedTurnDeliveries?.();
           }
         : settleEndedTurnDeliveries,
-      fallbackPrepared
+      webhookOwnsRetry
+        ? async (terminalApplied) => terminalApplied
+        : fallbackPrepared
         ? async (terminalTransitionApplied: boolean) =>
             await this.finishSessionModelFallback(task, terminalTransitionApplied)
         : undefined,
+      webhookOwnsRetry,
     );
-    await this.decidePersistentLimitHit(task);
+    await this.decidePersistentLimitHit(task, webhookOwnsRetry);
   }
 
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {

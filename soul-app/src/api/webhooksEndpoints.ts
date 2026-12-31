@@ -35,6 +35,8 @@ export interface InboundWebhookIssue {
 export type InboundRequestStatusDto = 'filtered' | 'accepted' | 'processing' | 'completed' | 'failed';
 export interface InboundRequestDto {
   request_id: string;
+  last_error?: string;
+  can_replay?: true;
   status: InboundRequestStatusDto;
   session: { state: 'running' | 'idle' | 'error' | 'stopped' };
   received_at: string;
@@ -86,6 +88,9 @@ export function createWebhooksEndpoints({ base, authFetch, readJson, requireOk }
     listInboundWebhookRequests: (id: string, limit = 20): Promise<InboundRequestDto[]> =>
       authFetch(`${inbound}/${encodeURIComponent(id)}/requests?limit=${limit}`)
         .then(res => readJson<{ items: InboundRequestDto[] }>(res, 'listInboundWebhookRequests')).then(result => result.items),
+    replayInboundWebhookRequest: (id: string, requestId: string): Promise<void> =>
+      authFetch(`${inbound}/${encodeURIComponent(id)}/requests/replay`, json('POST', { request_id: requestId }))
+        .then(res => requireOk(res, 'replayInboundWebhookRequest')),
     revokeInboundWebhook: (id: string): Promise<void> =>
       authFetch(`${inbound}/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(res => requireOk(res, 'revokeInboundWebhook')),
     listOutboundWebhooks: (): Promise<OutboundSubscriptionDto[]> =>

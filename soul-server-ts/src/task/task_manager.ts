@@ -523,6 +523,7 @@ export class TaskManager {
     "recordConsumed" | "recordTurnStarted" | "recordRunnerHandoff"
       | "recordPendingSuperseded" | "discardIfConsumed"
       | "recordConsumptionFailure" | "recordAdmissionFailure"
+      | "deferWebhookBeforeTurn"
       | "recordRuntimeFollowupRelationConsumed"
   > | undefined {
     return this.deliveryRuntimeV2Enabled ? this.deliveryLedgerGate : undefined;

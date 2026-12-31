@@ -505,7 +505,7 @@ export class AutoResumeTransition {
         `running transition compensation rejected for ${task.agentSessionId}`,
       );
     }
-    if (task.executionActivation !== activation) return;
+    if (task.executionActivation && task.executionActivation !== activation) return;
     applyCanonicalSessionProjection(task, application.canonicalSession);
     task.result = snapshot.result;
     task.error = snapshot.error;

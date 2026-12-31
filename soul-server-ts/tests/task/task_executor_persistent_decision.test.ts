@@ -1054,6 +1054,37 @@ describe("TaskExecutor persistent decision wiring", () => {
     }
   });
 
+  it("switches models while leaving a refused webhook with the delivery queue", async () => {
+    const task = makeTask();
+    const runtime = makeRuntime(task, []);
+    rememberProviderUsageObservation("claude", makeUsage());
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const notice: InterventionMessage = {
+      text: "webhook notice", user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook" },
+      deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
+    };
+    task.interventionQueue.push(notice);
+    const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* () {
+      yield {
+        type: "error", error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account refused the input", fatal: true, account_input_not_sent: true,
+        timestamp: 1,
+      } as SSEEventPayload;
+      throw new Error("Claude account refused the input");
+    }, { workspaceDir: "/tmp/claude-default" }), undefined, undefined, undefined, delivery);
+
+    await runTurn(executor, task);
+
+    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
+    expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(
+      notice, "Claude account refused the input", "before_model",
+    );
+    expect(delivery.recordConsumed).not.toHaveBeenCalled();
+    expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+  });
+
   it("switches persistent limit_hit to the other provider and schedules the same terminal immediately", async () => {
     const task = makeTask();
     const resetAt = "2026-10-06T13:00:00.000Z";

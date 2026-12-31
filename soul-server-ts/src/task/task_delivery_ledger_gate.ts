@@ -52,7 +52,7 @@ type LedgerRepository = Pick<
   | "markUncertain" | "markConsumed" | "markConsumedByRelation"
   | "recordRelationConsumed"
   | "retryDeliveryAttempt" | "markPendingSuperseded"
-> & {
+> & Partial<Pick<SessionDeliveryHostClient, "deferUnstartedWebhook">> & {
   notifications: Pick<
     SessionDeliveryHostClient["notifications"],
     "stageWithQueuedDelivery" | "get" | "markPublished" | "retry"
@@ -483,10 +483,26 @@ export class TaskDeliveryLedgerGate {
     if (!this.enabled || message.source !== "external"
       || message.callerInfo?.transport !== "webhook"
       || !message.deliveryId || !message.deliveryAttemptToken) return false;
-    const row = await this.requireRepository().retryDeliveryAttempt(
-      message.deliveryId, message.deliveryAttemptToken, reason, 60_000, phase,
-    );
-    return row?.state === "pending";
+    const { deliveryId, deliveryAttemptToken } = message;
+    const repository = this.requireRepository();
+    try {
+      if (repository.deferUnstartedWebhook) {
+        await repository.deferUnstartedWebhook(deliveryId, deliveryAttemptToken, reason, phase);
+        return true;
+      }
+    } catch (error) {
+      this.logger?.warn({ err: error, deliveryId }, "Webhook refusal could not be acknowledged");
+    }
+    // A missing response can mean the write committed. The same-token
+    // transitions park an outstanding claim on older hosts without spending
+    // its retry budget, and cannot touch a committed or later attempt.
+    const current = await repository.get(deliveryId);
+    if (current?.attempt_token === deliveryAttemptToken &&
+      (current.state === "claimed" || current.state === "dispatching")) {
+      await repository.beginDispatch(deliveryId, deliveryAttemptToken);
+      await repository.markQueued(deliveryId, deliveryAttemptToken);
+    }
+    return true;
   }
 
   /**

@@ -9,6 +9,8 @@ import { deliveryVisibleStatus } from "../control_plane/delivery_visible_status.
 import type { DeliveryAggregateState, DeliveryState } from "@soulstream/wire-schema/session-delivery";
 import { registerSessionDelivery } from
   "../control_plane/repositories/session_delivery_relation_repository.js";
+import { replayUnacceptedWebhook, unacceptedWebhookDeadLetter } from
+  "../control_plane/repositories/session_delivery_repository.js";
 import { registerDurableHumanIntervention } from
   "../session/session_action_command_delivery.js";
 import {
@@ -289,7 +291,7 @@ export class ExternalInputService {
           }
         }
       }
-      if (receipt.filtered) return { conflict: false, receipt };
+      if (receipt.filtered) return { conflict: false, receipt, dispatch: false };
       // Same assembly as the HTTP intervention path: the retry after this
       // commit must produce the same normalized payload hash.
       const actor = { actorUserId: grant.owner_email };
@@ -314,7 +316,10 @@ export class ExternalInputService {
           createdAt: receipt.payload.created_at,
         },
       );
-      return { conflict: registered.conflict, receipt };
+      return {
+        conflict: registered.conflict, receipt,
+        dispatch: inserted.length > 0 || grant.kind !== "inbound_webhook",
+      };
     });
     if (admitted.conflict) return { ok: false, reason: "conflict" };
 
@@ -322,7 +327,7 @@ export class ExternalInputService {
     // Admission is the durable point: the caller gets the accepted answer
     // now and the delivery runs behind it. A failed or interrupted dispatch
     // is retried by the ledger recovery, not by this caller.
-    if (!admitted.receipt.filtered) this.startDispatch(admitted.receipt);
+    if (admitted.dispatch) this.startDispatch(admitted.receipt);
     return {
       ok: true,
       request_id: admitted.receipt.request_id,
@@ -402,7 +407,7 @@ export class ExternalInputService {
         delivery.state AS delivery_state,
         delivery.aggregate_state AS delivery_aggregate_state,
         delivery.last_error,
-        (${unacceptedDeadLetter(this.options.sql)}) AS can_replay,
+        (${unacceptedWebhookDeadLetter(this.options.sql)}) AS can_replay,
         target.status AS session_status,
         target.termination_event_id,
         COALESCE((
@@ -439,19 +444,7 @@ export class ExternalInputService {
   }
 
   async replayUnacceptedWebhook(grantId: string, requestId: string): Promise<boolean> {
-    const sql = this.options.sql;
-    const rows = await sql<{ delivery_id: string }[]>`
-      UPDATE session_deliveries AS delivery
-      SET state = 'pending', aggregate_state = 'pending', attempt_count = 0,
-          next_attempt_at = NOW(), updated_at = NOW(),
-          last_error = NULL, dead_letter_reason = NULL, dead_lettered_at = NULL
-      FROM external_input_receipts AS receipt
-      WHERE receipt.grant_id = ${grantId}::uuid AND receipt.request_id = ${requestId}
-        AND receipt.filtered = FALSE AND delivery.delivery_id = receipt.delivery_id
-        AND ${unacceptedDeadLetter(sql)}
-      RETURNING delivery.delivery_id
-    `;
-    return rows.length === 1;
+    return replayUnacceptedWebhook(this.options.sql, grantId, requestId);
   }
 
   /**
@@ -638,25 +631,6 @@ function externalInterventionBody(
     created_at: createdAt,
     context_items: [externalSenderContextItem(grant, requestId, materialBody)],
   };
-}
-
-/** Any local acceptance or runner evidence requires reconciliation before replay. */
-function unacceptedDeadLetter(sql: ExternalInputServiceOptions["sql"]) {
-  return sql`
-    delivery.state = 'uncertain' AND delivery.aggregate_state = 'dead_letter'
-    AND delivery.attempt_token IS NULL
-    AND delivery.target_receipt_id IS NULL AND delivery.queued_at IS NULL
-    AND delivery.dispatching_at IS NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM session_delivery_attempts AS attempt
-      WHERE attempt.delivery_id = delivery.delivery_id
-        AND (attempt.outcome = 'accepted' OR attempt.target_receipt_id IS NOT NULL)
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM external_replies AS reply
-      WHERE reply.grant_id = receipt.grant_id AND reply.request_id = receipt.request_id
-    )
-  `;
 }
 
 function externalRequestStatus(

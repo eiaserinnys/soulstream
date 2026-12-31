@@ -22,7 +22,7 @@ export function createSessionNotificationSink(options: {
       if (typeof sessionId !== "string" || typeof eventId !== "number") continue;
       const delta = asRecord(event.data.pending_attentions_delta);
       const terminationId = event.data.termination_event_id;
-      const error = status === "error" && event.data.termination_reason !== "limit_hit" &&
+      const error = status === "error" && !event.waitingForWebhookRetry && event.data.termination_reason !== "limit_hit" &&
         typeof terminationId === "number" && terminationId === event.appliedEventId;
       const complete = status === "completed" && typeof terminationId === "number" && terminationId === event.appliedEventId;
       if (!delta && !error && !complete && !event.activity) continue;

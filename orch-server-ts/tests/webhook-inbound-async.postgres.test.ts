@@ -252,13 +252,7 @@ describe("inbound admission answers before the session delivery", () => {
     const handle = vi.fn(async (deliveryId: string) => {
       await repository.markConsumed(deliveryId, "event:1");
     });
-    const dispatch = vi.fn<ExternalInputDispatch>(async (target, body) => {
-      const claimed = await repository.claimAttemptForTarget(
-        String(body.delivery_id), target, "duplicate-dispatch", 15_000,
-      );
-      if (claimed) await handle(claimed.delivery_id);
-      return { status: 200 };
-    }).mockRejectedValueOnce(new Error("startup unavailable"));
+    const dispatch = vi.fn<ExternalInputDispatch>().mockRejectedValueOnce(new Error("startup unavailable"));
     const input = service(dispatch);
     const app = hookApp(input);
     const grant = await issueKey();
@@ -271,11 +265,11 @@ describe("inbound admission answers before the session delivery", () => {
       await repository.beginDispatch(deliveryId, "first-start");
       await repository.markQueued(deliveryId, "first-start");
       await repository.markRunnerHandoff([deliveryId]);
-      await expect(repository.retryDeliveryAttempt(
-        deliveryId, "first-start", "account cannot start a turn", 60_000, "before_runner",
+      await expect(repository.deferUnstartedWebhook(
+        deliveryId, "first-start", "account cannot start a turn", "before_runner",
       )).resolves.toBeNull();
-      await expect(repository.retryDeliveryAttempt(
-        deliveryId, "first-start", "account cannot start a turn", 60_000, "before_model",
+      await expect(repository.deferUnstartedWebhook(
+        deliveryId, "first-start", "account cannot start a turn", "before_model",
       )).resolves.toMatchObject({ state: "pending", queued_at: null, dispatching_at: null });
       let runnable = false;
       const route = vi.fn().mockResolvedValue({
@@ -323,7 +317,7 @@ describe("inbound admission answers before the session delivery", () => {
       await input.settleDispatches();
       await recover();
       expect(await receipts()).toEqual([receipt]);
-      expect(dispatch).toHaveBeenCalledTimes(2);
+      expect(dispatch).toHaveBeenCalledOnce();
       expect(send).toHaveBeenCalledTimes(19);
       expect(handle).toHaveBeenCalledExactlyOnceWith(receipt!.delivery_id);
       expect(route).toHaveBeenCalledWith(expect.objectContaining({

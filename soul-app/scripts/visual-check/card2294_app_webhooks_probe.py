@@ -69,6 +69,7 @@ def scenario(probe):
         ('outbound-fail', create.outbound_error('outbound-create-error', 'outbound-create-result', hook('outbound.createError'))),
         ('outbound-slow', create.outbound_slow), ('result-copy', create.copy_result), ('result-leave', create.leave_result),
         ('inbound-detail-past', detail.inbound_detail_past),
+        ('inbound-replay', detail.inbound_replay),
         ('requests-error', detail.requests_state('requests-error', 'inbound-requests-error', hook('inbound.requestsError'))),
         ('requests-loading', detail.requests_state('requests-loading', 'inbound-requests-loading')),
         ('requests-empty', detail.requests_state('requests-empty', 'inbound-detail', hook('inbound.noRequests'))),

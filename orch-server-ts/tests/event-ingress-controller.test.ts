@@ -958,17 +958,21 @@ describe("NodeEventIngressController", () => {
       resolveSession: async () => ({ email: "user@example.test", ownsFailure: false, child: false }),
       findFolder: () => null, notifier: { notifySession },
     });
-    for (const [eventId, duplicateReceipt, applied, terminationId] of [
+    for (const [eventId, duplicateReceipt, applied, terminationId, webhookWaiting] of [
       [101, false, true, 101], [101, true, true, 101], [102, false, false, 101],
-      [103, false, true, 101], [104, false, true, 104],
+      [103, false, true, 101], [104, false, true, 104], [105, false, true, 105, true],
     ] as const) {
       const value = batch(1);
+      if (webhookWaiting) {
+        value.events[0]!.event_type = "session_ended";
+        value.events[0]!.payload = { type: "session_ended", status: "error", termination_reason: "auth_required", waiting_for_webhook_retry: true };
+      }
       const events: NodeRegistryEvent[] = [];
       const controller = createController({
         committer: { commitBatch: async () => [{
           envelope: value.events[0], eventId, duplicateReceipt,
           sessionEffectApplication: { applied, canonicalSession: {
-            status: "error", termination_reason: "error_aborted",
+            status: "error", termination_reason: webhookWaiting ? "auth_required" : "error_aborted",
             termination_event_id: terminationId, last_event_id: eventId,
           } },
         }] },
@@ -978,7 +982,7 @@ describe("NodeEventIngressController", () => {
       });
       controller.enqueue(value as unknown as Record<string, unknown>);
       await controller.drain();
-      expect(events).toHaveLength(1);
+      expect(events.filter(event => event.type === "node_session_session_updated")).toHaveLength(1);
       await sink(events);
     }
     const id = batch(1).events[0]!.session_id;
