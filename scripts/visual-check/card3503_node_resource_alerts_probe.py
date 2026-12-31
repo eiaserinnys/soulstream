@@ -194,11 +194,26 @@ class Alerts:
         return route.continue_()
 
 
+def preferences_route(ctx):
+    appearance = "dark" if ctx["theme"] == "dark" else "solarized-light"
+
+    def handle(route):
+        if route.request.method == "PUT":
+            preferences = route.request.post_data_json or {}
+        else:
+            preferences = {"appearance": appearance, "wallpaper": {"mode": "bokeh"}, "language": "ko"}
+        return route.fulfill(json={"email": "qa@example.test", "preferences": preferences, "hasBackground": False,
+                                   "backgroundUrl": None, "updatedAt": None})
+
+    return handle
+
+
 def open_card(page, ctx, alerts, expand=False, width=None):
     width = width or ctx["width"]
     prepare(page, ctx, desk_cards(), (), width)
     if ctx["theme"] != "dark":
         page.add_init_script("localStorage.setItem('soul-dashboard-theme', 'solarized-light');")
+    page.route("**/api/user/preferences", preferences_route(ctx))
     page.route("**/api/admin/settings/node-resource-alerts", alerts.handle)
     page.route("**/api/backend-setup", lambda route: route.fulfill(json={"show": False, "pending": False, "nodes": []}))
     page.route("**/api/admin/multi-user", lambda route: route.fulfill(json={"enabled": False}))
@@ -1043,6 +1058,11 @@ def scenario(probe):
         ('[data-testid="node-resource-alerts-actions"] button[type="submit"]',
          "공용 Button 기본 변형의 기존 대비"),
         (".config-dialog > div > div > p", "설정창 아래 안내 글자색"),
+        (".config-save-state", "설정창 아래 상태 안내 글자색(밝은 테마)"),
+        (".config-detail-heading p", "설정창 항목 설명 글자색(밝은 테마)"),
+        ('[data-testid="node-resource-alerts-header"] button[aria-expanded] span',
+         "기존 공용 NodeCardHeader 펼침 글리프의 대비(밝은 테마)"),
+        ('[data-testid="node-card"] .w-5.h-5.rounded-full', "기존 노드 목록 아바타 글자색(밝은 테마)"),
         ('[data-testid="claude-central-pool-card"] button[aria-expanded] span', "기존 중앙 풀 카드 머리 펼침 글리프의 대비"),
         ('[data-testid="node-card"] button[aria-expanded] span', "기존 노드 카드 머리 펼침 글리프의 대비"),
     )) + (
