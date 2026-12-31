@@ -2235,7 +2235,7 @@ export class TaskExecutor {
       await this._finalize(
         task,
         () => this.settleEndedTurnReceipts(task, endedTurnReceipts),
-        endedTurnReceipts.some(receipt => receipt.hasUnstartedWebhook()),
+        endedTurnReceipts.at(-1)?.hasOnlyUnstartedWebhooks(),
       );
     }
   }
@@ -3006,7 +3006,7 @@ export class TaskExecutor {
       await this._finalize(
         task,
         () => this.settleEndedTurnReceipts(task, terminalTurnReceipts),
-        terminalTurnReceipts.some(receipt => receipt.hasUnstartedWebhook()),
+        terminalTurnReceipts.at(-1)?.hasOnlyUnstartedWebhooks(),
       );
       if (recoveryFailure?.preparation !== undefined) {
         await this.settlePreparationFailure(task, undefined, recoveryFailure.preparation);

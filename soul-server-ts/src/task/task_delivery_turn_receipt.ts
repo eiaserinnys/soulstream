@@ -104,18 +104,20 @@ export class TaskDeliveryTurnReceipt {
     await this.observeExplicitBackgroundResult(task, event);
     const payload = event as Record<string, unknown>;
     const stoppedBeforeModel = event.type === "error" && payload.account_input_not_sent === true;
-    if (stoppedBeforeModel && this.observedTurnId === undefined) {
+    const isUsageLimitFatalError = event.type === "error" &&
+      payload.fatal === true &&
+      isUsageLimitStopErrorCode(payload.error_code);
+    // A mixed quota stop uses the existing continuation. Its checkpoint
+    // contains the notice, so the ledger must not also replay that notice.
+    if (stoppedBeforeModel && this.observedTurnId === undefined &&
+      (!isUsageLimitFatalError || this.receipts.every(isInitialWebhook))) {
       for (const receipt of this.receipts) {
-        if (!receipt.activeDelivery && receipt.intervention.source === "external"
-          && receipt.intervention.callerInfo?.transport === "webhook") {
+        if (isInitialWebhook(receipt)) {
           receipt.accountWaitReason = typeof payload.message === "string"
             ? payload.message : "Claude account unavailable";
         }
       }
     }
-    const isUsageLimitFatalError = event.type === "error" &&
-      payload.fatal === true &&
-      isUsageLimitStopErrorCode(payload.error_code);
     if (
       event.type === "session"
       || (event.type === "error" && !isUsageLimitFatalError)
@@ -263,8 +265,10 @@ export class TaskDeliveryTurnReceipt {
     }
   }
 
-  hasUnstartedWebhook(): boolean {
-    return this.receipts.some(receipt => receipt.accountWaitReason !== undefined && !receipt.recordAttempted);
+  hasOnlyUnstartedWebhooks(): boolean {
+    return this.receipts.length > 0 && this.receipts.every(receipt =>
+      receipt.accountWaitReason !== undefined && !receipt.recordAttempted && !receipt.carried,
+    );
   }
 
   /**
@@ -287,6 +291,11 @@ export class TaskDeliveryTurnReceipt {
     }
     return carried;
   }
+}
+
+function isInitialWebhook(receipt: DeliveryReceipt): boolean {
+  return !receipt.activeDelivery && receipt.intervention.source === "external"
+    && receipt.intervention.callerInfo?.transport === "webhook";
 }
 
 function queuedForNextTurn(

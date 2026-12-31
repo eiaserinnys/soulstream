@@ -1085,6 +1085,60 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
   });
 
+  it.each(["switch", "wait", "login"] as const)("preserves the mixed-turn outcome on %s", async (outcome) => {
+    const task = makeTask();
+    if (outcome === "wait") {
+      task.metadata = [{ type: "persistent_settings", value: {
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" }, fallback_models: [],
+      } }];
+    }
+    const runtime = makeRuntime(task, []);
+    rememberProviderUsageObservation("claude", makeUsage());
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const human: InterventionMessage = {
+      text: "user request", user: "Alice", source: "user_message", callerInfo: { source: "browser" },
+      deliveryId: "human-1", deliveryIntent: "human_live_steer",
+    };
+    const notice: InterventionMessage = {
+      text: "webhook notice", user: "", source: "external", callerInfo: { source: "external", transport: "webhook" },
+      deliveryId: "hook-1", deliveryIntent: "human_live_steer",
+    };
+    task.interventionQueue.push(human, notice);
+    const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+    const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* () {
+      yield {
+        type: "error", error_code: outcome === "login" ? "claude_accounts_need_relogin" : "claude_rate_limit_stop_failure",
+        message: "refused", fatal: true, account_input_not_sent: true, timestamp: 1,
+        ...(outcome === "wait" ? { resets_at: resetAt } : {}),
+      } as SSEEventPayload;
+      throw new Error("refused");
+    }, { workspaceDir: "/tmp/claude-default" }), undefined, undefined, undefined, delivery);
+
+    await runTurn(executor, task);
+
+    if (outcome === "login") {
+      expect(delivery.recordAdmissionFailure).toHaveBeenCalledExactlyOnceWith(human, expect.any(String));
+      expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
+      expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+      expect(runtime.persistenceDouble.enqueueTerminalTransitionAndWaitForApplication)
+        .toHaveBeenCalledWith(task.agentSessionId, expect.objectContaining({
+          termination_reason: "auth_required",
+        }), expect.anything(), expect.anything());
+      const [, ended] = runtime.persistenceDouble.enqueueTerminalTransitionAndWaitForApplication.mock.calls.at(-1)!;
+      expect(ended).not.toHaveProperty("waiting_for_webhook_retry");
+    } else {
+      expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
+      expect(task.persistentGeneration?.pending?.targetModelPreset)
+        .toBe(outcome === "switch" ? "codex-6.1-quebec" : undefined);
+      if (outcome === "wait") {
+        expect(runtime.scheduleService.scheduleResumeAfterLimit.mock.calls[0]?.[2]).toEqual(new Date(resetAt));
+      }
+      expect(delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human, notice]);
+      expect(delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
+    }
+  });
+
   it("switches persistent limit_hit to the other provider and schedules the same terminal immediately", async () => {
     const task = makeTask();
     const resetAt = "2026-10-06T13:00:00.000Z";

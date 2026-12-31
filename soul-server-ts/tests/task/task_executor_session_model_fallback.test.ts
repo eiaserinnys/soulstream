@@ -323,9 +323,14 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
-  it("leaves a refused webhook with the delivery queue after choosing a fallback", async () => {
+  it.each(["webhook only", "mixed"] as const)("assigns one fallback owner for a %s refusal", async (input) => {
     stubAdvertisedPresets();
     const task = makeTask();
+    const human: InterventionMessage = {
+      text: "user request", user: "Alice", source: "user_message", callerInfo: { source: "browser" },
+      deliveryId: "human-1", deliveryIntent: "human_live_steer",
+    };
+    if (input === "mixed") task.interventionQueue.push(human);
     task.interventionQueue.push({
       text: "webhook notice", user: "", source: "external",
       callerInfo: { source: "external", transport: "webhook" },
@@ -334,9 +339,16 @@ describe("TaskExecutor session model fallback flow", () => {
     const harness = makeHarness(task, true);
     await run(harness, task);
     expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("claude-sigma");
-    expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
-    expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
-    expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    if (input === "mixed") {
+      expect(harness.delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
+      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId))
+        .toEqual(["human-1", "refused-webhook"]);
+      expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
+    } else {
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
+      expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    }
     expect(harness.notify).not.toHaveBeenCalled();
   });
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
