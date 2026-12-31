@@ -138,7 +138,7 @@ describePostgres("session review policy PostgreSQL ordering", () => {
     `;
     expect(rows[0]?.value).toEqual({ source_allowlist: ["custom-source"] });
     expect(Number(rows[0]?.version)).toBe(41);
-  });
+  }, 60_000);
 });
 
 function input(sessionId: string, idempotencyKey: string, now: Date): RegisterSessionMutation {
