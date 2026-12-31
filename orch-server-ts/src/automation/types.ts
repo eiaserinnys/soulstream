@@ -147,6 +147,16 @@ export const triggerSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type Trigger = z.infer<typeof triggerSchema>;
+
+export function nodeResourceEventType(
+  condition: Extract<Trigger, { type: "node_resource" }>["condition"],
+): keyof typeof events {
+  switch (condition) {
+    case "threshold_exceeded": return "node.resource_threshold_exceeded";
+    case "recovered": return "node.resource_recovered";
+    case "low_load": return "node.resource_low_load";
+  }
+}
 export const actions = {
   create_linked_card: { terminal: false },
   intervene_session: { terminal: false },

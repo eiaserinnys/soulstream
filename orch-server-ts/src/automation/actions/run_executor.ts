@@ -8,6 +8,7 @@ import {
   interventionResponseSucceeded,
   interventionResponseUnknown,
   prepareInterveneSessionTx,
+  type InterveneTargetBinding,
 } from "./intervene_session.js";
 import { emitRunSuppressedEventTx } from "../scheduler.js";
 import { readSettings } from "../settings.js";
@@ -15,7 +16,6 @@ import { executeReassignCard } from "./reassign_card.js";
 import { executeAskQuestion } from "./ask_question.js";
 import type { InterveneNodeCommandPayload } from "../../session/session_action_command_payloads.js";
 import type { SessionActionResponse } from "../../session/session_action_command_errors.js";
-import type { InterveneTargetBinding } from "./intervene_session.js";
 
 export type InterventionSenderContext = {
   targetBinding: InterveneTargetBinding;

@@ -10,7 +10,7 @@
     "node-resource-memory-alert@1": "노드 RAM 임계치 경고",
     "node-resource-disk-alert@1": "노드 DISK 임계치 경고",
     "node-resource-recovered@1": "노드 자원 정상 회복",
-    "node-resource-low-load@1": "노드 저부하 자동 재개"
+    "node-resource-low-load@1": "노드 저부하 재개 검토"
   },
   "finish": {
     "installed": "설치 완료 {head}. 백엔드: {backends}",

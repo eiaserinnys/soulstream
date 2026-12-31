@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   actions,
   listDefinitionTriggers,
+  nodeResourceEventType,
   type Action,
   type AutomationContext,
   type EventRow,
@@ -253,18 +254,16 @@ export class AutomationEngine {
     const payload = event.payload ?? {};
     const targetMatches = payload.targetRuleId === rule.rule_id
       && payload.targetTriggerId === trigger.id;
-    if (trigger.condition === "threshold_exceeded") {
-      return event.event_type === "node.resource_threshold_exceeded" && targetMatches;
-    }
-    if (trigger.condition === "low_load") {
-      return event.event_type === "node.resource_low_load" && targetMatches;
+    const eventMatches = event.event_type === nodeResourceEventType(trigger.condition);
+    if (!eventMatches) return false;
+    if (trigger.condition === "threshold_exceeded" || trigger.condition === "low_load") {
+      return targetMatches;
     }
     const metric = trigger.metric ?? "any";
     if (metric === "any") {
-      return event.event_type === "node.resource_recovered"
-        && payload.triggerCondition === "threshold_exceeded";
+      return payload.triggerCondition === "threshold_exceeded";
     }
-    return event.event_type === "node.resource_recovered" && targetMatches;
+    return targetMatches;
   }
 
   private async processLiveTrigger(

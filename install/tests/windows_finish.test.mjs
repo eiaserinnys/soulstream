@@ -218,4 +218,13 @@ test('the four installer tables have the same finish keys and placeholders', () 
     assert.deepEqual(Object.keys(table).sort(), [...NODE_RESOURCE_PRESETS].sort());
     for (const preset of NODE_RESOURCE_PRESETS) assert.ok(table[preset].trim());
   }
+  assert.deepEqual(
+    Object.fromEntries(LANGUAGES.map((lang) => [lang, readInstallerText(lang).nodeResourceAutomations['node-resource-low-load@1']])),
+    {
+      ko: '노드 저부하 재개 검토',
+      en: 'Node low load resume review',
+      ja: 'ノード低負荷の再開検討',
+      'zh-Hans': '节点低负载恢复审查',
+    },
+  );
 });

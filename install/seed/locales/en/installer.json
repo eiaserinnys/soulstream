@@ -10,7 +10,7 @@
     "node-resource-memory-alert@1": "Node RAM threshold alert",
     "node-resource-disk-alert@1": "Node DISK threshold alert",
     "node-resource-recovered@1": "Node resource recovered notice",
-    "node-resource-low-load@1": "Node low-load auto resume"
+    "node-resource-low-load@1": "Node low load resume review"
   },
   "finish": {
     "installed": "Installed {head}; backends: {backends}",

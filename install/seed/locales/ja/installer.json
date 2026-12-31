@@ -10,7 +10,7 @@
     "node-resource-memory-alert@1": "ノード RAM しきい値警告",
     "node-resource-disk-alert@1": "ノード DISK しきい値警告",
     "node-resource-recovered@1": "ノードリソース復帰通知",
-    "node-resource-low-load@1": "ノード低負荷自動再開"
+    "node-resource-low-load@1": "ノード低負荷の再開検討"
   },
   "finish": {
     "installed": "インストールが完了しました {head}。バックエンド: {backends}",

@@ -10,7 +10,7 @@
     "node-resource-memory-alert@1": "节点 RAM 阈值警报",
     "node-resource-disk-alert@1": "节点 DISK 阈值警报",
     "node-resource-recovered@1": "节点资源恢复通知",
-    "node-resource-low-load@1": "节点低负载自动恢复"
+    "node-resource-low-load@1": "节点低负载恢复审查"
   },
   "finish": {
     "installed": "安装完成 {head}。后端: {backends}",

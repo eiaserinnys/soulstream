@@ -598,7 +598,7 @@ describe("node resource automation trigger", () => {
 
   it("delivers node alerts to connected PAS sessions and keeps disconnected ones queued without failing the run", async () => {
     await seedPersistentSession("pas-a", EPS);
-    await seedPersistentSession("pas-b", "agent-other", undefined, true, "node-b");
+    await seedPersistentSession("pas-b", "agent-other", { notify_node_connected: true }, true, "node-b");
     const rule = await createRule(alertDefinition({
       trigger: {
         id: "cpu",
