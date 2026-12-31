@@ -9,6 +9,7 @@ import type { CanonicalSessionStatisticsRow } from "./session_statistics_canonic
 import type { SessionSubagentUsage } from "../control_plane/repositories/turn_usage_subagent_reader.js";
 
 export type SessionStatisticsReadRequest = {
+  viewer?: import("./usage_access.js").UsageViewer;
   query: UsageStatsQuery;
   timezone: string;
   asOf: string;
@@ -26,6 +27,8 @@ export type SessionStatisticsScopeSession = {
 };
 
 export type SessionStatisticsReadResult = {
+  hiddenSessions?: ReadonlySet<string>;
+  attribution?: UsageStatsOverview["options"]["attribution"];
   query: UsageStatsQuery;
   asOf: string;
   range: UsageStatsRange;

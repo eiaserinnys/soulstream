@@ -11,7 +11,6 @@ import { EventIngressRepository, LiveEventIngressSqlProvider } from "../src/node
 import { createLiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
 import { createLiveAttachmentReadRepository } from "../src/runtime/live_attachment_read_repository.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const describePostgres = decidePostgresTests().backendAvailable ? describe : describe.skip;
@@ -27,9 +26,7 @@ describePostgres("session output attachment history references PostgreSQL contra
   const otherSessionId = "other-output-session";
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
-    await prepareCardWorkSchema(harness);
-    await harness.sql`ALTER TABLE sessions ADD COLUMN last_assistant_text TEXT, ADD COLUMN worktree_id TEXT`;
+    harness = await createPagePostgresHarness({ currentSchema: true });
     await harness.sql`INSERT INTO sessions(session_id,node_id)
       VALUES (${sessionId},${nodeId}),(${otherSessionId},${nodeId})`;
     const sqlResolver = createLiveDbSqlResolver({ sql: harness.liveSql });

@@ -276,6 +276,14 @@
     "empty": "권한 충돌이 없습니다."
   },
   "stats": {
+    "payer": "비용 부담자",
+    "group": "그룹",
+    "account": "계정",
+    "every": "전체",
+    "historical": "다중 사용자 도입 전",
+    "privateAccount": "개인 계정",
+    "systemPayer": "시스템",
+    "unavailableFilter": "사용할 수 없음",
     "week": "주간",
     "month": "월간",
     "all": "전체",

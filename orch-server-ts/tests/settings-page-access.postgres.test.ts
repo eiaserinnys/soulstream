@@ -21,7 +21,7 @@ import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { configWith } from "./orch_test_config.js";
 import { resolverFor } from "./sql_test_helpers.js";
 
-it("isolates all seven Settings reads for people, including group grants and immediate removal", async () => {
+it("isolates Settings reads for people, including group grants and immediate removal", async () => {
   const { sql, cleanup } = await openIsolatedPostgres();
   const app = Fastify();
   try {
@@ -66,6 +66,8 @@ it("isolates all seven Settings reads for people, including group grants and imm
       access_explain: [access + "subjects", access + "explain?userId=" + id + "&settingsId=access_explain", access + "reach?userId=" + id],
       session_review: [base + "session-review-policy"], card_dispatch: ["/api/settings/card-dispatch"],
       summaries: [base + "summaries"], node_placement: [base + "default-execution-node", base + "session-isolation"],
+      // Usage Stats is available to every user. This grant changes its data scope.
+      usage_view_all: [],
     };
     const grant = async (page: string) => sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level)
       VALUES (${roleId},'settings_tab',${page},'allow','view')`;
@@ -103,6 +105,8 @@ it("isolates all seven Settings reads for people, including group grants and imm
     }
     for (const page of settingsPages) await grant(page);
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${roleId},'user',${id})`;
+    const explained = await check(access + "explain?userId=" + id + "&settingsId=usage_view_all", 200);
+    expect(explained.json()).toMatchObject({ settingsId: "usage_view_all", allowed: true });
     for (const url of ["/api/admin/users", "/api/admin/roles", base + "future"]) await check(url, 403);
     for (const url of Object.values(reads).flat()) await check(url, 403, true);
     for (const url of [base + "audit-retention", ...reads.session_review, ...reads.card_dispatch, ...reads.summaries, ...reads.node_placement]) {

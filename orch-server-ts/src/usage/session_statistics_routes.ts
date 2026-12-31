@@ -26,7 +26,7 @@ const QUERY_KEYS = new Set([
   "timezone",
   "provider",
   "model",
-  "project_ids",
+  "project_ids", "payer", "group", "account",
 ]);
 const VALID_PERIODS = new Set<UsageStatsPeriod>(["week", "month", "all"]);
 const INVALID_QUERY = { detail: "Invalid session statistics query" } as const;
@@ -73,6 +73,7 @@ export function registerSessionStatisticsRoutes(
         timezone,
         asOf: scope.asOf,
         access: scope.access,
+        ...(scope.viewer && {viewer: scope.viewer}),
         visibleFolders: scope.visibleFolders,
         day: null,
       });
@@ -99,6 +100,7 @@ export function registerSessionStatisticsRoutes(
         timezone,
         asOf: scope.asOf,
         access: scope.access,
+        ...(scope.viewer && {viewer: scope.viewer}),
         visibleFolders: scope.visibleFolders,
         day: date,
       });
@@ -145,6 +147,7 @@ function decorateDay(detail: UsageStatsDayDetail, catalog: ModelCatalogConfig): 
 }
 
 type ResolvedScope = {
+  viewer?: import("./usage_access.js").UsageViewer;
   readonly access: Required<BoardAccess>;
   readonly visibleFolders: readonly FolderRecord[];
   readonly asOf: string;
@@ -155,9 +158,9 @@ async function resolveScope(
   reply: FastifyReply,
   options: SessionStatisticsRouteOptions,
 ): Promise<ResolvedScope | null> {
-  let rawAccess: BoardAccess;
+  let rawAccess: BoardAccess & {usageViewer?: ResolvedScope["viewer"]};
   try {
-    rawAccess = await options.accessProvider.resolveAccess(request);
+    rawAccess = await options.accessProvider.resolveAccess(request, {usage:true});
   } catch (error) {
     if (error instanceof DashboardAccessError && error.statusCode === 401) {
       reply.code(401).send({ detail: error.message });
@@ -181,17 +184,17 @@ async function resolveScope(
 
   try {
     const access = normalizeBoardAccess(rawAccess);
-    if (access.restricted && access.allowedFolderIds.length === 0) {
+    if (!rawAccess.usageViewer && access.restricted && access.allowedFolderIds.length === 0) {
       reply.code(403).send(ACCESS_DENIED);
       return null;
     }
     const allFolders = await options.folderProvider.listFolders();
     const visibleFolders = filterFolders(access, allFolders);
-    if (access.restricted && visibleFolders.length === 0 && !access.allowedFolderIds.includes("")) {
+    if (!rawAccess.usageViewer && access.restricted && visibleFolders.length === 0 && !access.allowedFolderIds.includes("")) {
       reply.code(403).send(ACCESS_DENIED);
       return null;
     }
-    return { access, visibleFolders, asOf };
+    return { access, visibleFolders, asOf, viewer: rawAccess.usageViewer };
   } catch (error) {
     unavailable(request, reply, error);
     return null;
@@ -224,6 +227,13 @@ function parseQuery(query: unknown, asOf: string, timezone: string): QueryResult
   const modelValue = scalar(values, "model");
   if (modelValue !== undefined && modelValue.trim().length === 0) return { ok: false };
 
+  const filters: Partial<Record<"payer" | "group" | "account",string>> = {};
+  for (const key of ["payer","group","account"] as const) {
+    const value = scalar(values, key);
+    if (value === undefined) continue;
+    if (!value.trim()) return {ok:false};
+    filters[key] = value;
+  }
   const projectIdsValue = scalar(values, "project_ids");
   const projectIds = projectIdsValue === undefined
     ? undefined
@@ -233,6 +243,7 @@ function parseQuery(query: unknown, asOf: string, timezone: string): QueryResult
   return {
     ok: true,
     query: {
+      ...filters,
       period: period as UsageStatsPeriod,
       anchor,
       ...(providerValue === undefined ? {} : { provider: providerValue }),

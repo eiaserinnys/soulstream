@@ -84,7 +84,10 @@ export function summarizeTurnUsage(
   rows: readonly TurnUsageSessionRow[],
   since: string,
   until: string,
+  visible: ReadonlySet<TurnUsageSessionRow> = new Set(rows),
 ) {
+  // Count distinct sessions and determine age from the original rows, even when their metadata is private.
+  const agentLabel = (row: TurnUsageSessionRow) => visible.has(row) ? sessionAgent(row) : "(미상)";
   const sinceMs = Date.parse(since);
   const untilMs = Date.parse(until);
   const isNew = (row: TurnUsageSessionRow) => {
@@ -117,7 +120,7 @@ export function summarizeTurnUsage(
   }
   const by_agent_model: GroupedUsage[] = [...grouped.values()].map((groupRows) => {
     const groupNewRows = groupRows.filter(isNew);
-    const injections = groupNewRows.flatMap((row) => isNumber(row.injection_chars) ? [row.injection_chars] : []);
+    const injections = groupNewRows.flatMap((row) => visible.has(row) && isNumber(row.injection_chars) ? [row.injection_chars] : []);
     const firstCalls = groupNewRows.flatMap((row) => isNumber(row.first_call_input_tokens) ? [row.first_call_input_tokens] : []);
     return {
       agent_id: agentLabel(groupRows[0]!),
@@ -135,19 +138,20 @@ export function summarizeTurnUsage(
     };
   }).sort((a, b) => (b.cost_usd ?? 0) - (a.cost_usd ?? 0));
 
+  const outputSessionId = (row: TurnUsageSessionRow) => visible.has(row) ? row.session_id : "unclassified";
   const top_sessions: TopSession[] = [...rows]
-    .sort((a, b) => combinedCost(b) - combinedCost(a) || a.session_id.localeCompare(b.session_id))
+    .sort((a, b) => combinedCost(b) - combinedCost(a) || outputSessionId(a).localeCompare(outputSessionId(b)))
     .slice(0, 20)
     .map((row) => ({
-      session_id: row.session_id,
-      ...(row.display_name ? { name: row.display_name } : {}),
+      session_id: outputSessionId(row),
+      ...(visible.has(row) && row.display_name ? { name: row.display_name } : {}),
       agent_id: agentLabel(row),
-      ...(row.node_id ? { node_id: row.node_id } : {}),
+      ...(visible.has(row) && row.node_id ? { node_id: row.node_id } : {}),
       model: modelLabel(row),
       turns: row.turns,
       turns_without_usage: row.turns_without_usage,
       ...sumMeasures([row], ["input_tokens", "cached_input_tokens", "output_tokens", "cost_usd"]),
-      ...(isNumber(row.injection_chars) ? { injection_chars: row.injection_chars } : {}),
+      ...(visible.has(row) && isNumber(row.injection_chars) ? { injection_chars: row.injection_chars } : {}),
       ...(isNew(row) && isNumber(row.first_call_input_tokens)
         ? { first_call_input_tokens: row.first_call_input_tokens }
         : {}),
@@ -157,7 +161,7 @@ export function summarizeTurnUsage(
       } : {}),
     }));
 
-  const subagents_by_agent_model = subagentModelGroups(rows);
+  const subagents_by_agent_model = subagentModelGroups(rows, agentLabel);
 
   return {
     totals,
@@ -167,7 +171,7 @@ export function summarizeTurnUsage(
   };
 }
 
-function agentLabel(row: TurnUsageSessionRow): string {
+function sessionAgent(row: TurnUsageSessionRow): string {
   return row.agent_id || (row.session_type === "llm" && row.client_id ? "llm:" + row.client_id : "(미상)");
 }
 
@@ -184,7 +188,10 @@ function hasSubagentUsage(row: TurnUsageSessionRow): boolean {
   return SUBAGENT_KEYS.some((key) => isNumber(row[key]));
 }
 
-function subagentModelGroups(rows: readonly TurnUsageSessionRow[]): SubagentModelGroup[] {
+function subagentModelGroups(
+  rows: readonly TurnUsageSessionRow[],
+  agentLabel: (row: TurnUsageSessionRow) => string,
+): SubagentModelGroup[] {
   const groups = new Map<string, SubagentGroupAccumulator>();
   for (const row of rows) {
     for (const model of row.subagent_models ?? []) {

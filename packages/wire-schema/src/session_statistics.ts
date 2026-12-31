@@ -4,7 +4,10 @@ export type UsageStatsProvider = string;
 
 export const USAGE_STATS_UNKNOWN_PROVIDER_LABEL = "공급자 미확인"; // i18n-ignore: 서버가 통계 응답에 넣는 공급자 이름표
 
-export interface UsageStatsQuery {
+export type UsageDimension = "payer" | "group" | "account";
+export type UsageFilters = Partial<Record<UsageDimension, string>>;
+
+export interface UsageStatsQuery extends UsageFilters {
   period: UsageStatsPeriod;
   anchor: string;
   provider?: UsageStatsProvider | null;
@@ -95,6 +98,7 @@ export interface UsageStatsRange {
 }
 
 export interface UsageStatsOptions {
+  attribution?: Record<UsageDimension, Array<{value: string; label: string}>>;
   /**
    * Authorization-scoped to the allowed sessions and selected period/anchor.
    * Independent of provider, model, project, date, metric, and view filters.

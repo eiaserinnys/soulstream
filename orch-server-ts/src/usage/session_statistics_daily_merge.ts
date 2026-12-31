@@ -186,7 +186,14 @@ function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStat
     return scopedCells.filter(({ projectId: project }) => {
       return (query.project_ids === undefined || sessionStatisticsProjectMatches(project, query.project_ids))
         && (scope.projectIds === undefined || scope.projectIds.includes(project));
-    }).flatMap(({ cell }) => conflict ? [fallback(cell)] : keys.map(key => cell.selectors[key] ?? fallback(cell)));
+    }).flatMap(({ cell }) => conflict ? [fallback(cell)] : keys.map(key => {
+      const state = cell.selectors[key] ?? fallback(cell);
+      if (!("sessionId" in cell) || !read.hiddenSessions?.has(cell.sessionId) || !("material" in state)) return state;
+      const { material } = state as DailyAggregateState;
+      return { ...state, material: { ...material, input_material: {
+        ...material.input_material, parts: material.input_material.parts.map(part => ({ ...part, source_key: null })),
+      } } };
+    }));
   };
   const aggregateCache = new Map<string, ReturnType<SessionStatisticsView["aggregate"]>>();
   return {
