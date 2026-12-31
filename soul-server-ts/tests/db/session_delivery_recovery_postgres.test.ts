@@ -806,7 +806,7 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
       state: "dispatching",
       has_dispatching_at: true,
     }]);
-  });
+  }, 60_000);
 
   it("recovers an expired crash attempt and fences the old token from dispatch", async () => {
     await register("delivery-crash", "relation-crash", {

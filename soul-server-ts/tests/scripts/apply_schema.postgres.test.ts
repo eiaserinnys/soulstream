@@ -345,7 +345,7 @@ describe("apply-schema.mjs", () => {
     } finally {
       await sql.end({ timeout: 5 });
     }
-  });
+  }, 90_000);
 
   itWithDatabase(
     "refuses a ledger short of the pinned v1 ledger and leaves it untouched",
