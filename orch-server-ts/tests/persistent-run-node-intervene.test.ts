@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createLiveAttachmentInputAdmission } from "../src/attachments/live_attachment_input_admission.js";
 import {
@@ -11,6 +11,8 @@ import {
   registerSessionActionCommandRoutes,
 } from "../src/index.js";
 import { movePersistentSessionToRunNode } from "../src/runtime/live_execute_proxy_route_provider.js";
+import { sendDurableRegisteredIntervention } from "../src/session/session_action_command_delivery.js";
+import { executeInterveneCommand } from "../src/session/session_action_command_errors.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const config = parseOrchServerConfig({
@@ -104,7 +106,7 @@ function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: 
     method: "POST", url: "/api/sessions/pas-1/intervene",
     payload: { text: "hello", user: "operator", ...(attachmentPaths === undefined ? {} : { attachmentPaths }) },
   });
-  return { app, registry, sent, updates, intervene, uploadedPath };
+  return { app, registry, router, bridge, handoff, sent, updates, intervene, uploadedPath };
 }
 
 describe("chat to a resting PAS whose default model runs on another node", () => {
@@ -153,5 +155,82 @@ describe("chat to a resting PAS whose default model runs on another node", () =>
       expect(h.sent.get("node-b")).toEqual([]);
       await h.app.close();
     }
+  });
+
+  it("moves a resting PAS to its saved run node before claiming and sending a pas.node_alerts intervention", async () => {
+    const h = setup();
+    const deliveryId = "11111111-1111-4111-8111-111111111111";
+    const row = {
+      delivery_id: deliveryId,
+      target_session_id: "pas-1",
+      state: "pending",
+      aggregate_state: "pending",
+      payload_hash: "hash",
+      attempt_count: 0,
+    };
+    const calls: string[] = [];
+    const repository = {
+      get: vi.fn(async () => row as never),
+      claimAttemptForTarget: vi.fn(async () => {
+        calls.push("claim");
+        return { ...row, state: "claimed", attempt_count: 1 } as never;
+      }),
+      register: vi.fn(),
+      beginDispatch: vi.fn(),
+      markQueued: vi.fn(),
+      markUncertain: vi.fn(),
+    };
+    const moveToPersistentRunNode = vi.fn(async (sessionId: string) => {
+      calls.push("move");
+      await movePersistentSessionToRunNode(h.handoff, sessionId);
+    });
+
+    const response = await sendDurableRegisteredIntervention({
+      router: h.router,
+      bridge: h.bridge,
+      deliveryRepositoryProvider: async () => repository,
+      moveToPersistentRunNode,
+      warn: () => {},
+    } as never, {
+      type: "intervene",
+      agentSessionId: "pas-1",
+      text: "노드 CPU 경고",
+      user: "system",
+      delivery_id: deliveryId,
+      delivery_intent: "durable_next_turn",
+      source: "automation",
+    });
+
+    expect(response.status).toBe(200);
+    expect(moveToPersistentRunNode).toHaveBeenCalledTimes(1);
+    expect(moveToPersistentRunNode).toHaveBeenCalledWith("pas-1");
+    expect(calls).toEqual(["move", "claim"]);
+    expect(h.registry.findSessionOwner("pas-1")?.nodeId).toBe("node-b");
+    expect(h.sent.get("node-b")).toEqual([expect.objectContaining({ type: "intervene", agentSessionId: "pas-1" })]);
+    expect(h.sent.get("node-a")).toEqual([]);
+    await h.app.close();
+  });
+
+  it("does not move a resting PAS for other intervention target bindings", async () => {
+    const h = setup();
+    const moveToPersistentRunNode = vi.fn((sessionId: string) => movePersistentSessionToRunNode(h.handoff, sessionId));
+
+    const response = await executeInterveneCommand({
+      router: h.router,
+      bridge: h.bridge,
+      moveToPersistentRunNode,
+    } as never, {
+      type: "intervene",
+      agentSessionId: "pas-1",
+      text: "다른 알림",
+      user: "system",
+    });
+
+    expect(response.status).toBe(200);
+    expect(moveToPersistentRunNode).not.toHaveBeenCalled();
+    expect(h.registry.findSessionOwner("pas-1")?.nodeId).toBe("node-a");
+    expect(h.sent.get("node-a")).toEqual([expect.objectContaining({ type: "intervene", agentSessionId: "pas-1" })]);
+    expect(h.sent.get("node-b")).toEqual([]);
+    await h.app.close();
   });
 });

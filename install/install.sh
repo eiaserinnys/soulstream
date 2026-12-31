@@ -1867,7 +1867,7 @@ register_default_node_resource_automations() {
       status=000
     fi
     if [[ "$status" != 200 && "$status" != 201 && "$status" != 409 ]]; then
-      printf 'Could not register the node resource automation %s (HTTP %s). Create it later in the automation settings.\n' "$name" "$status" >&2
+      { printf 'Could not register the node resource automation %s (HTTP %s). Create it later in the automation settings.\n' "$name" "$status" >&3; } 2>/dev/null || true
     fi
   done
   return 0

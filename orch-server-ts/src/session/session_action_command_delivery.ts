@@ -242,6 +242,7 @@ async function claimPendingRowForConnectedNode(
 
 export type DurableRegisteredInterventionOptions = SessionActionCommandDispatchOptions & {
   deliveryRepositoryProvider?: () => Promise<SessionActionDeliveryRepository>;
+  moveToPersistentRunNode?: (targetSessionId: string) => Promise<void>;
   warn?: WarnSink;
 };
 
@@ -260,6 +261,7 @@ export async function sendDurableRegisteredIntervention(
   }
   const existing = existingDeliveryResult(row, payload, deliveryId);
   if (existing) return existing;
+  await options.moveToPersistentRunNode?.(payload.agentSessionId);
   const claimed = await claimPendingRowForConnectedNode(
     options.router, repository, row, payload.agentSessionId,
   );

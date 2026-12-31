@@ -315,17 +315,18 @@ const index = (name) => atomContext(FINISH_NODES, name, 'index');
 const backendAgents = ['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default'];
 const writeLine = (write) => `${write.method} ${write.path}`;
 
-async function finishInstall(orchOptions, { prepare, runs = 1, backends = 'claude,codex', nodes = FINISH_NODES } = {}) {
+async function finishInstall(orchOptions, { prepare, runs = 1, backends = 'claude,codex', nodes = FINISH_NODES, throughRunStep = false } = {}) {
   const t = setup();
   const orch = await startFakeOrch('Passw0rd-ok', orchOptions);
   const pwFile = t.passwordFile('Passw0rd-ok');
   writeFileSync(join(t.root, '.atom-api-key'), `${API_KEY}\n`);
   writeFileSync(join(t.root, 'config', '.atom-seed-map.json'), JSON.stringify(nodes));
   prepare?.(t);
+  const finish = throughRunStep ? 'run_step "Checking services and workspace" wait_and_create_workspace "$ROOT"' : 'wait_and_create_workspace "$ROOT"';
   const result = await t.run(`parse_args --backends ${backends} --admin-password-file "$PW_FILE"
 setup_secrets "$ROOT" "$ATOM_ROOT"
 render_config "$HOME_DIR" "$ROOT"
-${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, ...orchEnv(t, orch) });
+${`${finish}\n`.repeat(runs)}`, { PW_FILE: pwFile, ...orchEnv(t, orch) });
   const writes = orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path))
     .map((request) => ({ method: request.method, path: request.path, body: JSON.parse(request.body) }));
   const agentWrites = () => expectedAgentWrites({ platform: 'linux', backends: backends.split(','), nodes, workspace: join(t.home, 'workspace'), root: t.root });
@@ -370,15 +371,15 @@ test('an install against an empty orchestrator creates the backend agents, the d
   assert.equal(run.result.stderr.includes('Could not'), false, run.result.stderr);
 }));
 
-test('an unreachable or refused node resource automation registration only warns and finishes the install', async () => {
+test('an unreachable or refused node resource automation registration only warns on screen and finishes the install', async () => {
   for (const orchOptions of [
     { automationRuleStatuses: [500, 500, 500, 500, 500] },
     { automationRuleDrop: true },
   ]) {
-    await withFixture(() => finishInstall(orchOptions), async (run) => {
+    await withFixture(() => finishInstall(orchOptions, { throughRunStep: true }), async (run) => {
       assert.equal(run.result.status, 0, run.result.stderr);
       assert.equal(automationRuleWrites(run).length, 5);
-      assert.match(run.result.stderr, /Could not register the node resource automation/);
+      assert.match(run.t.fd3(), /Could not register the node resource automation/);
     });
   }
 });
