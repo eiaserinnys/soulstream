@@ -11,7 +11,7 @@ import { SessionModelPresetBadge } from "./SessionModelPresetBadge";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function renderBadge(
-  session: { nodeId?: string; modelPreset?: string | null } | null,
+  session: { nodeId?: string; modelPreset?: string | null; modelLabel?: string | null } | null,
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -110,5 +110,24 @@ describe("SessionModelPresetBadge", () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
     expect(container.textContent).toBe("");
+  });
+
+  it("shows session.modelLabel even when the preset is no longer in the node list", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ model_presets: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    ({ container, root } = await renderBadge({
+      nodeId: "node-a",
+      modelPreset: "retired-preset",
+      modelLabel: "Old Sol",
+    }));
+
+    expect(container?.querySelector('[data-testid="session-model-preset"]')?.textContent)
+      .toBe("Old Sol");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

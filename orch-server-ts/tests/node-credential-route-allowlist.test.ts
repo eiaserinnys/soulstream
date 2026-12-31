@@ -358,6 +358,7 @@ function createRouteInventoryApp() {
       ...inert,
       modelPresetProvider: {
         listForNode: () => [],
+        isRetiredPreset: () => false,
       },
     },
     nodeClaudeAuthRoutes: inert,

@@ -11,16 +11,17 @@ export function SessionModelPresetBadge({
   session,
 }: {
   className?: string;
-  session: Pick<SessionSummary, "modelPreset" | "nodeId"> | null | undefined;
+  session: Pick<SessionSummary, "modelPreset" | "nodeId" | "modelLabel"> | null | undefined;
 }) {
   const { t } = useTranslation();
   const nodeId = session?.nodeId?.trim() ?? "";
   const presetId = session?.modelPreset?.trim() ?? "";
-  const [label, setLabel] = useState<string | null>(null);
+  const sessionLabel = session?.modelLabel?.trim() ?? "";
+  const [fetchedLabel, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
     setLabel(null);
-    if (!nodeId || !presetId) return;
+    if (sessionLabel || !nodeId || !presetId) return;
 
     let active = true;
     const controller = new AbortController();
@@ -40,8 +41,9 @@ export function SessionModelPresetBadge({
       active = false;
       controller.abort();
     };
-  }, [nodeId, presetId, t]);
+  }, [nodeId, presetId, sessionLabel, t]);
 
+  const label = sessionLabel || fetchedLabel;
   if (!label) return null;
 
   return (

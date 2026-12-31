@@ -206,6 +206,7 @@ describe("node agent/profile route harness", () => {
         provider,
         usageSample: { getSummary: usageSummary, refreshNode },
         modelPresetProvider: {
+          isRetiredPreset: () => false,
           listForNode: () => [{
             id: "codex-max",
             label: "Codex",
@@ -245,6 +246,7 @@ describe("node agent/profile route harness", () => {
       nodeAgentProfileRoutes: {
         provider,
         modelPresetProvider: {
+          isRetiredPreset: () => false,
           listForNode: (nodeId) =>
             nodeId === "missing-node"
               ? undefined
