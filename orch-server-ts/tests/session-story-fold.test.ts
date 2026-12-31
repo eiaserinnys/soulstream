@@ -33,6 +33,7 @@ const CONFIG: TurnSummaryConfig = {
   storyCompletionSweepIntervalMs: 60_000,
   storyNarrativeMaxChars: 1_500,
   storyTimeoutMs: 90_000,
+  storyReasoningEffort: "medium",
   fallbackTimeoutMs: 90_000,
   storyFoldFailureCooldownMs: 900_000,
   catchUpIntervalMs: 900_000,
@@ -270,6 +271,32 @@ describe("SessionStoryFoldService", () => {
         narrativeThroughEventId: 52,
       }),
       "Session story fold stored",
+    );
+  });
+
+  it("passes the story reasoning effort to the generator", async () => {
+    const repository = fakeRepository({ count: 10 });
+    const generator = fakeGenerator({
+      narrative: "[T1] 첫 요청을 처리했다. [T2-T5] 구현 방향을 정하고 검증했다.",
+      highlight: "요청을 분석했다. 구현 방향을 정했다. 정책을 보존했다. 검증을 마쳤다. 다음 작업의 기반을 남겼다.",
+    });
+    const service = new SessionStoryFoldService({
+      repository,
+      configService: { read: () => CONFIG },
+      generator,
+      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+      nowMs: () => 150,
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generator.generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        timeoutMs: CONFIG.storyTimeoutMs,
+        reasoningEffort: CONFIG.storyReasoningEffort,
+      }),
+      expect.objectContaining({ maxAttempts: 1 }),
     );
   });
 

@@ -387,7 +387,11 @@ export class SessionStoryFoldService {
     let lastError: unknown;
     let modelLatencyMs = 0;
     let usage: TurnSummaryUsage | undefined;
-    const storyConfig = { ...config, timeoutMs: config.storyTimeoutMs };
+    const storyConfig = {
+      ...config,
+      timeoutMs: config.storyTimeoutMs,
+      reasoningEffort: config.storyReasoningEffort,
+    };
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
         const result = await this.deps.generator.generate(prompt, storyConfig, {
