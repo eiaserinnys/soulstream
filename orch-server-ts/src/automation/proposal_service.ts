@@ -3,12 +3,18 @@ import { z } from "zod";
 import { allPresets, validateRuleDefinition } from "./catalog.js";
 import {
   buildLibrarian,
+  buildNodeResourceCpuAlert,
+  buildNodeResourceDiskAlert,
+  buildNodeResourceLowLoad,
+  buildNodeResourceMemoryAlert,
+  buildNodeResourceRecovered,
   buildPublishGate,
   buildRequireReviewPass,
   buildSpawnPublishCard,
   buildThreeFailures,
 } from "./presets.js";
 import { createRevision, loadRevision, lockRule, updateRule } from "./repository.js";
+import { invalidateNodeResourceTriggerCache } from "./node_resource_evaluator.js";
 import {
   HttpError,
   invalid,
@@ -51,7 +57,16 @@ type Phase2Parameters = z.infer<typeof phase2ParameterSchema>;
 export type PresetInput =
   | { id: "three-failures@1"; parameters?: ThreeFailuresParameters }
   | { id: "librarian@1"; parameters?: LibrarianParameters }
-  | { id: "require-review-pass@1" | "publish-gate@1" | "spawn-publish-card@1"; parameters?: Phase2Parameters };
+  | { id: "require-review-pass@1" | "publish-gate@1" | "spawn-publish-card@1"; parameters?: Phase2Parameters }
+  | {
+    id:
+      | "node-resource-cpu-alert@1"
+      | "node-resource-memory-alert@1"
+      | "node-resource-disk-alert@1"
+      | "node-resource-recovered@1"
+      | "node-resource-low-load@1";
+    parameters?: Phase2Parameters;
+  };
 
 function invalidPresetParameters(error: z.ZodError, prefix: string): HttpError {
   return new HttpError(422, { detail: "Invalid preset parameters", errors: zodIssues(error, prefix) });
@@ -64,6 +79,11 @@ function presetWithoutParameters(id: PresetId): PresetInput {
     case "require-review-pass@1": return { id };
     case "publish-gate@1": return { id };
     case "spawn-publish-card@1": return { id };
+    case "node-resource-cpu-alert@1": return { id };
+    case "node-resource-memory-alert@1": return { id };
+    case "node-resource-disk-alert@1": return { id };
+    case "node-resource-recovered@1": return { id };
+    case "node-resource-low-load@1": return { id };
   }
 }
 
@@ -100,7 +120,12 @@ export function parsePreset(value: unknown, prefix = "preset"): PresetInput {
   if (!parsed.success) throw invalidPresetParameters(parsed.error, `${prefix}.parameters`);
   if (id === "require-review-pass@1") return { id, parameters: parsed.data };
   if (id === "publish-gate@1") return { id, parameters: parsed.data };
-  return { id: "spawn-publish-card@1", parameters: parsed.data };
+  if (id === "spawn-publish-card@1") return { id, parameters: parsed.data };
+  if (id === "node-resource-cpu-alert@1") return { id, parameters: parsed.data };
+  if (id === "node-resource-memory-alert@1") return { id, parameters: parsed.data };
+  if (id === "node-resource-disk-alert@1") return { id, parameters: parsed.data };
+  if (id === "node-resource-recovered@1") return { id, parameters: parsed.data };
+  return { id: "node-resource-low-load@1", parameters: parsed.data };
 }
 
 export function parseDefinition(value: unknown, prefix = "definition"): RuleDefinition {
@@ -111,6 +136,23 @@ export function parseDefinition(value: unknown, prefix = "definition"): RuleDefi
   return parsed.data;
 }
 
+export function assertDefinitionAllowedForScope(scopeKind: string, definition: RuleDefinition): void {
+  if (scopeKind !== "folder") return;
+  const paths: string[] = [];
+  if (definition.trigger.type === "node_resource") paths.push("trigger.type");
+  for (const [index, trigger] of (definition.additionalTriggers ?? []).entries()) {
+    if (trigger.type === "node_resource") paths.push(`additionalTriggers.${index}.type`);
+  }
+  if (paths.length === 0) return;
+  throw new HttpError(422, {
+    detail: "Invalid rule definition",
+    errors: paths.map((path) => ({
+      path,
+      message: "node_resource trigger is not allowed for folder-scoped rules",
+    })),
+  });
+}
+
 export function presetDefinition(preset: PresetInput): RuleDefinition {
   switch (preset.id) {
     case "librarian@1": return buildLibrarian(preset.parameters);
@@ -118,6 +160,11 @@ export function presetDefinition(preset: PresetInput): RuleDefinition {
     case "require-review-pass@1": return buildRequireReviewPass(preset.parameters);
     case "publish-gate@1": return buildPublishGate(preset.parameters);
     case "spawn-publish-card@1": return buildSpawnPublishCard(preset.parameters);
+    case "node-resource-cpu-alert@1": return buildNodeResourceCpuAlert(preset.parameters);
+    case "node-resource-memory-alert@1": return buildNodeResourceMemoryAlert(preset.parameters);
+    case "node-resource-disk-alert@1": return buildNodeResourceDiskAlert(preset.parameters);
+    case "node-resource-recovered@1": return buildNodeResourceRecovered(preset.parameters);
+    case "node-resource-low-load@1": return buildNodeResourceLowLoad(preset.parameters);
   }
 }
 
@@ -179,6 +226,7 @@ export async function createAutomationProposal(
     if (body.expectedVersion !== undefined && existing.version !== body.expectedVersion) {
       throw new HttpError(409, { detail: "Rule version conflict" });
     }
+    assertDefinitionAllowedForScope(existing.scope_kind, definition);
     if (body.baseRevisionId !== undefined && body.baseRevisionId !== existing.active_revision_id) {
       throw new HttpError(409, {
         code: "BASE_REVISION_CONFLICT",
@@ -339,6 +387,7 @@ export async function approveAutomationRevision(
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache(ruleId);
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
     revision: serializeRevision(result.revision),

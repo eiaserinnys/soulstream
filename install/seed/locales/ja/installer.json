@@ -5,6 +5,13 @@
   },
   "workspaceFolder": "ワークスペース",
   "codingAgentsPath": "設定 → AI接続と使用量",
+  "nodeResourceAutomations": {
+    "node-resource-cpu-alert@1": "ノード CPU しきい値警告",
+    "node-resource-memory-alert@1": "ノード RAM しきい値警告",
+    "node-resource-disk-alert@1": "ノード DISK しきい値警告",
+    "node-resource-recovered@1": "ノードリソース復帰通知",
+    "node-resource-low-load@1": "ノード低負荷の再開検討"
+  },
   "finish": {
     "installed": "インストールが完了しました {head}。バックエンド: {backends}",
     "soulstream": "Soulstream: {url}",
@@ -21,6 +28,7 @@
     "presetStatePending": "保留中",
     "defaultAgentFailed": "既定のエージェント {agent} を作成できませんでした(HTTP {status})。設定画面で作成してください。",
     "dailyReviewFailed": "日次まとめの定期ジョブを登録できませんでした(HTTP {status})。後で定期ジョブの設定タブから作成してください。",
+    "nodeResourceAutomationFailed": "ノードリソース自動化を登録できませんでした(HTTP {status})。後で自動化設定から作成してください。",
     "remove": "削除するには、管理者権限のPowerShellで次を実行してください:"
   }
 }

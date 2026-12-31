@@ -5,6 +5,13 @@
   },
   "workspaceFolder": "工作区",
   "codingAgentsPath": "设置 → AI 连接与用量",
+  "nodeResourceAutomations": {
+    "node-resource-cpu-alert@1": "节点 CPU 阈值警报",
+    "node-resource-memory-alert@1": "节点 RAM 阈值警报",
+    "node-resource-disk-alert@1": "节点 DISK 阈值警报",
+    "node-resource-recovered@1": "节点资源恢复通知",
+    "node-resource-low-load@1": "节点低负载恢复审查"
+  },
   "finish": {
     "installed": "安装完成 {head}。后端: {backends}",
     "soulstream": "Soulstream: {url}",
@@ -21,6 +28,7 @@
     "presetStatePending": "待定",
     "defaultAgentFailed": "无法创建默认智能体 {agent}(HTTP {status})。请在设置页面中创建。",
     "dailyReviewFailed": "未能注册每日整理定时任务(HTTP {status})。请稍后在定时任务设置标签页中创建。",
+    "nodeResourceAutomationFailed": "未能注册节点资源自动化(HTTP {status})。请稍后在自动化设置中创建。",
     "remove": "要卸载，请在以管理员身份启动的 PowerShell 中运行:"
   }
 }

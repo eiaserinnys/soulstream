@@ -229,7 +229,6 @@ function createAllOptInRouteApp() {
     folderRoutes: inert,
     mcpHostRoutes: { authBearerToken: "test-token", folders: { serviceProvider: async () => inert as never, authBearerToken: "test-token" } },
     persistentDefaultsRoutes: inert,
-    nodeResourceAlertRoutes: inert,
     modelCatalogRoutes: inert,
     antigravityBackendRoutes: inert,
     backendSetupRoutes: inert,

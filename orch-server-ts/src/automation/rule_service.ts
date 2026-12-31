@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateRuleDefinition } from "./catalog.js";
-import { parseDefinition, parsePreset, pendingProposalMap, presetDefinition } from "./proposal_service.js";
+import { invalidateNodeResourceTriggerCache } from "./node_resource_evaluator.js";
+import {
+  assertDefinitionAllowedForScope,
+  parseDefinition,
+  parsePreset,
+  pendingProposalMap,
+  presetDefinition,
+} from "./proposal_service.js";
 import { createRevision, createRule, loadRevision, lockRule, updateRule } from "./repository.js";
 import {
   HttpError,
@@ -143,6 +150,7 @@ export async function createAutomationRule(ctx: AutomationServiceContext, rawBod
     throw invalid("Invalid rule definition", "definition", "definition or preset is required");
   }
   const definition = parseDefinition(preset ? presetDefinition(preset) : body.definition);
+  assertDefinitionAllowedForScope(scopeKind, definition);
   const ruleId = randomUUID();
   const revisionId = randomUUID();
   const sql = ctx.sql;
@@ -192,6 +200,7 @@ export async function createAutomationRule(ctx: AutomationServiceContext, rawBod
   }).catch((error: unknown) => {
     throw mapRuleWriteError(error);
   });
+  invalidateNodeResourceTriggerCache(ruleId);
   return { rule: serializeRule(created.rule, created.revision, null) };
 }
 
@@ -221,6 +230,7 @@ export async function updateAutomationRule(ctx: AutomationServiceContext, ruleId
         ? parseDefinition(body.definition)
         : baseRevision?.definition;
     if (!definition) throw invalid("Invalid rule definition", "definition", "No active definition to copy");
+    assertDefinitionAllowedForScope(existing.scope_kind, definition);
     const [next] = await tx<{ next: number }[]>`
       SELECT COALESCE(MAX(revision_no), 0) + 1 AS next FROM automation_revisions WHERE rule_id = ${ruleId}
     `;
@@ -256,6 +266,7 @@ export async function updateAutomationRule(ctx: AutomationServiceContext, ruleId
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache(ruleId);
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
   };
@@ -284,6 +295,7 @@ export async function archiveAutomationRule(ctx: AutomationServiceContext, ruleI
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache(ruleId);
   return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
@@ -334,6 +346,7 @@ export async function updateAutomationRuleState(ctx: AutomationServiceContext, r
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache(ruleId);
   return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
@@ -382,6 +395,7 @@ export async function activateAutomationRevision(
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache(ruleId);
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
   };
