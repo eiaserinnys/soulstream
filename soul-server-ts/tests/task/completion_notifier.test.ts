@@ -1291,12 +1291,15 @@ describe("completion seal summaries", () => {
 
   it("reports malformed JSON while retaining the original completion body", async () => {
     const { text } = await notifyWithEvents([event(`${marker}{broken`)]);
-    expect(text).toMatch(/^✅ 에이전트 세션 완료 \(ID: `child-sess-1`\)\n\nhello world from child\n\n## 봉인 꾸러미\n봉인 요약 한 줄을 읽지 못함: .+/);
+    expect(text).toBe(
+      "✅ 에이전트 세션 완료 (ID: `child-sess-1`)\n\nhello world from child\n\n" +
+      "## 봉인 꾸러미\n판정을 읽지 못함, 꾸러미를 볼 것",
+    );
   });
 
   it("reports a summary missing a required field", async () => {
-    const { text } = await notifyWithEvents([event(line({ ...summary, pages: undefined }))]);
-    expect(text).toContain("봉인 요약 한 줄을 읽지 못함: pages 누락");
+    const { text } = await notifyWithEvents([event(line({ ...summary, exit_code: undefined }))]);
+    expect(text).toContain("판정을 읽지 못함, 꾸러미를 볼 것");
   });
 
   it("appends the summary to a user-stopped completion", async () => {
