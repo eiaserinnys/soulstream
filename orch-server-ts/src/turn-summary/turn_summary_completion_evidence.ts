@@ -45,6 +45,7 @@ export type TurnSummaryStartEvidence =
 
 export async function loadTurnSummaryStartEvidence(
   sql: LivePostgresSql,
+  sessionId: string,
   parentEvents: readonly EvidenceEvent[],
   turnStartEventId: number,
 ): Promise<TurnSummaryStartEvidence> {
@@ -69,14 +70,18 @@ export async function loadTurnSummaryStartEvidence(
     return missingCompletionEvidence("legacy_missing_relation");
   }
 
-  const previousNotifications = parentEvents.filter((event) =>
-    event.id < turnStartEventId &&
-    event.eventType === "session_notification" &&
-    nonEmptyStringOrNull(event.payload.delivery_intent) === "completion_notification"
-  );
-  const parsedPrevious = previousNotifications.map((event) =>
+  const previousNotificationRows = await sql`
+    SELECT payload->>'relation_key' AS relation_key
+    FROM events
+    WHERE session_id = ${sessionId}
+      AND event_type = 'session_notification'
+      AND id < ${turnStartEventId}
+      AND payload->>'delivery_intent' = 'completion_notification'
+    ORDER BY id ASC
+  `;
+  const parsedPrevious = previousNotificationRows.map((row) =>
     parseChildSessionRelationKey(
-      nonEmptyStringOrNull(event.payload.relation_key) ?? undefined,
+      nonEmptyStringOrNull(row.relation_key) ?? undefined,
     )
   );
   const sameChildPrevious = parsedPrevious.filter(

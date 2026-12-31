@@ -220,21 +220,26 @@ implements SessionStoryRepositoryPort, SessionTurnSummaryRepositoryPort {
     limit: number,
   ): Promise<SessionStoryTurnSummary[]> {
     const sql = await this.sqlResolver.resolveSql();
+    const boundary = afterEventId ?? 0;
     const rows = await sql`
-      WITH ordered_summaries AS (
-        SELECT
-          id,
-          payload,
-          created_at,
-          ROW_NUMBER() OVER (ORDER BY id ASC)::integer AS turn_number
+      WITH boundary_count AS (
+        SELECT COUNT(*)::integer AS count
         FROM events
         WHERE session_id = ${sessionId}
           AND event_type = 'turn_summary'
+          AND id <= ${boundary}
       )
-      SELECT id, payload, created_at, turn_number
-      FROM ordered_summaries
-      WHERE id > ${afterEventId ?? 0}
-      ORDER BY id ASC
+      SELECT
+        e.id,
+        e.payload,
+        e.created_at,
+        ((SELECT count FROM boundary_count) +
+          ROW_NUMBER() OVER (ORDER BY e.id ASC))::integer AS turn_number
+      FROM events e
+      WHERE e.session_id = ${sessionId}
+        AND e.event_type = 'turn_summary'
+        AND e.id > ${boundary}
+      ORDER BY e.id ASC
       LIMIT ${limit}
     `;
     return rows
