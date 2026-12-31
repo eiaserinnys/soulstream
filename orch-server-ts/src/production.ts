@@ -52,7 +52,7 @@ import { OwnedAgentService } from "./owned-agents/service.js";
 import type { SessionOwnerResolver } from "./session/session_owner.js";
 import { resolveAgentEffectivePermission, sessionToolOwner } from "./session/agent_effective_permission.js";
 import type { AgentProfileRecord } from "./node/agent_profile_routes.js";
-import { findModelPreset, findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { findModelProvider, resolvePresetProvider, type ModelPreset, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { projectRuntimeExecution } from "./node/agent_profile_execution.js";
 import { isAskRun } from "./mcp/ask_assistant.js";
 import { atomAttributionNextTurn } from "./session/single_run_person.js";
@@ -102,6 +102,7 @@ import { CodexEphemeralExecutor } from "./llm/codex_ephemeral_executor.js";
 import { AntigravityEphemeralExecutor } from "./llm/antigravity_ephemeral_executor.js";
 import { ClaudeEphemeralExecutor } from "./llm/claude_ephemeral_executor.js";
 import type { EphemeralLlmRouteOptions } from "./llm/ephemeral_llm_routes.js";
+import { resolveEphemeralModel, type EphemeralLlmBackend } from "./llm/ephemeral_model.js";
 import { InMemoryNodeRegistry, type NodeRegistryEvent } from "./node/registry.js";
 import { resolveRegisteredAgentId } from "./node/agent_profile_lookup.js";
 import { agentPortraitUrlFor } from "./node/agent_portrait_model.js";
@@ -1177,11 +1178,8 @@ export async function createLiveProductionApplication(
     oneShotToken: () => claudeCentralService!.pickOneShotAccessToken(),
     processEnv: ephemeralProcessEnv,
   });
-  const resolveEphemeralClaudeModel = (model: string): string => {
-    const catalog = knownModelCatalog(modelCatalog);
-    const preset = findModelPreset(catalog.presets, catalog.preset_aliases, model);
-    return preset?.backend === "claude" ? preset.model : model;
-  };
+  const resolveModel = (backend: EphemeralLlmBackend, model: string): string =>
+    resolveEphemeralModel(knownModelCatalog(modelCatalog), backend, model);
   const ephemeralLlmRoutes: EphemeralLlmRouteOptions = {
     authBearerToken: appConfig.authBearerToken,
     nodeCredentials: nodeCredentialStore,
@@ -1192,7 +1190,7 @@ export async function createLiveProductionApplication(
     antigravityGenerator: antigravityEphemeralExecutor,
     antigravityEnabled: () => antigravityBackend.enabled(),
     ...(claudeEphemeralExecutor === undefined ? {} : { claudeGenerator: claudeEphemeralExecutor }),
-    resolveClaudeModel: resolveEphemeralClaudeModel,
+    resolveModel,
   };
   const ownedAgentRepository = new SqlOwnedAgentRepository(sqlResolver);
   const ownedAgentService = new OwnedAgentService(ownedAgentRepository,
