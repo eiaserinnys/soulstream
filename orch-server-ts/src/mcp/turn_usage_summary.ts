@@ -138,11 +138,12 @@ export function summarizeTurnUsage(
     };
   }).sort((a, b) => (b.cost_usd ?? 0) - (a.cost_usd ?? 0));
 
+  const outputSessionId = (row: TurnUsageSessionRow) => visible.has(row) ? row.session_id : "unclassified";
   const top_sessions: TopSession[] = [...rows]
-    .sort((a, b) => combinedCost(b) - combinedCost(a) || a.session_id.localeCompare(b.session_id))
+    .sort((a, b) => combinedCost(b) - combinedCost(a) || outputSessionId(a).localeCompare(outputSessionId(b)))
     .slice(0, 20)
     .map((row) => ({
-      session_id: visible.has(row) ? row.session_id : "unclassified",
+      session_id: outputSessionId(row),
       ...(visible.has(row) && row.display_name ? { name: row.display_name } : {}),
       agent_id: agentLabel(row),
       ...(visible.has(row) && row.node_id ? { node_id: row.node_id } : {}),

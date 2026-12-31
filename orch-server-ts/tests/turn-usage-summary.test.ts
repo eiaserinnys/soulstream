@@ -27,6 +27,21 @@ function row(overrides: Record<string, unknown> = {}) {
 }
 
 describe("summarizeTurnUsage", () => {
+  it("breaks zero-cost ties by public session ID before limiting the top 20", () => {
+    const paid = Array.from({ length: 18 }, (_, i) => row({ session_id: "paid-" + i, cost_usd: 1 }));
+    const readable = row({ session_id: "readable", turns_without_usage: 1 });
+    const hidden = ["a-private", "b-private"].map(session_id => row({ session_id, turns_without_usage: 1 }));
+    const rows = [...hidden, readable, ...paid];
+    const visible = new Set([...paid, readable]);
+    const summary = summarizeTurnUsage(rows, SINCE, UNTIL, visible);
+    expect(summary.top_sessions).toHaveLength(20);
+    expect(summary.top_sessions.slice(18).map(item => item.session_id)).toEqual(["readable", "unclassified"]);
+    expect(JSON.stringify(summary)).not.toContain("-private");
+    const unrestricted = summarizeTurnUsage(rows, SINCE, UNTIL);
+    expect(unrestricted.top_sessions.slice(18).map(item => item.session_id)).toEqual(["a-private", "b-private"]);
+  });
+
+
   it("labels missing agent and model and groups null and empty IDs", () => {
     const result = summarizeTurnUsage([
       row({ session_id: "a", agent_id: null, model: null, session_type: "llm", client_id: "translate", turns: 0, turns_without_usage: 1 }),
