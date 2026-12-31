@@ -12,33 +12,22 @@ import {
   type TurnSummaryStartEvidence,
 } from "./turn_summary_completion_evidence.js";
 import {
+  loadTurnEvents,
+  TURN_START_EVENT_TYPES,
+  trimmedString,
+  type TurnSummaryEventRow,
+} from "./turn_summary_turn_events.js";
+import {
   anyStringOrNull,
   coercedPositiveIntegerOrNull,
   nonEmptyStringOrNull,
   parseJsonOrKeep,
 } from "../http/input_helpers.js";
 
-export const TURN_EVENT_TYPES = [
-  "user_message",
-  "intervention_sent",
-  "session_notification",
-  "assistant_message",
-  "error",
-  "complete",
-] as const;
-
-const TURN_START_EVENT_TYPES = new Set<string>([
-  "user_message",
-  "intervention_sent",
-  "session_notification",
-]);
-
-export interface TurnSummaryEventRow {
-  readonly id: number;
-  readonly eventType: string;
-  readonly payload: Record<string, unknown>;
-  readonly createdAt: Date;
-}
+export {
+  TURN_EVENT_TYPES,
+  type TurnSummaryEventRow,
+} from "./turn_summary_turn_events.js";
 
 export interface TurnSummaryTurn {
   readonly sessionId: string;
@@ -128,15 +117,11 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
     `;
     const session = sessionRows[0];
     if (session === undefined) return null;
-    const eventRows = await sql`
-      SELECT id, event_type, payload, created_at
-      FROM events
-      WHERE session_id = ${sessionId}
-        AND id <= ${completeEventId}
-        AND event_type = ANY(${TURN_EVENT_TYPES}::text[])
-      ORDER BY id ASC
-    `;
-    const normalizedEvents = eventRows.map(normalizeEventRow).filter(isDefined);
+    const normalizedEvents = await loadTurnEvents(
+      sql,
+      sessionId,
+      completeEventId,
+    );
     const reconstructed = reconstructTurnFromEvents(
       normalizedEvents,
       completeEventId,
@@ -148,6 +133,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
     );
     const startEvidence = await loadTurnSummaryStartEvidence(
       sql,
+      sessionId,
       normalizedEvents,
       reconstructed.turnStartEventId,
     );
@@ -399,12 +385,6 @@ export function reconstructTurnFromEvents(
   };
 }
 
-function trimmedString(value: unknown): string | null {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : null;
-}
-
 export function summaryDedupeKey(
   turnStartEventId: number,
   finalResponseEventId: number,
@@ -425,24 +405,4 @@ async function findEventIdByDedupe(
     LIMIT 1
   `;
   return coercedPositiveIntegerOrNull(rows[0]?.id);
-}
-
-function normalizeEventRow(row: Record<string, unknown>): TurnSummaryEventRow | null {
-  const id = coercedPositiveIntegerOrNull(row.id);
-  if (id === null) return null;
-  return {
-    id,
-    eventType: String(row.event_type ?? ""),
-    payload: asRecord(parseJsonOrKeep(row.payload)) ?? {},
-    createdAt: dateValue(row.created_at),
-  };
-}
-
-function dateValue(value: unknown): Date {
-  const date = value instanceof Date ? value : new Date(String(value));
-  return Number.isNaN(date.getTime()) ? new Date(0) : date;
-}
-
-function isDefined<T>(value: T | null): value is T {
-  return value !== null;
 }

@@ -105,9 +105,10 @@ describe("SessionStoryRepository", () => {
       expect.objectContaining({ eventId: 31, turnNumber: 3 }),
       expect.objectContaining({ eventId: 44, turnNumber: 4 }),
     ]);
-    expect(calls[0]?.text).toContain("ROW_NUMBER() OVER (ORDER BY id ASC)");
-    expect(calls[0]?.text).toContain("WHERE id >");
-    expect(calls[0]?.values).toEqual(["session-a", 24, 5]);
+    expect(calls[0]?.text).toContain("ROW_NUMBER() OVER (ORDER BY e.id ASC)");
+    expect(calls[0]?.text).toContain("COUNT(*)::integer AS count");
+    expect(calls[0]?.text).toContain("e.id >");
+    expect(calls[0]?.values).toEqual(["session-a", 24, "session-a", 24, 5]);
   });
 
   it("updates every digest field behind one optimistic version guard", async () => {
