@@ -52,7 +52,7 @@ const simulateSchema = z.strictObject({
 });
 
 function triggerMatchesEvent(trigger: Trigger, eventType: string): boolean {
-  return trigger.type !== "interval" && trigger.event === eventType;
+  return trigger.type !== "interval" && trigger.type !== "node_resource" && trigger.event === eventType;
 }
 
 function tracePredicate(node: Predicate, facts: Record<string, unknown>, trace: SimulationTrace[]): void {

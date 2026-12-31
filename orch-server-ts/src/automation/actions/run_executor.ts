@@ -60,6 +60,7 @@ export async function executeAutomationRun(input: {
   cards: () => Promise<LinkedCardCreator>;
   now: () => number;
   sendIntervention?: InterventionSender;
+  defaultPasAgentId?: string | null;
 }): Promise<void> {
   const { run, now } = input;
   const transaction = <T>(work: (tx: Sql) => Promise<T>): Promise<T> => {
@@ -97,9 +98,16 @@ export async function executeAutomationRun(input: {
       const action: Action = revision.definition.then[0]!;
       const context = snapshotContext(run);
       if (action.type === "intervene_session") {
-        const result = await prepareInterveneSessionTx(tx, { run, action, nowMs: now() });
+        const result = await prepareInterveneSessionTx(tx, {
+          run,
+          action,
+          nowMs: now(),
+          defaultPasAgentId: input.defaultPasAgentId,
+        });
         if (result.kind === "suppressed") {
-          await repo.updateRule(tx, rule.rule_id, rule.version, { healthState: "setup_required" });
+          if (!result.preserveRuleHealth) {
+            await repo.updateRule(tx, rule.rule_id, rule.version, { healthState: "setup_required" });
+          }
           await tx`UPDATE automation_runs SET state='suppressed', suppress_reason=${result.reason},
             finished_at=now(), updated_at=now() WHERE run_id=${run.run_id}`;
           await emitRunSuppressedEventTx(tx, {
@@ -187,15 +195,28 @@ async function completeIntervention(
   transaction: <T>(work: (tx: Sql) => Promise<T>) => Promise<T>,
 ): Promise<void> {
   const { run } = input;
-  let response: { status: number; body: unknown } | null = null;
-  let failed = false;
-  try {
-    if (!input.sendIntervention) failed = true;
-    else response = await input.sendIntervention(prepared.payload);
-  } catch {
-    failed = true;
+  let anySucceeded = false;
+  let anyUnknown = false;
+  let anyFailed = false;
+  if (!input.sendIntervention) {
+    anyFailed = true;
+  } else {
+    for (const delivery of prepared.deliveries) {
+      try {
+        const response = await input.sendIntervention(delivery.payload);
+        if (interventionResponseSucceeded(response)) {
+          anySucceeded = true;
+        } else if (interventionResponseUnknown(response)) {
+          anyUnknown = true;
+        } else {
+          anyFailed = true;
+        }
+      } catch {
+        anyFailed = true;
+      }
+    }
   }
-  if (!failed && response && interventionResponseSucceeded(response)) {
+  if (!anyFailed && !anyUnknown && anySucceeded) {
     await transaction(async (tx) => {
       await tx`UPDATE automation_runs SET state='completed', error=NULL, finished_at=now(),
         updated_at=now() WHERE run_id=${run.run_id}`;
@@ -208,7 +229,7 @@ async function completeIntervention(
     });
     return;
   }
-  const unknown = Boolean(response && interventionResponseUnknown(response));
+  const unknown = anyUnknown && !anyFailed;
   const message = unknown
     ? "Session intervention delivery verdict unknown"
     : "Session intervention delivery failed";

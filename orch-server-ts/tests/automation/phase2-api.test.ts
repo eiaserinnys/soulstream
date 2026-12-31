@@ -673,6 +673,8 @@ describe("Phase 2 automation REST API", () => {
     expect(body.bindingRoles).toEqual(["triage", "advisor", "implementer", "repoPusher"]);
     expect(body.presets).toEqual([
       "three-failures@1", "librarian@1", "require-review-pass@1", "publish-gate@1", "spawn-publish-card@1",
+      "node-resource-cpu-alert@1", "node-resource-memory-alert@1", "node-resource-disk-alert@1",
+      "node-resource-recovered@1", "node-resource-low-load@1",
     ]);
     expect(body.planes).toEqual(["guard", "automation"]);
     expect(body.processStages).toEqual([

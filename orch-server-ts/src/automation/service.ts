@@ -5,7 +5,7 @@ import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js
 import { recordChange, type AuditEntry } from "../audit/audit_writer.js";
 import { requestAuditChannel } from "../audit/request_audit_channel.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { actions, allPresets, bindingRoles, events, facts } from "./catalog.js";
+import { actions, allPresets, bindingRoles, events, facts, triggers } from "./catalog.js";
 import { emitAutomationEventTx } from "./outbox.js";
 import type { RecurringJobsAutomationFacadeService } from "./recurring_facade.js";
 import { buildCardSubjectKey, normalizeUnitKey } from "./subject.js";
@@ -174,7 +174,7 @@ export function catalogResponse() {
     actions: Object.entries(actions).map(([type, meta]) => ({ type, terminal: meta.terminal })),
     roles: [...bindingRoles],
     presets: [...allPresets],
-    triggers: ["event", "threshold", "interval"],
+    triggers: [...triggers],
     modes: ["live", "shadow"],
     planes: ["guard", "automation"],
     processStages: [...processStageIds],

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateRuleDefinition } from "./catalog.js";
+import { invalidateNodeResourceTriggerCache } from "./node_resource_evaluator.js";
 import { parseDefinition, parsePreset, pendingProposalMap, presetDefinition } from "./proposal_service.js";
 import { createRevision, createRule, loadRevision, lockRule, updateRule } from "./repository.js";
 import {
@@ -192,6 +193,7 @@ export async function createAutomationRule(ctx: AutomationServiceContext, rawBod
   }).catch((error: unknown) => {
     throw mapRuleWriteError(error);
   });
+  invalidateNodeResourceTriggerCache();
   return { rule: serializeRule(created.rule, created.revision, null) };
 }
 
@@ -256,6 +258,7 @@ export async function updateAutomationRule(ctx: AutomationServiceContext, ruleId
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache();
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
   };
@@ -284,6 +287,7 @@ export async function archiveAutomationRule(ctx: AutomationServiceContext, ruleI
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache();
   return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
@@ -334,6 +338,7 @@ export async function updateAutomationRuleState(ctx: AutomationServiceContext, r
   const revision = await loadRevision(sql, rule.active_revision_id);
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache();
   return { rule: serializeRule(rule, revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null) };
 }
 
@@ -382,6 +387,7 @@ export async function activateAutomationRevision(
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
+  invalidateNodeResourceTriggerCache();
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
   };

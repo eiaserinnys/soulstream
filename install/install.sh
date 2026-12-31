@@ -1858,6 +1858,17 @@ register_daily_review_job() {
   fi
   return 0
 }
+register_default_node_resource_automations() {
+  local preset body status
+  for preset in node-resource-cpu-alert@1 node-resource-memory-alert@1 node-resource-disk-alert@1 node-resource-recovered@1 node-resource-low-load@1; do
+    body=$(jq -cn --arg preset "$preset" '{name: $preset, preset: $preset, scopeKind: "system", enabled: true}') || return 1
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X POST -H 'Content-Type: application/json' --data "$body" http://127.0.0.1:5200/api/settings/automation/rules)
+    if [[ "$status" != 200 && "$status" != 201 && "$status" != 409 ]]; then
+      printf 'Could not register the default node resource automation %s (HTTP %s).\n' "$preset" "$status" >&2
+    fi
+  done
+  return 0
+}
 wait_and_create_workspace() {
   local root=$1 header cookie deadline status count worker_port workspace_folder workspace_body password_enabled
   workspace_folder=$(jq -er '.workspaceFolder' "$(installer_text_path)") || return 1
@@ -1883,6 +1894,7 @@ wait_and_create_workspace() {
     curl -fsS -H "@$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
     register_default_agents "$root" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
     register_daily_review_job "$workspace_folder" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
+    register_default_node_resource_automations -H "@$cookie"
     status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
     [[ "$status" == 401 ]]
     status=$(curl -s -o /dev/null -w '%{http_code}' -H "@$cookie" -H 'Tailscale-Funnel-Request: ?1' http://127.0.0.1:5200/api/folders)
@@ -1916,6 +1928,7 @@ wait_and_create_workspace() {
   curl -fsS -b "$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
   register_default_agents "$root" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
   register_daily_review_job "$workspace_folder" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
+  register_default_node_resource_automations -b "$cookie"
   status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
   rm -f "$header" "$cookie"
   [[ "$status" == 401 ]]

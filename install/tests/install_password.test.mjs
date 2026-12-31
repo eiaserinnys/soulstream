@@ -241,6 +241,10 @@ async function startFakeOrch(password, { profileStatus, existing = [], jobStatus
       if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
       return send(status, { job: jobs.get(job.idempotencyKey) });
     }
+    if (path === '/api/settings/automation/rules' && req.method === 'POST') {
+      if (req.headers.cookie !== COOKIE) return send(401, {});
+      return send(201, {});
+    }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
@@ -358,6 +362,13 @@ test('an install against an empty orchestrator creates the backend agents, the d
   assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'),
     ...run.agentWrites(), job, job]);
   assert.equal(run.orch.jobs.size, 1);
+  const automationRules = run.orch.requests
+    .filter((request) => request.method === 'POST' && request.path === '/api/settings/automation/rules')
+    .map((request) => JSON.parse(request.body));
+  assert.deepEqual(automationRules, ['node-resource-cpu-alert@1', 'node-resource-memory-alert@1',
+    'node-resource-disk-alert@1', 'node-resource-recovered@1', 'node-resource-low-load@1'].map((preset) => ({
+    name: preset, preset, scopeKind: 'system', enabled: true,
+  })));
   assert.equal(run.result.stderr.includes('Could not'), false, run.result.stderr);
 }));
 

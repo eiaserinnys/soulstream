@@ -142,6 +142,138 @@ export function buildPublishGate({
     maxPerDay,
   };
 }
+type NodeResourceAlertParameters = {
+  cooldownSeconds?: number;
+  maxPerDay?: number;
+};
+
+function nodeResourceAlertRule(input: {
+  trigger: Record<string, unknown>;
+  messageTemplate: string;
+  cooldownSeconds: number;
+  maxPerDay: number;
+}): RuleDefinition {
+  return {
+    plane: "automation",
+    trigger: input.trigger as never,
+    when: { fact: "node.id", op: "exists", value: true },
+    then: [{
+      type: "intervene_session",
+      terminal: false,
+      targetBinding: "pas.node_alerts",
+      messageTemplate: input.messageTemplate,
+    }],
+    cooldownSeconds: input.cooldownSeconds,
+    maxPerDay: input.maxPerDay,
+  };
+}
+
+export function buildNodeResourceCpuAlert({
+  cooldownSeconds = 1800,
+  maxPerDay = 48,
+}: NodeResourceAlertParameters = {}): RuleDefinition {
+  return nodeResourceAlertRule({
+    trigger: {
+      id: "cpu",
+      type: "node_resource",
+      condition: "threshold_exceeded",
+      metric: "cpu",
+      usagePercentThreshold: 90,
+      loadPerCoreThreshold: 2,
+      sustainedSeconds: 180,
+      recoveryMarginPercent: 5,
+      cooldownSeconds,
+    },
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 CPU {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    cooldownSeconds,
+    maxPerDay,
+  });
+}
+
+export function buildNodeResourceMemoryAlert({
+  cooldownSeconds = 1800,
+  maxPerDay = 48,
+}: NodeResourceAlertParameters = {}): RuleDefinition {
+  return nodeResourceAlertRule({
+    trigger: {
+      id: "memory",
+      type: "node_resource",
+      condition: "threshold_exceeded",
+      metric: "memory",
+      usagePercentThreshold: 90,
+      minAvailableGib: 1,
+      sustainedSeconds: 120,
+      recoveryMarginPercent: 5,
+      cooldownSeconds,
+    },
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 RAM {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    cooldownSeconds,
+    maxPerDay,
+  });
+}
+
+export function buildNodeResourceDiskAlert({
+  cooldownSeconds = 1800,
+  maxPerDay = 48,
+}: NodeResourceAlertParameters = {}): RuleDefinition {
+  return nodeResourceAlertRule({
+    trigger: {
+      id: "disk",
+      type: "node_resource",
+      condition: "threshold_exceeded",
+      metric: "disk",
+      usagePercentThreshold: 90,
+      minAvailableGib: 5,
+      sustainedSeconds: 60,
+      recoveryMarginPercent: 5,
+      cooldownSeconds,
+    },
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 DISK {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    cooldownSeconds,
+    maxPerDay,
+  });
+}
+
+export function buildNodeResourceRecovered({
+  cooldownSeconds = 0,
+  maxPerDay = 96,
+}: NodeResourceAlertParameters = {}): RuleDefinition {
+  return nodeResourceAlertRule({
+    trigger: {
+      id: "recovered",
+      type: "node_resource",
+      condition: "recovered",
+      metric: "any",
+      sustainedSeconds: 0,
+      cooldownSeconds,
+    },
+    messageTemplate: "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})",
+    cooldownSeconds,
+    maxPerDay,
+  });
+}
+
+export function buildNodeResourceLowLoad({
+  cooldownSeconds = 3600,
+  maxPerDay = 24,
+}: NodeResourceAlertParameters = {}): RuleDefinition {
+  return nodeResourceAlertRule({
+    trigger: {
+      id: "low_load",
+      type: "node_resource",
+      condition: "low_load",
+      cpuMaxUsagePercent: 30,
+      memoryMaxUsagePercent: 50,
+      diskMaxUsagePercent: 80,
+      sustainedSeconds: 600,
+      cooldownSeconds,
+    },
+    messageTemplate: "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}",
+    cooldownSeconds,
+    maxPerDay,
+  });
+}
+
 export function buildSpawnPublishCard({
   cooldownSeconds = 0,
   maxPerDay = 50,

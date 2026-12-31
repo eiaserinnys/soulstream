@@ -22,7 +22,6 @@ import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./card
 import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
 import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
 import { PersistentDefaultsSettings } from "./settings/persistent_defaults_settings.js";
-import { NodeResourceAlertSettings } from "./settings/node_resource_alert_settings.js";
 import { AntigravityBackendSettings, seedAntigravityBackend } from "./settings/antigravity_backend_settings.js";
 import { SessionIsolationSettings } from "./settings/session_isolation_settings.js";
 import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from "./settings/default_execution_node_settings.js";
@@ -199,6 +198,7 @@ import { createLiveUiEventRepository } from "./runtime/live_ui_event_repository.
 import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js";
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { AutomationEngine } from "./automation/engine.js";
+import { NodeResourceAutomationEvaluator } from "./automation/node_resource_evaluator.js";
 import { createAutomationRuntime } from "./automation/runtime.js";
 import { isRecurringDispatchPaused, readAutomationSettings } from "./automation/recurring_facade.js";
 import type { Sql as AutomationSql } from "./automation/types.js";
@@ -257,7 +257,6 @@ import {
   PERSISTENT_NODE_CONNECT_SOURCE,
   PersistentNodeConnectNotifier,
 } from "./session/persistent_node_connect_notifier.js";
-import { NodeResourceAlertMonitor } from "./node/resource_alert_monitor.js";
 import { readResumableCardsSummary } from "./node/resumable_cards_lookup.js";
 import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
@@ -518,8 +517,6 @@ export async function createLiveProductionApplication(
     () => antigravityBackend.enabled(),
   );
   await persistentDefaults.start();
-  const nodeResourceAlertSettings = new NodeResourceAlertSettings(resolveSqlClient, context.warn);
-  await nodeResourceAlertSettings.start();
   const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
   const searchDbConnectionFactory = createProductionSearchPool(config.database_url);
   // Keep Cogito SQL contention off the pool used by UI reads and recall.
@@ -786,7 +783,7 @@ export async function createLiveProductionApplication(
   let cardDispatcher: CardDispatcher | undefined;
   let childSessionCheckService: ChildSessionCheckService | undefined;
   let persistentNodeConnectNotifier: PersistentNodeConnectNotifier | undefined;
-  let nodeResourceAlertMonitor: NodeResourceAlertMonitor | undefined;
+  let nodeResourceEvaluator: NodeResourceAutomationEvaluator | undefined;
   let usageSummaryService: UsageSummaryService | undefined;
   let outboundWebhookService: OutboundWebhookService | undefined;
   const nodeCredentialRepository = new SqlNodeCredentialRepository(
@@ -891,9 +888,16 @@ export async function createLiveProductionApplication(
       (events) => childSessionCheckService?.acceptNodeEvents(events),
       (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => {
-        if (backgroundActive) {
-          void nodeResourceAlertMonitor?.acceptNodeEvents(events, nodeId => registry.getConnectedNode(nodeId))
-            .catch((error: unknown) => context.warn(warningMessage("node resource alert evaluation failed", error)));
+        if (!backgroundActive || !nodeResourceEvaluator) return;
+        for (const event of events) {
+          if (event.type === "node_unregistered") {
+            nodeResourceEvaluator.handleNodeUnregistered(event.nodeId);
+          } else if (event.type === "node_heartbeat_ping") {
+            const node = registry.getConnectedNode(event.nodeId);
+            if (!node?.resources) continue;
+            void nodeResourceEvaluator.evaluateHeartbeat(event.nodeId, node.resources, node.host)
+              .catch((error: unknown) => context.warn(warningMessage("node resource evaluation failed", error)));
+          }
         }
       },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
@@ -1266,6 +1270,7 @@ export async function createLiveProductionApplication(
     engine: new AutomationEngine({
       sql: liveSql as unknown as AutomationSql,
       cards: async () => cardDispatchRuntime.serviceProvider(),
+      defaultPasAgentId: config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
       warn: (message) => context.warn(`automation: ${message}`),
       sendIntervention: (payload) =>
         executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
@@ -1277,6 +1282,12 @@ export async function createLiveProductionApplication(
     warn: (message) => context.warn(`automation: ${message}`),
   });
   cardDispatchRuntime.setAutomationRuntime(automationRuntime);
+  nodeResourceEvaluator = new NodeResourceAutomationEvaluator({
+    sql: liveSql as unknown as AutomationSql,
+    wake: () => automationRuntime.wake(),
+    listResumableCards: async () => readResumableCardsSummary(await resolveSqlClient()),
+    warn: (message) => context.warn(`automation: ${message}`),
+  });
   const recurringJobService = new RecurringJobService({
     repository: recurringJobRepository,
     isKillSwitchActive: async (folderId) => isRecurringDispatchPaused(
@@ -1668,7 +1679,6 @@ export async function createLiveProductionApplication(
       const owner = await resolveSessionOwner(sessionId);
       return owner ? { team: owner.team, ownerEmail: owner.ownerEmail, purpose: null } : null;
     } },
-    nodeResourceAlertRoutes: { ...adminAccess, service: nodeResourceAlertSettings },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     backendSetupRoutes: { ...adminAccess, backendSetup: providers.adminUsersRoutes.provider.backendSetup, preferences: dbCatalogRepository.userPreferencesRepository,
@@ -1816,14 +1826,6 @@ export async function createLiveProductionApplication(
     defaultPasAgentId: () => config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
     getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
     deliver: (delivery) => deliverToCaller(delivery, PERSISTENT_NODE_CONNECT_SOURCE),
-    warn: (message) => context.warn(message),
-  });
-  nodeResourceAlertMonitor = new NodeResourceAlertMonitor({
-    config: () => nodeResourceAlertSettings.snapshot(),
-    onAlert: (event) => persistentNodeConnectNotifier?.notifyResourceAlert(event) ?? Promise.resolve(),
-    onRecovered: (event) => persistentNodeConnectNotifier?.notifyResourceRecovered(event) ?? Promise.resolve(),
-    listResumableCards: async () => readResumableCardsSummary(await resolveSqlClient()),
-    onLowLoad: (event) => persistentNodeConnectNotifier?.notifyResourceLowLoad(event) ?? Promise.resolve(),
     warn: (message) => context.warn(message),
   });
   const maintenanceService = new OrchestratorMaintenanceService({
@@ -2083,7 +2085,6 @@ export async function createLiveProductionApplication(
     }
     summarySettings.close();
     persistentDefaults.close();
-    nodeResourceAlertSettings.close();
     modelCatalog.close();
     antigravityBackend.close();
     sessionIsolationSettings.close();
