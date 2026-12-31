@@ -271,6 +271,32 @@ describe("node_resource automation trigger", () => {
     expect(nodePuts()[0]!.body!.definition.when).toEqual({ fact: "card.linkedAs", op: "eq", value: "" });
   });
 
+  it("offers the node_resource trigger type only in the system scope", async () => {
+    const folderServer = new FakeAutomation({ rules: [] });
+    intercept(folderServer);
+    await view.render(<AutomationWorkspace mode="folder" folderId="folder-a" folderName="앰버" request={folderServer.request} />);
+    await waitUntil(() => expect(buttonByText("새 규칙", view.container)).toBeTruthy());
+    await click(buttonByText("새 규칙", view.container));
+    await waitUntil(() => expect(q('[aria-label="트리거 종류"]')).toBeTruthy());
+    await click(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!);
+    const optionLabels = () => [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')]
+      .map(item => item.textContent?.trim());
+    await waitUntil(() => expect(optionLabels().length).toBeGreaterThan(0));
+    expect(optionLabels()).toEqual(["임계값", "카드 이벤트", "간격"]);
+
+    const systemServer = new FakeAutomation({ rules: [] });
+    intercept(systemServer);
+    await view.dispose();
+    await resetView();
+    await view.render(<AutomationWorkspace mode="global" request={systemServer.request} />);
+    await waitUntil(() => expect(buttonByText("새 규칙", view.container)).toBeTruthy());
+    await click(buttonByText("새 규칙", view.container));
+    await waitUntil(() => expect(q('[aria-label="트리거 종류"]')).toBeTruthy());
+    await click(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!);
+    await waitUntil(() => expect(optionLabels().length).toBeGreaterThan(0));
+    expect(optionLabels()).toEqual(["임계값", "카드 이벤트", "간격", "노드 자원"]);
+  });
+
   it("selects the node alerts PAS binding for intervene_session and saves it", async () => {
     const initialAction: AutomationAction = {
       type: "create_linked_card", terminal: false, linkType: "escalation", returnOn: ["done", "cancelled"],

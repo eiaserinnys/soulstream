@@ -346,6 +346,7 @@ export function AutomationRuleEditor({
         catalog={catalog}
         definition={definition}
         action={action}
+        scopeKind={scopeKind}
         setDefinition={setDefinition}
         advancedOpen={advancedOpen}
         setAdvancedOpen={setAdvancedOpen}

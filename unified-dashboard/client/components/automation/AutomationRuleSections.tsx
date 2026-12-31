@@ -58,6 +58,7 @@ export function AutomationRuleSections({
   catalog,
   definition,
   action,
+  scopeKind,
   setDefinition,
   advancedOpen,
   setAdvancedOpen,
@@ -67,6 +68,7 @@ export function AutomationRuleSections({
   catalog: AutomationCatalog;
   definition: RuleDefinition;
   action: AutomationAction;
+  scopeKind: "system" | "folder";
   setDefinition: Dispatch<SetStateAction<RuleDefinition>>;
   advancedOpen: boolean;
   setAdvancedOpen: (open: boolean) => void;
@@ -77,7 +79,9 @@ export function AutomationRuleSections({
   const eventOptions = catalog.events.map(item => ({ value: item.type, label: catalogEventLabel(t, item.type) }));
   const triggerTypes = definition.plane === "guard"
     ? ["event"]
-    : ["threshold", "event", "interval", "node_resource"];
+    : scopeKind === "folder"
+      ? ["threshold", "event", "interval"]
+      : ["threshold", "event", "interval", "node_resource"];
   if (!triggerTypes.includes(definition.trigger.type)) triggerTypes.unshift(definition.trigger.type);
   const triggerTypeOptions = triggerTypes.map(value => ({ value, label: triggerTypeLabel(t, value) }));
   const stageValues = catalog.processStages?.length ? catalog.processStages : DEFAULT_PROCESS_STAGES;
