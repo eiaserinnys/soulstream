@@ -13,7 +13,7 @@ import { isResultForm, type ResultForm } from "./result_form.js";
 
 import { summaryLaunchPrefix } from "../session/steering_delivery_invoker.js";
 
-type Launch = {
+export type SummaryLaunch = {
   sessionId: string;
   agentId: string;
   ownerEmail: string;
@@ -28,7 +28,7 @@ type Options = {
   profileUse: Pick<ProfileUseAccess, "resolve">;
   responseTimeoutMs?: number;
   onSettlementError?: (error: unknown) => void;
-  run: (launch: Launch) => Promise<Execution>;
+  run: (launch: SummaryLaunch) => Promise<Execution>;
 };
 
 export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutMs = 120_000, onSettlementError = console.error }: Options) {

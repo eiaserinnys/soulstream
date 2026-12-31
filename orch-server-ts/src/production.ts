@@ -1,5 +1,6 @@
 import { MainPas } from "./session/main_pas.js";
-import { createSummaryInvocation, waitForSummaryTerminal } from "./summary-agent/summary_invocation.js";
+import { createSummaryInvocation } from "./summary-agent/summary_invocation.js";
+import { launchSummarySession } from "./summary-agent/summary_session_launch.js";
 import { registerMultiUserRoutes } from "./admin/multi_user_routes.js";
 import { ensureHome, installHomeRetry, type FolderSync } from "./folders/homes.js";
 import { WebSseNotificationChannel } from "./notifications/web_sse_notification_channel.js";
@@ -1456,27 +1457,7 @@ export async function createLiveProductionApplication(
   const invokeSummary = profileUse && createSummaryInvocation({
     sql: productionSql,
     profileUse,
-    async run(launch) {
-      const [home] = await productionSql<{ id: string }[]>`
-        SELECT f.id FROM folders f JOIN users u ON u.id = f.home_user_id
-        WHERE f.kind = 'home' AND u.email = ${launch.ownerEmail} AND NOT u.disabled
-      `;
-      const started = await executeCreateSessionRoute(providers.runtime.sessionCommandRoutes, SERVICE_CALLER, {
-        profile: launch.agentId,
-        folderId: home?.id,
-        prompt: launch.prompt,
-        notify_completion: false,
-        caller_info: { source: "system", email: launch.ownerEmail },
-      }, app.log,
-        launch.sessionId, launch.actor, undefined, home?.id);
-      if (started.status !== 201) {
-        const error = started.body.error as { created?: boolean; agentSessionId?: string } | undefined;
-        const creationRejected = started.creationRejected === true || error?.created === false ||
-          (started.status >= 400 && started.status < 500 && error?.agentSessionId === undefined);
-        return { status: "failed", raw: null, creationRejected };
-      }
-      return waitForSummaryTerminal(productionSql, launch.sessionId);
-    },
+    run: launch => launchSummarySession(productionSql, providers.runtime.sessionCommandRoutes, app.log, launch),
   });
   const app: ReturnType<typeof createApp> = createApp({
     ...(invokeSummary && { summaryInvocationRoutes: { invokeSummary, resolvePerson: resolveDashboardPerson } }),

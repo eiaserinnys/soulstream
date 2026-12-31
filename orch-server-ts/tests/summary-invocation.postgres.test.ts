@@ -1,3 +1,6 @@
+import { InMemoryNodeRegistry, NodeCommandTransportHub, SessionCommandRouter, SessionCommandTransportBridge, loadContractFixtures, type NodeRegistrationPayload } from "../src/index.js";
+import { launchSummarySession } from "../src/summary-agent/summary_session_launch.js";
+import { summaryLaunchPrefix } from "../src/session/steering_delivery_invoker.js";
 import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
@@ -200,3 +203,76 @@ it("filters links against the invoking person's live permissions and protects au
     await db.cleanup();
   }
 });
+
+it.each(["no node", "preparation refusal", "worker refusal", "timeout", "disconnect", "failed send"] as const)(
+  "keeps the correct summary reservation after %s",
+  async failure => {
+    const db = await openIsolatedPostgres();
+    const { sql } = db;
+    try {
+      const [owner] = await sql<{ id: string }[]>`
+        INSERT INTO users(email,is_admin) VALUES ('summary-launch@example.test', true) RETURNING id
+      `;
+      await sql`INSERT INTO system_settings (setting_key, value, updated_by)
+        VALUES ('multi_user', '{"enabled":true}', 'summary-launch@example.test')
+        ON CONFLICT (setting_key) DO UPDATE SET value = excluded.value`;
+      await sql`INSERT INTO agent_profiles (agent_id,name,owner_user_id,summary_mode,summary_result_form)
+        VALUES ('claude-agent-q','Summary',${owner!.id},true,'{"available":{"type":"boolean"}}')`;
+
+      const registry = new InMemoryNodeRegistry();
+      const transports = new NodeCommandTransportHub();
+      const router = new SessionCommandRouter({ registry });
+      const bridge = new SessionCommandTransportBridge({ registry, transports,
+        ...(failure === "preparation refusal" ? { prepareExecutionCommand: async () => { throw new Error("Preparation refused"); } } : {}),
+      });
+      const sent = vi.fn();
+      if (failure !== "no node") {
+        const registration = loadContractFixtures().fakeNodeReconnect.registration as NodeRegistrationPayload;
+        const { node } = registry.registerNode(registration);
+        const identity = { nodeId: registration.node_id, connectionId: node.connectionId };
+        registry.receiveNodeMessage(identity, { type: "runner_inventory", running_session_ids: [] });
+        transports.attach({ ...identity, transport: { send(data) {
+          const command = JSON.parse(data) as { requestId: string; agentSessionId: string };
+          sent(command);
+          if (failure === "worker refusal") {
+            registry.receiveNodeMessage(identity, { type: "error", requestId: command.requestId, message: "Profile unavailable" });
+          }
+          if (failure === "disconnect") registry.disconnectNode(identity.nodeId, identity);
+          if (failure === "failed send") throw new Error("Transport send failed");
+        } } });
+      }
+      const profileUse = createProfileUseAccess({
+        resolveSql: async () => sql as unknown as LivePostgresSql,
+        close: async () => {},
+      }, () => {});
+      const invoke = createSummaryInvocation({
+        sql, profileUse,
+        run: launch => launchSummarySession(sql, {
+          router, bridge, nodeCredentials: null, timeoutMs: 25, createSessionReconcileTimeoutMs: 5,
+          findSessionOwnerNodeId: async id => (await sql<{ node_id: string | null }[]>`SELECT node_id FROM sessions WHERE session_id = ${id}`)[0]?.node_id ?? null,
+        }, { warn() {} }, launch),
+      });
+      await expect(invoke("claude-agent-q", "Launch check", { user: owner!.id }, "web"))
+        .resolves.toMatchObject({ status: 422 });
+      expect(sent).toHaveBeenCalledTimes(failure === "no node" || failure === "preparation refusal" ? 0 : 1);
+      const [invocation] = await sql<{ session_id: string }[]>`SELECT session_id FROM summary_invocations`;
+      const id = invocation!.session_id;
+      const unconfirmed = failure === "timeout" || failure === "disconnect" || failure === "failed send";
+      expect(await sql`SELECT launch_id FROM steering_launch_invokers WHERE launch_id = ${summaryLaunchPrefix + id}`)
+        .toHaveLength(unconfirmed ? 1 : 0);
+      if (unconfirmed) {
+        await new SessionMutationRepository(sql).registerSession({
+          idempotencyKey: id, sessionId: id, nodeId: "fake-node", agentId: "claude-agent-q",
+          claudeSessionId: null, sessionType: "claude", prompt: "Launch check", clientId: null,
+          status: "running", createdAt: new Date(), updatedAt: new Date(), callerSessionId: null,
+          predecessorSessionId: null, callerInfo: { source: "system", email: "summary-launch@example.test" },
+        });
+        expect(await new SessionReadRepository(sql).getSession(id)).toMatchObject({
+          summary_run: true, agent_owner_user_id: owner!.id,
+        });
+      }
+    } finally {
+      await db.cleanup();
+    }
+  },
+);
