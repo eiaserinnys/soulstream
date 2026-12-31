@@ -47,7 +47,7 @@ const NODE_RESOURCE_AUTO_WHEN: AutomationPredicate = { fact: "node.id", op: "exi
 const NODE_RESOURCE_DEFAULT_COOLDOWN: Record<NodeResourceCondition, number> = {
   threshold_exceeded: 1800,
   recovered: 0,
-  low_load: 3600,
+  low_load: 1800,
 };
 
 function isNodeResourceAutoWhen(when: AutomationPredicate): boolean {

@@ -243,25 +243,25 @@ export function buildNodeResourceRecovered({
       metric: "any",
       sustainedSeconds: 0,
     },
-    messageTemplate: "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n할 일이 없으면 [SILENT]만 답하세요.",
+    messageTemplate: "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n보류 또는 대기 작업 재개를 검토할 수 있습니다. 할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });
 }
 
 export function buildNodeResourceLowLoad({
-  cooldownSeconds = 3600,
-  maxPerDay = 240,
+  cooldownSeconds = 1800,
+  maxPerDay = 480,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
       id: "low_load",
       type: "node_resource",
       condition: "low_load",
-      cpuMaxUsagePercent: 30,
-      memoryMaxUsagePercent: 50,
+      cpuMaxUsagePercent: 35,
+      memoryMaxUsagePercent: 70,
       diskMaxUsagePercent: 80,
-      sustainedSeconds: 600,
+      sustainedSeconds: 300,
     },
     messageTemplate: "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}\n보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,

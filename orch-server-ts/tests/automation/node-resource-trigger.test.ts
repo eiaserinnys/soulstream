@@ -72,14 +72,14 @@ describe("node resource presets", () => {
     const lowLoad = presetDefinition(parsePreset("node-resource-low-load@1"));
     expect(validateRuleDefinition(lowLoad).success).toBe(true);
     expect(lowLoad).toMatchObject({
-      cooldownSeconds: 3600,
-      maxPerDay: 240,
+      cooldownSeconds: 1800,
+      maxPerDay: 480,
       trigger: {
         condition: "low_load",
-        cpuMaxUsagePercent: 30,
-        memoryMaxUsagePercent: 50,
+        cpuMaxUsagePercent: 35,
+        memoryMaxUsagePercent: 70,
         diskMaxUsagePercent: 80,
-        sustainedSeconds: 600,
+        sustainedSeconds: 300,
       },
     });
     expect((lowLoad.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
@@ -90,7 +90,7 @@ describe("node resource presets", () => {
       "[노드 자원 경고] {{nodeLabel}} 노드의 DISK {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
     );
     expect((recovered.then[0] as { messageTemplate: string }).messageTemplate).toBe(
-      "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n할 일이 없으면 [SILENT]만 답하세요.",
+      "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n보류 또는 대기 작업 재개를 검토할 수 있습니다. 할 일이 없으면 [SILENT]만 답하세요.",
     );
     expect((lowLoad.then[0] as { messageTemplate: string }).messageTemplate).toBe(
       "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}\n보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 할 일이 없으면 [SILENT]만 답하세요.",

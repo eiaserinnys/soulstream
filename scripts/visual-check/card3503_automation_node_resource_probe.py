@@ -247,9 +247,9 @@ def default_rules():
             "노드 자원 상태가 정상으로 돌아왔습니다.", cooldown=0),
             "노드 자원 상태가 정상으로 회복되면 노드 알림 PAS에 알립니다."),
         make_rule(LOW_LOAD_RULE, "노드 저부하 재개 검토", "node-resource-low-load@1", node_definition(
-            {"id": "low_load", "type": "node_resource", "condition": "low_load", "cpuMaxUsagePercent": 30,
-             "memoryMaxUsagePercent": 50, "diskMaxUsagePercent": 80, "sustainedSeconds": 600},
-            "노드 부하가 낮게 유지되고 있습니다.", cooldown=3600), "노드 부하가 낮게 유지되면 노드 알림 PAS에 알립니다."),
+            {"id": "low_load", "type": "node_resource", "condition": "low_load", "cpuMaxUsagePercent": 35,
+             "memoryMaxUsagePercent": 70, "diskMaxUsagePercent": 80, "sustainedSeconds": 300},
+            "노드 부하가 낮게 유지되고 있습니다.", cooldown=1800), "노드 부하가 낮게 유지되면 노드 알림 PAS에 알립니다."),
     ]
 
 
@@ -598,13 +598,13 @@ def automation_presets(page, ctx):
     expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_LOW_LOAD)
     assert dialog.get_by_role("combobox", name=METRIC, exact=True).count() == 0
     editor = dialog.locator("form.automation-editor")
-    expect(field_input(editor, CPU_MAX)).to_have_value("30")
-    expect(field_input(editor, MEMORY_MAX)).to_have_value("50")
+    expect(field_input(editor, CPU_MAX)).to_have_value("35")
+    expect(field_input(editor, MEMORY_MAX)).to_have_value("70")
     expect(field_input(editor, DISK_MAX)).to_have_value("80")
-    expect(field_input(editor, SUSTAINED)).to_have_value("600")
+    expect(field_input(editor, SUSTAINED)).to_have_value("300")
     expect(combobox(dialog, ACTION_TYPE)).to_contain_text(ACTION_INTERVENE)
     expect(combobox(dialog, TARGET_BINDING)).to_contain_text(TARGET_NODE_ALERTS)
-    assert preview_definition(dialog)["cooldownSeconds"] == 3600, preview_definition(dialog)
+    assert preview_definition(dialog)["cooldownSeconds"] == 1800, preview_definition(dialog)
     assert_layout(page, dialog)
     shot(page, dialog, ctx, "presets-low-load")
 
@@ -783,18 +783,18 @@ def automation_lowload_save(page, ctx):
     expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_LOW_LOAD)
     assert dialog.get_by_role("combobox", name=METRIC, exact=True).count() == 0
     editor = dialog.locator("form.automation-editor")
-    expect(field_input(editor, CPU_MAX)).to_have_value("30")
-    expect(field_input(editor, MEMORY_MAX)).to_have_value("50")
+    expect(field_input(editor, CPU_MAX)).to_have_value("35")
+    expect(field_input(editor, MEMORY_MAX)).to_have_value("70")
     expect(field_input(editor, DISK_MAX)).to_have_value("80")
-    expect(field_input(editor, SUSTAINED)).to_have_value("600")
+    expect(field_input(editor, SUSTAINED)).to_have_value("300")
     assert field_input(editor, USAGE).count() == 0
     assert preview_definition(dialog)["trigger"] == {
         "id": "cpu", "type": "node_resource", "condition": "low_load",
-        "cpuMaxUsagePercent": 30, "memoryMaxUsagePercent": 50, "diskMaxUsagePercent": 80, "sustainedSeconds": 600,
+        "cpuMaxUsagePercent": 35, "memoryMaxUsagePercent": 70, "diskMaxUsagePercent": 80, "sustainedSeconds": 300,
     }, preview_definition(dialog)["trigger"]
-    assert preview_definition(dialog)["cooldownSeconds"] == 3600, preview_definition(dialog)
+    assert preview_definition(dialog)["cooldownSeconds"] == 1800, preview_definition(dialog)
     open_advanced(page, dialog)
-    expect(field_input(editor, COOLDOWN)).to_have_value("3600")
+    expect(field_input(editor, COOLDOWN)).to_have_value("1800")
     field_input(editor, CPU_MAX).fill("35")
     field_input(editor, SUSTAINED).fill("900")
     assert_layout(page, dialog)
@@ -810,9 +810,9 @@ def automation_lowload_save(page, ctx):
     definition = put["body"]["definition"]
     assert definition["trigger"] == {
         "id": "cpu", "type": "node_resource", "condition": "low_load",
-        "cpuMaxUsagePercent": 35, "memoryMaxUsagePercent": 50, "diskMaxUsagePercent": 80, "sustainedSeconds": 900,
+        "cpuMaxUsagePercent": 35, "memoryMaxUsagePercent": 70, "diskMaxUsagePercent": 80, "sustainedSeconds": 900,
     }, definition["trigger"]
-    assert definition["cooldownSeconds"] == 3600, definition
+    assert definition["cooldownSeconds"] == 1800, definition
     assert definition["when"] == {"fact": "node.id", "op": "exists", "value": True}, definition
     expect(field_input(editor, CPU_MAX)).to_have_value("35")
     expect(field_input(editor, SUSTAINED)).to_have_value("900")
@@ -930,7 +930,7 @@ def automation_advanced_open(page, ctx):
     pick_select(page, dialog, CONDITION, CONDITION_LOW_LOAD)
     expect(details).to_have_js_property("open", True)
     expect(field_input(editor, COOLDOWN)).to_have_value("600")
-    expect(field_input(editor, CPU_MAX)).to_have_value("30")
+    expect(field_input(editor, CPU_MAX)).to_have_value("35")
     assert preview_definition(dialog)["cooldownSeconds"] == 600, preview_definition(dialog)
     field_input(editor, COOLDOWN).scroll_into_view_if_needed()
     page.wait_for_timeout(150)

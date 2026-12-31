@@ -185,13 +185,13 @@ describe("node_resource automation trigger", () => {
     await waitUntil(() => expect(input("CPU 최대 사용률(%)")).toBeTruthy());
     expect(q('[aria-label="지표"]')).toBeNull();
     expect(input("사용률 임계치(%)")).toBeNull();
-    expect(input("CPU 최대 사용률(%)")!.value).toBe("30");
-    expect(input("RAM 최대 사용률(%)")!.value).toBe("50");
+    expect(input("CPU 최대 사용률(%)")!.value).toBe("35");
+    expect(input("RAM 최대 사용률(%)")!.value).toBe("70");
     expect(input("DISK 최대 사용률(%)")!.value).toBe("80");
-    expect(input("연속 지속 시간(초)")!.value).toBe("600");
+    expect(input("연속 지속 시간(초)")!.value).toBe("300");
     expect(previewDefinition().trigger).toEqual({
       id: "cpu", type: "node_resource", condition: "low_load",
-      cpuMaxUsagePercent: 30, memoryMaxUsagePercent: 50, diskMaxUsagePercent: 80, sustainedSeconds: 600,
+      cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80, sustainedSeconds: 300,
     });
 
     await typeInto(input("CPU 최대 사용률(%)")!, "35");
@@ -202,9 +202,9 @@ describe("node_resource automation trigger", () => {
     expect(puts()[0]!.body).toMatchObject({ expectedVersion: 3, name: "노드 저부하 규칙" });
     expect(puts()[0]!.body!.definition.trigger).toEqual({
       id: "cpu", type: "node_resource", condition: "low_load",
-      cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 50, diskMaxUsagePercent: 80, sustainedSeconds: 900,
+      cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80, sustainedSeconds: 900,
     });
-    expect(puts()[0]!.body!.definition.cooldownSeconds).toBe(3600);
+    expect(puts()[0]!.body!.definition.cooldownSeconds).toBe(1800);
     expect(puts()[0]!.body!.definition.when).toEqual({ fact: "node.id", op: "exists", value: true });
   });
 
@@ -392,7 +392,7 @@ describe("node_resource automation trigger", () => {
       },
       {
         trigger: nodeTrigger({
-          id: "low", condition: "low_load", cpuMaxUsagePercent: 30, memoryMaxUsagePercent: 50, diskMaxUsagePercent: 80, sustainedSeconds: 600,
+          id: "low", condition: "low_load", cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80, sustainedSeconds: 300,
         }),
         eventLabel: "노드 저부하 지속",
         eventType: "node.resource_low_load",
@@ -527,11 +527,11 @@ describe("node_resource automation trigger", () => {
 
     const lowSummary = formatTrigger(t, {
       id: "low", type: "node_resource", condition: "low_load",
-      cpuMaxUsagePercent: 30, memoryMaxUsagePercent: 50, diskMaxUsagePercent: 80, sustainedSeconds: 600,
+      cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80, sustainedSeconds: 300,
     } as NodeResourceTrigger);
     for (const part of [
-      "노드 자원", "조건: 저부하 지속", "CPU 최대 사용률: 30%",
-      "RAM 최대 사용률: 50%", "DISK 최대 사용률: 80%", "연속 지속: 600초",
+      "노드 자원", "조건: 저부하 지속", "CPU 최대 사용률: 35%",
+      "RAM 최대 사용률: 70%", "DISK 최대 사용률: 80%", "연속 지속: 300초",
     ]) {
       expect(lowSummary).toContain(part);
     }
