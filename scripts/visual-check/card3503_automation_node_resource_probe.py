@@ -31,7 +31,7 @@ NODE_RULE_NAMES = [
     "노드 RAM 임계치 경고",
     "노드 DISK 임계치 경고",
     "노드 자원 회복 알림",
-    "노드 저부하 자동 재개",
+    "노드 저부하 재개 검토",
 ]
 NAME = "이름"
 TRIGGER_TYPE = "트리거 종류"
@@ -66,6 +66,17 @@ CREATE = "만들기"
 SAVE = "저장"
 SETTINGS_BUTTON = "설정"
 PRESET_PREFIX = "프리셋 "
+SIM_SCENARIO = "시나리오"
+SIM_EVENT = "평가 이벤트"
+SIM_FACTS = "사실 값(JSON)"
+SIM_RUN = "실행"
+SIM_SCENARIO_CURRENT = "현재 규칙"
+SIM_TAB = "시뮬레이션"
+NODE_RESOURCE_EVENTS = {
+    "threshold_exceeded": "node.resource_threshold_exceeded",
+    "recovered": "node.resource_recovered",
+    "low_load": "node.resource_low_load",
+}
 
 NODE_CATALOG = {
     "schemaVersion": 1,
@@ -235,7 +246,7 @@ def default_rules():
             {"id": "recovered", "type": "node_resource", "condition": "recovered", "metric": "any", "sustainedSeconds": 0},
             "노드 자원 상태가 정상으로 돌아왔습니다.", cooldown=0),
             "노드 자원 상태가 정상으로 회복되면 노드 알림 PAS에 알립니다."),
-        make_rule(LOW_LOAD_RULE, "노드 저부하 자동 재개", "node-resource-low-load@1", node_definition(
+        make_rule(LOW_LOAD_RULE, "노드 저부하 재개 검토", "node-resource-low-load@1", node_definition(
             {"id": "low_load", "type": "node_resource", "condition": "low_load", "cpuMaxUsagePercent": 30,
              "memoryMaxUsagePercent": 50, "diskMaxUsagePercent": 80, "sustainedSeconds": 600},
             "노드 부하가 낮게 유지되고 있습니다.", cooldown=3600), "노드 부하가 낮게 유지되면 노드 알림 PAS에 알립니다."),
@@ -259,6 +270,17 @@ def extreme_rules():
     return rules
 
 
+def node_resource_simulation_contract(definition):
+    trigger = definition["trigger"]
+    condition = trigger["condition"]
+    metric = "low_load" if condition == "low_load" else (
+        trigger["metric"] if trigger.get("metric") not in (None, "any") else "cpu")
+    reason = "usage_percent" if condition == "threshold_exceeded" else condition
+    return NODE_RESOURCE_EVENTS[condition], {
+        "node.id": "node-1", "node.metric": metric, "node.triggerReason": reason,
+    }
+
+
 class Automation:
     """자동화 설정 API. 규칙 목록과 저장 응답을 이 객체 안에서만 흉내 낸다."""
 
@@ -269,7 +291,55 @@ class Automation:
         self.puts: list[dict] = []
         self.posts: list[dict] = []
         self.validations: list[dict] = []
+        self.simulations: list[dict] = []
+        self.simulate_errors: list[str] = []
         self.seq = 0
+
+    def simulate_response(self, rule, body, definition):
+        facts = body.get("facts") or {}
+        predicate = definition.get("when") or {}
+        fact = predicate.get("fact", "node.id")
+        actual = facts.get(fact)
+        trace_result = "pass" if actual is not None else "fail"
+        matched = trace_result == "pass"
+        return {
+            "evaluatedAt": "2026-12-31T00:00:00Z",
+            "eventType": body["eventType"],
+            "killSwitchActive": bool(body.get("killSwitchActive")),
+            "results": [{
+                "ruleId": rule["id"], "ruleName": rule["name"], "plane": definition.get("plane", "automation"),
+                "enabled": bool(rule.get("enabled", True)), "decision": "match" if matched else "no_match",
+                "matched": matched, "guardProtected": False, "factsEvaluated": 1,
+                "predicateTrace": [{
+                    "fact": fact, "op": predicate.get("op", "exists"), "expected": predicate.get("value", True),
+                    "actual": actual, "result": trace_result,
+                }],
+                "safety": {"plane": definition.get("plane", "automation"), "killSwitchActive": False,
+                           "guardProtected": False, "hop": int(body.get("hop", 0)), "maxHop": 5,
+                           "withinHopLimit": True, "suppressReason": None},
+                "plannedAction": (definition.get("then") or [None])[0],
+                "guidance": None,
+            }],
+        }
+
+    def handle_simulate(self, route, body):
+        self.simulations.append(body)
+        rule = next((item for item in self.rules if item["id"] == body.get("ruleId")), None)
+        if rule is None:
+            self.simulate_errors.append(f"unknown rule: {body.get('ruleId')}")
+            return route.fulfill(status=400, json={"detail": "unknown rule"})
+        definition = rule["revision"]["definition"]
+        if definition["trigger"].get("type") == "node_resource":
+            event, facts = node_resource_simulation_contract(definition)
+            if body.get("eventType") != event:
+                self.simulate_errors.append(f"eventType {body.get('eventType')} != {event}")
+                return route.fulfill(status=400, json={"detail": f"unexpected eventType {body.get('eventType')}"})
+            actual_facts = body.get("facts") or {}
+            for key, value in facts.items():
+                if actual_facts.get(key) != value:
+                    self.simulate_errors.append(f"facts[{key}] {actual_facts.get(key)} != {value}")
+                    return route.fulfill(status=400, json={"detail": f"unexpected facts {key}"})
+        return route.fulfill(json=self.simulate_response(rule, body, definition))
 
     def handle(self, route):
         request = route.request
@@ -284,6 +354,8 @@ class Automation:
             return route.fulfill(json={"version": 2, "global": False, "folders": [], "folderEntries": {}})
         if tail == "rules" and method == "GET":
             return route.fulfill(json={"rules": self.rules})
+        if tail == "simulate" and method == "POST":
+            return self.handle_simulate(route, request.post_data_json)
         if tail == "rules" and method == "POST":
             body = request.post_data_json
             self.posts.append(body)
@@ -519,9 +591,9 @@ def automation_presets(page, ctx):
     page.wait_for_timeout(200)
     shot(page, dialog, ctx, "presets-list")
 
-    select_rule(page, dialog, LOW_LOAD_RULE, "노드 저부하 자동 재개")
+    select_rule(page, dialog, LOW_LOAD_RULE, "노드 저부하 재개 검토")
     badges = dialog.locator('[data-testid="automation-rule-badges"]').inner_text()
-    assert f"{PRESET_PREFIX}노드 저부하 자동 재개" in badges, badges
+    assert f"{PRESET_PREFIX}노드 저부하 재개 검토" in badges, badges
     assert "시스템" in badges, badges
     expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_LOW_LOAD)
     assert dialog.get_by_role("combobox", name=METRIC, exact=True).count() == 0
@@ -621,6 +693,8 @@ def automation_threshold_create(page, ctx):
     expect(field_input(editor, NAME)).to_be_visible()
     field_input(editor, NAME).fill("노드 RAM 임계치 경고")
     pick_select(page, dialog, TRIGGER_TYPE, TRIGGER_NODE_RESOURCE)
+    expect(dialog.locator('[data-testid="automation-advanced"]')).to_have_js_property("open", True)
+    expect(field_input(editor, COOLDOWN)).to_have_value("1800")
     expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_THRESHOLD)
     assert dialog.get_by_role("combobox", name=TRIGGER_EVENT, exact=True).count() == 0
     expect(combobox(dialog, METRIC)).to_contain_text(METRIC_CPU)
@@ -769,7 +843,7 @@ def automation_validation_422(page, ctx):
     expect(second_error).to_have_text("연속 지속 시간은 0 이상이어야 합니다")
     expect(usage).to_have_value("150")
     details = dialog.locator('[data-testid="automation-advanced"]')
-    expect(details).to_have_js_property("open", False)
+    expect(details).to_have_js_property("open", True)
     form_errors = dialog.locator('[data-testid="automation-form-errors"]')
     expect(form_errors).to_be_visible()
     expect(form_errors).to_contain_text("고칠 항목이 있습니다.")
@@ -783,6 +857,85 @@ def automation_validation_422(page, ctx):
     shot(page, dialog, ctx, "validation-422")
     note(ctx, firstFocus=first_focus, puts=automation.puts, active=active, errors=seen["errors"],
          formErrors=form_errors.inner_text())
+    return dialog
+
+
+def automation_simulation(page, ctx):
+    automation = Automation()
+    _, dialog, first_focus = open_automation(page, ctx, automation)
+    panel = dialog.locator('[data-testid="automation-simulation"]')
+    cases = [
+        (CPU_RULE, "노드 CPU 임계치 경고", "노드 자원 임계치 초과",
+         {"node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "usage_percent"}, "threshold"),
+        (RECOVERED_RULE, "노드 자원 회복 알림", "노드 자원 정상 회복",
+         {"node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "recovered"}, "recovered"),
+        (LOW_LOAD_RULE, "노드 저부하 재개 검토", "노드 저부하 지속",
+         {"node.id": "node-1", "node.metric": "low_load", "node.triggerReason": "low_load"}, "lowload"),
+    ]
+    for rule_id, name, event_label, facts, slug in cases:
+        select_rule(page, dialog, rule_id, name)
+        dialog.get_by_role("tab", name=SIM_TAB, exact=True).click()
+        expect(panel).to_be_visible(timeout=15000)
+        expect(combobox(panel, SIM_SCENARIO)).to_contain_text(SIM_SCENARIO_CURRENT)
+        expect(combobox(panel, SIM_EVENT)).to_contain_text(event_label)
+        expect(field_input(panel, SIM_FACTS)).to_have_value(json.dumps(facts, ensure_ascii=False, separators=(",", ":")))
+        panel.evaluate("element => element.scrollIntoView({block: 'start'})")
+        page.wait_for_timeout(150)
+        assert_layout(page, dialog)
+        shot(page, dialog, ctx, f"simulation-{slug}-default")
+
+        panel.get_by_role("button", name=SIM_RUN, exact=True).click()
+        result = panel.locator('[data-testid="automation-sim-result"]').first
+        expect(result).to_be_visible(timeout=15000)
+        expect(result).to_have_attribute("data-rule-id", rule_id)
+        expect(result).to_have_attribute("data-decision", "match")
+        expect(result.locator('[data-testid="automation-sim-result-scenario"]')).to_contain_text(SIM_SCENARIO_CURRENT)
+        expect(result.locator('[data-testid="automation-sim-stage-facts"]')).to_contain_text("통과")
+        assert not automation.simulate_errors, automation.simulate_errors
+        last = automation.simulations[-1]
+        assert last["ruleId"] == rule_id and last["scenarioId"] == "current", last
+        result.scroll_into_view_if_needed()
+        page.wait_for_timeout(150)
+        assert_layout(page, dialog)
+        shot(page, dialog, ctx, f"simulation-{slug}-result")
+    note(ctx, firstFocus=first_focus, simulations=automation.simulations, layout=assert_layout(page, dialog))
+    return dialog
+
+
+def automation_advanced_open(page, ctx):
+    automation = Automation()
+    _, dialog, first_focus = open_automation(page, ctx, automation)
+    select_rule(page, dialog, CPU_RULE, "노드 CPU 임계치 경고")
+    editor = dialog.locator("form.automation-editor")
+    details = dialog.locator('[data-testid="automation-advanced"]')
+    expect(details).to_have_js_property("open", True)
+    expect(field_input(editor, COOLDOWN)).to_have_value("1800")
+    field_input(editor, COOLDOWN).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    assert_layout(page, dialog)
+    shot(page, dialog, ctx, "advanced-open-threshold")
+
+    pick_select(page, dialog, CONDITION, CONDITION_RECOVERED)
+    expect(details).to_have_js_property("open", True)
+    expect(field_input(editor, COOLDOWN)).to_have_value("0")
+    field_input(editor, COOLDOWN).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    assert_layout(page, dialog)
+    shot(page, dialog, ctx, "advanced-open-recovered")
+
+    field_input(editor, COOLDOWN).fill("600")
+    pick_select(page, dialog, CONDITION, CONDITION_LOW_LOAD)
+    expect(details).to_have_js_property("open", True)
+    expect(field_input(editor, COOLDOWN)).to_have_value("600")
+    expect(field_input(editor, CPU_MAX)).to_have_value("30")
+    assert preview_definition(dialog)["cooldownSeconds"] == 600, preview_definition(dialog)
+    field_input(editor, COOLDOWN).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    assert_layout(page, dialog)
+    shot(page, dialog, ctx, "advanced-open-kept-600")
+    note(ctx, firstFocus=first_focus, cooldown=field_input(editor, COOLDOWN).input_value(),
+         condition=combobox(dialog, CONDITION).inner_text(), preview=preview_definition(dialog)["cooldownSeconds"],
+         layout=assert_layout(page, dialog))
     return dialog
 
 
@@ -837,17 +990,19 @@ def narrow_extremes(page, ctx):
     expect(field_input(editor, COOLDOWN)).to_have_value("86400")
     expect(field_input(editor, MAX_PER_DAY)).to_have_value("24")
     seen = assert_layout(page, dialog)
-    dialog.locator('[data-testid="automation-detail"]').evaluate("element => { element.scrollTop = 0; }")
+    field_input(editor, MIN_AVAILABLE).scroll_into_view_if_needed()
     page.wait_for_timeout(150)
     shot(page, dialog, ctx, "narrow-extremes-memory")
 
-    select_rule(page, dialog, LOW_LOAD_RULE, "노드 저부하 자동 재개")
+    select_rule(page, dialog, LOW_LOAD_RULE, "노드 저부하 재개 검토")
     editor = dialog.locator("form.automation-editor")
     expect(field_input(editor, CPU_MAX)).to_have_value("100")
     expect(field_input(editor, MEMORY_MAX)).to_have_value("100")
     expect(field_input(editor, DISK_MAX)).to_have_value("100")
     expect(field_input(editor, SUSTAINED)).to_have_value("3600")
     assert_layout(page, dialog)
+    field_input(editor, CPU_MAX).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
     shot(page, dialog, ctx, "narrow-extremes-lowload")
     note(ctx, firstFocus=first_focus, memory=seen, layout=assert_layout(page, dialog))
     return dialog
@@ -919,6 +1074,8 @@ def scenario(probe):
          "why": "대상 밖 기존 공용 저장 막대 변경 배지의 밝은 테마 대비"},
         {"rule": "contrast", "selector": '[data-testid="agent-save-button"]',
          "why": "대상 밖 기존 공용 저장 막대 저장 단추의 밝은 테마 대비"},
+        {"rule": "contrast", "selector": 'form.automation-sim-form button[type="submit"]',
+         "why": "대상 밖 기존 자동화 시뮬레이션 실행 단추의 밝은 테마 대비"},
     )
     closed = tuple({"rule": rule, "selector": "#root, #root *", "why": "대상 밖 기존 결함: 설정창을 닫은 뒤 보이는 바탕 보드 화면"}
                    for rule in ("overlap", "contrast", "clipped-text", "row-mismatch"))
@@ -933,6 +1090,8 @@ def scenario(probe):
     state("automation-threshold-create", automation_threshold_create)
     state("automation-lowload-save", automation_lowload_save)
     state("automation-validation-422", automation_validation_422, allow=refused)
+    state("automation-simulation", automation_simulation, [1440, 360])
+    state("automation-advanced-open", automation_advanced_open, [1440, 360])
     state("op14-focus-tab", op14_focus_tab, [1440, 360], closed)
     state("narrow-extremes", narrow_extremes)
     state("op18-resize", op18_resize, [1440])

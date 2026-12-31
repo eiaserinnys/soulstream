@@ -513,7 +513,7 @@
     },
     "automation": {
       "label": "자동화",
-      "description": "카드 이벤트에 반응하는 자동화 규칙과 비상 정지를 관리합니다."
+      "description": "카드 이벤트와 노드 상태에 반응하는 자동화 규칙과 비상 정지를 관리합니다."
     },
     "agent_teams": {
       "label": "에이전트 팀",

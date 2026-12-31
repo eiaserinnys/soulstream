@@ -62,7 +62,7 @@
     "stateDisabled": "Disabled",
     "newRule": "New rule",
     "emptyTitle": "No rules yet",
-    "emptyGlobal": "Create a rule to start reacting to card events.",
+    "emptyGlobal": "Create a rule to start reacting to card events and node status.",
     "emptyFolder": "This folder has no rules yet.",
     "presetHint": "Start with a preset that creates an escalation card after three failures.",
     "startPreset": "Start with the three-failures rule",
@@ -462,7 +462,7 @@
       "nodeResourceMemoryAlert": "Node RAM threshold alert",
       "nodeResourceDiskAlert": "Node DISK threshold alert",
       "nodeResourceRecovered": "Node resource recovered notice",
-      "nodeResourceLowLoad": "Node low-load auto resume"
+      "nodeResourceLowLoad": "Node low load resume review"
     },
     "linkTypes": {
       "escalation": "Escalation card",

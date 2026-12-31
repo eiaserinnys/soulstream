@@ -513,7 +513,7 @@
     },
     "automation": {
       "label": "Automation",
-      "description": "Manage automation rules that react to card events and the kill switch."
+      "description": "Manage automation rules that react to card events and node status, and the kill switch."
     },
     "agent_teams": {
       "label": "Agent teams",

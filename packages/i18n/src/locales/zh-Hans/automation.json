@@ -62,7 +62,7 @@
     "stateDisabled": "停用",
     "newRule": "新建规则",
     "emptyTitle": "尚无规则",
-    "emptyGlobal": "创建规则后将开始响应卡片事件。",
+    "emptyGlobal": "创建规则后将开始响应卡片事件和节点状态。",
     "emptyFolder": "此文件夹还没有规则。",
     "presetHint": "可以从三次失败后创建升级卡片的预设规则开始。",
     "startPreset": "使用三次失败规则开始",
@@ -462,7 +462,7 @@
       "nodeResourceMemoryAlert": "节点 RAM 阈值警报",
       "nodeResourceDiskAlert": "节点 DISK 阈值警报",
       "nodeResourceRecovered": "节点资源恢复通知",
-      "nodeResourceLowLoad": "节点低负载自动恢复"
+      "nodeResourceLowLoad": "节点低负载恢复审查"
     },
     "linkTypes": {
       "escalation": "升级卡",

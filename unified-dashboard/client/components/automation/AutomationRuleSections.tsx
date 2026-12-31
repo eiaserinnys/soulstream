@@ -132,6 +132,7 @@ export function AutomationRuleSections({
     if (nextType === definition.trigger.type) return;
     if (nextType === "node_resource") {
       nodeResourceRevert.current = { when: definition.when, cooldownSeconds: definition.cooldownSeconds };
+      setAdvancedOpen(true);
       setDefinition(current => ({
         ...current,
         trigger: nodeResourceTriggerFor(current.trigger.id, "threshold_exceeded"),

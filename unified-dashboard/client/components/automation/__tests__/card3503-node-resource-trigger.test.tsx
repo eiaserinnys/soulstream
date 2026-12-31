@@ -7,7 +7,7 @@ import { createI18n } from "@soulstream/i18n";
 import type { AutomationCatalog, AutomationAction, NodeResourceTrigger, RuleDefinition } from "../../../lib/automation-api";
 import { buttonByText, click, typeInto } from "../../../tests/dom_test_helpers";
 import {
-  catalog, disposeDom, FakeAutomation, makeRule, pickSelect, q, resetView, revision, rowByName, setupDom, view,
+  buttonIn, catalog, disposeDom, FakeAutomation, makeRule, pickSelect, q, resetView, revision, rowByName, setupDom, tab, view,
   waitUntil,
 } from "./automation-workspace-test-support";
 import { AutomationWorkspace } from "../AutomationWorkspace";
@@ -350,7 +350,7 @@ describe("node_resource automation trigger", () => {
     expect(q('[data-error-path="definition.trigger.sustainedSeconds"]')!.textContent)
       .toContain("연속 지속 시간은 0 이상이어야 합니다");
     expect(input("사용률 임계치(%)")!.value).toBe("150");
-    expect(q<HTMLDetailsElement>('[data-testid="automation-advanced"]')!.open).toBe(false);
+    expect(q<HTMLDetailsElement>('[data-testid="automation-advanced"]')!.open).toBe(true);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("사용률 임계치(%)");
   });
 
@@ -370,6 +370,131 @@ describe("node_resource automation trigger", () => {
     expect(selectText("대상 세션")).toContain("노드 알림 PAS");
   });
 
+  it("defaults the current-scenario simulation to node_resource events and facts", async () => {
+    const cases: Array<{ trigger: NodeResourceTrigger; eventLabel: string; eventType: string; facts: Record<string, string> }> = [
+      {
+        trigger: nodeTrigger(),
+        eventLabel: "노드 자원 임계치 초과",
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "usage_percent" },
+      },
+      {
+        trigger: nodeTrigger({ id: "memory", metric: "memory", minAvailableGib: 4 }),
+        eventLabel: "노드 자원 임계치 초과",
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.metric": "memory", "node.triggerReason": "usage_percent" },
+      },
+      {
+        trigger: nodeTrigger({ id: "recovered", condition: "recovered", metric: "any", sustainedSeconds: 0 }),
+        eventLabel: "노드 자원 정상 회복",
+        eventType: "node.resource_recovered",
+        facts: { "node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "recovered" },
+      },
+      {
+        trigger: nodeTrigger({
+          id: "low", condition: "low_load", cpuMaxUsagePercent: 30, memoryMaxUsagePercent: 50, diskMaxUsagePercent: 80, sustainedSeconds: 600,
+        }),
+        eventLabel: "노드 저부하 지속",
+        eventType: "node.resource_low_load",
+        facts: { "node.id": "node-1", "node.metric": "low_load", "node.triggerReason": "low_load" },
+      },
+    ];
+    for (const item of cases) {
+      const server = new FakeAutomation({
+        rules: [makeRule({ id: "rule-node", name: "노드 규칙", version: 2, revision: revision({ definition: nodeRuleDefinition(item.trigger) }) })],
+      });
+      intercept(server);
+      await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+      await waitUntil(() => expect(selectText("트리거 종류")).toContain("노드 자원"));
+      await click(tab("시뮬레이션"));
+      const panel = () => q<HTMLElement>('[data-testid="automation-simulation"]')!;
+      await waitUntil(() => expect(buttonIn(panel(), "실행")).toBeTruthy());
+      expect(selectText("평가 이벤트")).toContain(item.eventLabel);
+      expect(input("사실 값(JSON)")!.value).toBe(JSON.stringify(item.facts));
+      const simulateCalls = () => server.calls.filter(call => call.method === "POST" && call.path.endsWith("/simulate"));
+      await click(buttonIn(panel(), "실행")!);
+      await waitUntil(() => expect(simulateCalls().length).toBe(1));
+      expect(simulateCalls()[0]!.body).toMatchObject({
+        ruleId: "rule-node", eventType: item.eventType, facts: item.facts, hop: 0, killSwitchActive: false, scenarioId: "current",
+      });
+
+      await pickSelect(q<HTMLButtonElement>('[aria-label="시나리오"]')!, "30일 3회 실패");
+      await waitUntil(() => expect(input("사실 값(JSON)")!.value).toBe('{"card.linkedAs": null, "card.status": "open"}'));
+      expect(selectText("평가 이벤트")).toContain("카드 작업 실패");
+      await click(buttonIn(panel(), "실행")!);
+      await waitUntil(() => expect(simulateCalls().length).toBe(2));
+      expect(simulateCalls()[1]!.body).toMatchObject({
+        eventType: "card.work_failed", facts: { "card.linkedAs": null, "card.status": "open" }, scenarioId: "three_failures",
+      });
+      await view.dispose();
+      await resetView();
+    }
+  });
+
+  it("keeps the event trigger simulation default event and empty facts", async () => {
+    const eventDefinition: RuleDefinition = {
+      ...nodeRuleDefinition(),
+      trigger: { id: "event", type: "event", event: "card.completed" },
+    };
+    const server = new FakeAutomation({
+      rules: [makeRule({ id: "rule-event", name: "이벤트 규칙", version: 2, revision: revision({ definition: eventDefinition }) })],
+    });
+    intercept(server);
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(selectText("트리거 종류")).toContain("카드 이벤트"));
+    await click(tab("시뮬레이션"));
+    const panel = () => q<HTMLElement>('[data-testid="automation-simulation"]')!;
+    await waitUntil(() => expect(buttonIn(panel(), "실행")).toBeTruthy());
+    expect(selectText("평가 이벤트")).toContain("카드 완료");
+    expect(input("사실 값(JSON)")!.value).toBe("");
+    await click(buttonIn(panel(), "실행")!);
+    const simulateCalls = () => server.calls.filter(call => call.method === "POST" && call.path.endsWith("/simulate"));
+    await waitUntil(() => expect(simulateCalls().length).toBe(1));
+    expect(simulateCalls()[0]!.body).toMatchObject({ eventType: "card.completed", facts: {}, scenarioId: "current" });
+  });
+
+  it("opens advanced settings for node_resource rules and keeps the visible cooldown across condition changes", async () => {
+    const eventDefinition: RuleDefinition = {
+      ...nodeRuleDefinition(),
+      trigger: { id: "event", type: "event", event: "card.completed" },
+    };
+    const server = new FakeAutomation({
+      rules: [
+        makeRule({ id: "rule-node", name: "노드 규칙", version: 2, revision: revision({ definition: nodeRuleDefinition() }) }),
+        makeRule({ id: "rule-event", name: "이벤트 규칙", version: 2, revision: revision({ definition: eventDefinition }) }),
+      ],
+    });
+    intercept(server);
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(selectText("발동 조건")).toContain("임계치 초과"));
+    const advanced = () => q<HTMLDetailsElement>('[data-testid="automation-advanced"]')!;
+    expect(advanced().open).toBe(true);
+    expect(input("쿨다운(초)")!.value).toBe("1800");
+
+    await pickSelect(q<HTMLButtonElement>('[aria-label="발동 조건"]')!, "정상 회복");
+    await waitUntil(() => expect(selectText("발동 조건")).toContain("정상 회복"));
+    expect(advanced().open).toBe(true);
+    expect(input("쿨다운(초)")!.value).toBe("0");
+
+    await typeInto(input("쿨다운(초)")!, "600");
+    await pickSelect(q<HTMLButtonElement>('[aria-label="발동 조건"]')!, "저부하 지속");
+    await waitUntil(() => expect(selectText("발동 조건")).toContain("저부하 지속"));
+    expect(advanced().open).toBe(true);
+    expect(input("쿨다운(초)")!.value).toBe("600");
+
+    await click(rowByName("이벤트 규칙"));
+    await waitUntil(() => expect(selectText("트리거 종류")).toContain("카드 이벤트"));
+    expect(advanced().open).toBe(false);
+
+    await click(buttonByText("새 규칙", view.container));
+    await waitUntil(() => expect(q('input[aria-label="이름"]')).toBeTruthy());
+    expect(advanced().open).toBe(false);
+    await pickSelect(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!, "노드 자원");
+    await waitUntil(() => expect(q('[aria-label="발동 조건"]')).toBeTruthy());
+    expect(advanced().open).toBe(true);
+    expect(input("쿨다운(초)")!.value).toBe("1800");
+  });
+
   it("formats node resource trigger summaries and the node alerts PAS binding", () => {
     const i18n = createI18n("ko");
     const t = i18n.t.bind(i18n) as unknown as (key: string, options?: Record<string, unknown>) => string;
@@ -384,7 +509,7 @@ describe("node_resource automation trigger", () => {
     expect(catalogPresetLabel(t, "node-resource-memory-alert@1")).toBe("노드 RAM 임계치 경고");
     expect(catalogPresetLabel(t, "node-resource-disk-alert@1")).toBe("노드 DISK 임계치 경고");
     expect(catalogPresetLabel(t, "node-resource-recovered@1")).toBe("노드 자원 회복 알림");
-    expect(catalogPresetLabel(t, "node-resource-low-load@1")).toBe("노드 저부하 자동 재개");
+    expect(catalogPresetLabel(t, "node-resource-low-load@1")).toBe("노드 저부하 재개 검토");
 
     const memoryTrigger: NodeResourceTrigger = {
       id: "memory", type: "node_resource", condition: "threshold_exceeded", metric: "memory",

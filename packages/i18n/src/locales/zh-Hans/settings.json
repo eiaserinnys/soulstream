@@ -513,7 +513,7 @@
     },
     "automation": {
       "label": "自动化",
-      "description": "管理响应卡片事件的自动化规则和紧急停止。"
+      "description": "管理响应卡片事件和节点状态的自动化规则和紧急停止。"
     },
     "agent_teams": {
       "label": "智能体团队",

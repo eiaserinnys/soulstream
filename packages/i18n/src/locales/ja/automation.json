@@ -62,7 +62,7 @@
     "stateDisabled": "無効",
     "newRule": "新しいルール",
     "emptyTitle": "登録されたルールがありません",
-    "emptyGlobal": "新しいルールを作成するとカードイベントに反応し始めます。",
+    "emptyGlobal": "新しいルールを作成するとカードイベントとノードの状態に反応し始めます。",
     "emptyFolder": "このフォルダーにはまだルールがありません。",
     "presetHint": "3回失敗時にエスカレーションカードを作る既定のルールから始められます。",
     "startPreset": "3回失敗ルールで開始",
@@ -462,7 +462,7 @@
       "nodeResourceMemoryAlert": "ノード RAM しきい値警告",
       "nodeResourceDiskAlert": "ノード DISK しきい値警告",
       "nodeResourceRecovered": "ノードリソース復帰通知",
-      "nodeResourceLowLoad": "ノード低負荷自動再開"
+      "nodeResourceLowLoad": "ノード低負荷の再開検討"
     },
     "linkTypes": {
       "escalation": "エスカレーションカード",
