@@ -227,6 +227,31 @@ describe("WorktreeService", () => {
     expect(git(repo, "rev-parse", "--verify", "refs/heads/feature/switched-to")).toBeTruthy();
   });
 
+  it("removes a detached worktree whose HEAD is preserved on the remote and records the branch tip", async () => {
+    const { projectsRoot, repo, service, host } = fixture();
+    addOrigin(repo, projectsRoot);
+    const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "feature/detached-preserved", mode: "new" });
+    const path = String(created.path), id = String(created.worktreeId);
+    writeFileSync(join(path, "branch.txt"), "branch commit\n");
+    git(path, "add", "branch.txt");
+    git(path, "commit", "-m", "branch commit");
+    const branchTip = git(path, "rev-parse", "HEAD");
+    git(path, "push", "origin", "feature/detached-preserved");
+    git(path, "checkout", "--detach", String(created.head));
+
+    const beginRemove = vi.spyOn(host, "beginRemove");
+    await expect(service.remove({ actorSessionId: "owner", worktreeId: id }))
+      .resolves.toMatchObject({ removed: true, branch: "feature/detached-preserved" });
+    expect(existsSync(path)).toBe(false);
+    expect(host.records.get(id)).toMatchObject({
+      state: "removed",
+      branch: "feature/detached-preserved",
+      branchDeleteExpectedSha: branchTip,
+    });
+    expect(beginRemove).toHaveBeenCalledWith(expect.objectContaining({ expectedSha: branchTip }));
+    expect(git(repo, "rev-parse", "refs/heads/feature/detached-preserved")).toBe(branchTip);
+  });
+
   it("rejects a switched worktree that is dirty, unpreserved, or detached", async () => {
     for (const outcome of ["dirty", "unpreserved", "detached"] as const) {
       const { projectsRoot, repo, service, host } = fixture();
@@ -246,10 +271,14 @@ describe("WorktreeService", () => {
         git(path, "commit", "-m", "local only commit");
       } else {
         git(path, "checkout", "--detach", "HEAD");
+        content = "detached.txt";
+        writeFileSync(join(path, content), "local detached commit\n");
+        git(path, "add", content);
+        git(path, "commit", "-m", "detached local commit");
       }
 
       await expect(service.remove({ actorSessionId: "owner", worktreeId: id })).rejects.toMatchObject({
-        code: outcome === "dirty" ? "WORKTREE_DIRTY" : outcome === "unpreserved" ? "UNPRESERVED_COMMITS" : "WORKTREE_BRANCH_MISMATCH",
+        code: outcome === "dirty" ? "WORKTREE_DIRTY" : "UNPRESERVED_COMMITS",
       });
       expect(existsSync(path)).toBe(true);
       expect(existsSync(join(path, content))).toBe(true);
@@ -750,6 +779,42 @@ describe("WorktreeService", () => {
     const cleaned = await service.sweep({ now });
     expect(cleaned).toMatchObject({ removed: 1, in_use: 0 });
     expect(existsSync(path)).toBe(false);
+  });
+
+  it("uses the last reflog entry time instead of logs/HEAD mtime for worktree activity", async () => {
+    const { projectsRoot, repo, host, service } = fixture();
+    addOrigin(repo, projectsRoot);
+    const now = Date.now() + 10 * 24 * 60 * 60_000;
+    const old = new Date(now - 4 * 60 * 60_000).toISOString();
+    const paths = new Map<string, string>();
+    const ids = new Map<string, string>();
+    for (const kind of ["stale_reflog", "fresh_reflog"]) {
+      const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: `sweep/${kind}`, mode: "new" });
+      const path = String(created.path), id = String(created.worktreeId);
+      paths.set(kind, path); ids.set(kind, id);
+      writeFileSync(join(path, "feature.txt"), kind);
+      git(path, "add", ".");
+      git(path, "commit", "-m", kind);
+      git(path, "push", "origin", `sweep/${kind}`);
+      host.records.set(id, { ...host.records.get(id)!, lastSessionActivityAt: old, linkedCardsClosed: true });
+      const admin = git(path, "rev-parse", "--absolute-git-dir");
+      const logFile = join(admin, "logs", "HEAD");
+      const lines = readFileSync(logFile, "utf8").trimEnd().split("\n");
+      const [header, ...rest] = lines[lines.length - 1]!.split("\t");
+      const tokens = header!.split(" ");
+      tokens[tokens.length - 2] = String(Math.floor((kind === "stale_reflog" ? now - 4 * 60 * 60_000 : now) / 1000));
+      lines[lines.length - 1] = [tokens.join(" "), ...rest].join("\t");
+      writeFileSync(logFile, `${lines.join("\n")}\n`);
+      utimesSync(logFile, now / 1000, now / 1000);
+    }
+
+    const result = await service.sweep({ now });
+
+    expect(result, JSON.stringify(result.errors)).toMatchObject({ removed: 1, recent: 1, failed: 0 });
+    expect(existsSync(paths.get("stale_reflog")!)).toBe(false);
+    expect(host.records.get(ids.get("stale_reflog")!)?.state).toBe("removed");
+    expect(existsSync(paths.get("fresh_reflog")!)).toBe(true);
+    expect(host.records.get(ids.get("fresh_reflog")!)?.state).toBe("ready");
   });
 
   it("sweeps only finished clean pushed worktrees, once per repo, preserving branches", async () => {

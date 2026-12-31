@@ -226,7 +226,17 @@ export class WorktreeRepository {
       const rows = await tx<WorktreeRow[]>`
         UPDATE worktrees SET state = 'removing', updated_at = NOW(),
           branch_delete_expected_sha = COALESCE(branch_delete_expected_sha, ${input.expectedSha}),
-          branch = COALESCE(${branch}, branch),
+          branch = COALESCE((
+            SELECT new_branch.name FROM (SELECT ${branch}::text AS name) new_branch
+            WHERE NOT EXISTS (
+              SELECT 1 FROM worktrees other
+              WHERE other.id <> worktrees.id
+                AND other.node_id = worktrees.node_id
+                AND other.repo_id = worktrees.repo_id
+                AND other.branch = new_branch.name
+                AND other.state <> 'removed'
+            )
+          ), branch),
           last_error_code = NULL, last_error_message = NULL
         WHERE id = ${row.id} RETURNING *
       `;
