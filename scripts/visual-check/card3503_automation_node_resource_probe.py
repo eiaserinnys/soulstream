@@ -86,9 +86,9 @@ NODE_CATALOG = {
         {"type": "card.transition_attempted", "lineage": "inherit"},
         {"type": "card.owner_override_recorded", "lineage": "root"},
         {"type": "publish.gate_evaluated", "lineage": "inherit"},
-        {"type": "node.resource_threshold_exceeded", "lineage": "inherit"},
-        {"type": "node.resource_recovered", "lineage": "inherit"},
-        {"type": "node.resource_low_load", "lineage": "inherit"},
+        {"type": "node.resource_threshold_exceeded", "lineage": "root"},
+        {"type": "node.resource_recovered", "lineage": "root"},
+        {"type": "node.resource_low_load", "lineage": "root"},
     ],
     "facts": [
         "card.linkedAs", "card.status", "card.folderId", "card.archived", "actor.kind",
@@ -232,8 +232,9 @@ def default_rules():
              "usagePercentThreshold": 90, "minAvailableGib": 10, "sustainedSeconds": 300, "recoveryMarginPercent": 5},
             "노드 DISK 사용률이 임계치를 넘었습니다."), "노드 DISK 사용률이 임계치를 넘으면 노드 알림 PAS에 알립니다."),
         make_rule(RECOVERED_RULE, "노드 자원 회복 알림", "node-resource-recovered@1", node_definition(
-            {"id": "recovered", "type": "node_resource", "condition": "recovered", "metric": "any", "sustainedSeconds": 60},
-            "노드 자원 상태가 정상으로 돌아왔습니다."), "노드 자원 상태가 정상으로 회복되면 노드 알림 PAS에 알립니다."),
+            {"id": "recovered", "type": "node_resource", "condition": "recovered", "metric": "any", "sustainedSeconds": 0},
+            "노드 자원 상태가 정상으로 돌아왔습니다.", cooldown=0),
+            "노드 자원 상태가 정상으로 회복되면 노드 알림 PAS에 알립니다."),
         make_rule(LOW_LOAD_RULE, "노드 저부하 자동 재개", "node-resource-low-load@1", node_definition(
             {"id": "low_load", "type": "node_resource", "condition": "low_load", "cpuMaxUsagePercent": 30,
              "memoryMaxUsagePercent": 50, "diskMaxUsagePercent": 80, "sustainedSeconds": 600},
@@ -559,12 +560,55 @@ def automation_presets(page, ctx):
     expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_RECOVERED)
     expect(combobox(dialog, METRIC)).to_contain_text(METRIC_ANY)
     editor = dialog.locator("form.automation-editor")
-    expect(field_input(editor, SUSTAINED)).to_have_value("60")
+    expect(field_input(editor, SUSTAINED)).to_have_value("0")
     assert field_input(editor, USAGE).count() == 0
     assert field_input(editor, LOAD).count() == 0
     assert field_input(editor, RECOVERY).count() == 0
+    open_advanced(page, dialog)
+    expect(field_input(editor, COOLDOWN)).to_have_value("0")
     note(ctx, firstFocus=first_focus, rules=len(automation.rules), badges=badges,
          layout=assert_layout(page, dialog))
+    return dialog
+
+
+def automation_recovered_switch(page, ctx):
+    automation = Automation()
+    _, dialog, first_focus = open_automation(page, ctx, automation)
+    select_rule(page, dialog, CPU_RULE, "노드 CPU 임계치 경고")
+    pick_select(page, dialog, CONDITION, CONDITION_RECOVERED)
+    expect(combobox(dialog, CONDITION)).to_contain_text(CONDITION_RECOVERED)
+    expect(combobox(dialog, METRIC)).to_contain_text(METRIC_ANY)
+    editor = dialog.locator("form.automation-editor")
+    expect(field_input(editor, SUSTAINED)).to_have_value("0")
+    assert field_input(editor, USAGE).count() == 0
+    assert field_input(editor, LOAD).count() == 0
+    assert field_input(editor, RECOVERY).count() == 0
+    assert preview_definition(dialog)["trigger"] == {
+        "id": "cpu", "type": "node_resource", "condition": "recovered", "metric": "any", "sustainedSeconds": 0,
+    }, preview_definition(dialog)["trigger"]
+    assert preview_definition(dialog)["cooldownSeconds"] == 0, preview_definition(dialog)
+    open_advanced(page, dialog)
+    expect(field_input(editor, COOLDOWN)).to_have_value("0")
+    assert_layout(page, dialog)
+    field_input(editor, SUSTAINED).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    shot(page, dialog, ctx, "recovered-any")
+
+    pick_select(page, dialog, METRIC, METRIC_CPU)
+    expect(field_input(editor, USAGE)).to_have_value("90")
+    expect(field_input(editor, LOAD)).to_have_value("2")
+    expect(field_input(editor, RECOVERY)).to_have_value("5")
+    expect(field_input(editor, SUSTAINED)).to_have_value("0")
+    expect(field_input(editor, COOLDOWN)).to_have_value("0")
+    assert preview_definition(dialog)["trigger"] == {
+        "id": "cpu", "type": "node_resource", "condition": "recovered", "metric": "cpu",
+        "usagePercentThreshold": 90, "loadPerCoreThreshold": 2, "sustainedSeconds": 0, "recoveryMarginPercent": 5,
+    }, preview_definition(dialog)["trigger"]
+    assert_layout(page, dialog)
+    field_input(editor, USAGE).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    shot(page, dialog, ctx, "recovered-cpu")
+    note(ctx, firstFocus=first_focus, layout=assert_layout(page, dialog))
     return dialog
 
 
@@ -885,6 +929,7 @@ def scenario(probe):
 
     state("node-tab", node_tab)
     state("automation-presets", automation_presets)
+    state("automation-recovered-switch", automation_recovered_switch)
     state("automation-threshold-create", automation_threshold_create)
     state("automation-lowload-save", automation_lowload_save)
     state("automation-validation-422", automation_validation_422, allow=refused)

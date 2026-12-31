@@ -7,7 +7,8 @@ import { createI18n } from "@soulstream/i18n";
 import type { AutomationCatalog, AutomationAction, NodeResourceTrigger, RuleDefinition } from "../../../lib/automation-api";
 import { buttonByText, click, typeInto } from "../../../tests/dom_test_helpers";
 import {
-  catalog, disposeDom, FakeAutomation, makeRule, pickSelect, q, revision, rowByName, setupDom, view, waitUntil,
+  catalog, disposeDom, FakeAutomation, makeRule, pickSelect, q, resetView, revision, rowByName, setupDom, view,
+  waitUntil,
 } from "./automation-workspace-test-support";
 import { AutomationWorkspace } from "../AutomationWorkspace";
 import { formatAction, formatTrigger } from "../automation-format";
@@ -17,9 +18,9 @@ const nodeCatalog: AutomationCatalog = {
   ...catalog,
   events: [
     ...catalog.events,
-    { type: "node.resource_threshold_exceeded", lineage: "inherit" },
-    { type: "node.resource_recovered", lineage: "inherit" },
-    { type: "node.resource_low_load", lineage: "inherit" },
+    { type: "node.resource_threshold_exceeded", lineage: "root" },
+    { type: "node.resource_recovered", lineage: "root" },
+    { type: "node.resource_low_load", lineage: "root" },
   ],
   facts: [...catalog.facts, "node.id", "node.metric", "node.triggerReason"],
   presets: [
@@ -140,7 +141,7 @@ describe("node_resource automation trigger", () => {
     expect(input("코어당 1분 부하")).toBeNull();
     expect(input("회복 여유(%p)")).toBeNull();
     expect(input("CPU 최대 사용률(%)")).toBeNull();
-    expect(previewDefinition().cooldownSeconds).toBe(1800);
+    expect(previewDefinition().cooldownSeconds).toBe(0);
     expect(previewDefinition().trigger).toEqual({
       id: "cpu", type: "node_resource", condition: "recovered", metric: "any", sustainedSeconds: 0,
     });
@@ -205,6 +206,69 @@ describe("node_resource automation trigger", () => {
     });
     expect(puts()[0]!.body!.definition.cooldownSeconds).toBe(3600);
     expect(puts()[0]!.body!.definition.when).toEqual({ fact: "node.id", op: "exists", value: true });
+  });
+
+  it("keeps a user-set cooldown when the node_resource condition changes", async () => {
+    const server = new FakeAutomation({
+      rules: [makeRule({
+        id: "rule-node", name: "노드 저부하 규칙", version: 3,
+        revision: revision({ definition: { ...nodeRuleDefinition(), cooldownSeconds: 600 } }),
+      })],
+    });
+    intercept(server);
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(selectText("발동 조건")).toContain("임계치 초과"));
+    await pickSelect(q<HTMLButtonElement>('[aria-label="발동 조건"]')!, "저부하 지속");
+    await waitUntil(() => expect(input("CPU 최대 사용률(%)")).toBeTruthy());
+    await pickSelect(q<HTMLButtonElement>('[aria-label="발동 조건"]')!, "정상 회복");
+    await waitUntil(() => expect(selectText("발동 조건")).toContain("정상 회복"));
+    const puts = () => server.calls.filter(call => call.method === "PUT" && call.path.endsWith("/rules/rule-node"));
+    await click(buttonByText("저장", view.container));
+    await waitUntil(() => expect(puts().length).toBe(1));
+    expect(puts()[0]!.body!.definition.cooldownSeconds).toBe(600);
+  });
+
+  it("restores the previous when and cooldown after leaving node_resource", async () => {
+    const originalWhen: RuleDefinition["when"] = { fact: "card.linkedAs", op: "in", value: [null, "ci_fix"] };
+    const eventDefinition: RuleDefinition = {
+      plane: "automation",
+      trigger: { id: "event", type: "event", event: "card.completed" },
+      when: originalWhen,
+      then: [{ type: "intervene_session", terminal: false, targetBinding: "pas.node_alerts", messageTemplate: "노드 알림" }],
+      cooldownSeconds: 600,
+      maxPerDay: 4,
+    };
+    const server = new FakeAutomation({
+      rules: [makeRule({ id: "rule-node", name: "이벤트 규칙", version: 2, revision: revision({ definition: eventDefinition }) })],
+    });
+    intercept(server);
+    await view.render(<AutomationWorkspace mode="global" request={server.request} />);
+    await waitUntil(() => expect(selectText("트리거 종류")).toContain("카드 이벤트"));
+    await pickSelect(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!, "노드 자원");
+    await waitUntil(() => expect(q('[aria-label="발동 조건"]')).toBeTruthy());
+    expect(previewDefinition().when).toEqual({ fact: "node.id", op: "exists", value: true });
+    await pickSelect(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!, "카드 이벤트");
+    await waitUntil(() => expect(q('[aria-label="발동 조건"]')).toBeNull());
+    const puts = () => server.calls.filter(call => call.method === "PUT" && call.path.endsWith("/rules/rule-node"));
+    await click(buttonByText("저장", view.container));
+    await waitUntil(() => expect(puts().length).toBe(1));
+    expect(puts()[0]!.body!.definition.when).toEqual(originalWhen);
+    expect(puts()[0]!.body!.definition.cooldownSeconds).toBe(600);
+
+    const nodeServer = new FakeAutomation({
+      rules: [makeRule({ id: "rule-node", name: "노드 규칙", version: 2, revision: revision({ definition: nodeRuleDefinition() }) })],
+    });
+    intercept(nodeServer);
+    await view.dispose();
+    await resetView();
+    await view.render(<AutomationWorkspace mode="global" request={nodeServer.request} />);
+    await waitUntil(() => expect(selectText("트리거 종류")).toContain("노드 자원"));
+    await pickSelect(q<HTMLButtonElement>('[aria-label="트리거 종류"]')!, "카드 이벤트");
+    await waitUntil(() => expect(q('[aria-label="발동 조건"]')).toBeNull());
+    const nodePuts = () => nodeServer.calls.filter(call => call.method === "PUT" && call.path.endsWith("/rules/rule-node"));
+    await click(buttonByText("저장", view.container));
+    await waitUntil(() => expect(nodePuts().length).toBe(1));
+    expect(nodePuts()[0]!.body!.definition.when).toEqual({ fact: "card.linkedAs", op: "eq", value: "" });
   });
 
   it("selects the node alerts PAS binding for intervene_session and saves it", async () => {

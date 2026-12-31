@@ -53,13 +53,17 @@ export function defaultActionForType(type: string, catalog: AutomationCatalog): 
   return { type, terminal };
 }
 
+export function defaultRuleWhen(catalog: AutomationCatalog): RuleDefinition["when"] {
+  return { fact: catalog.facts[0] ?? "card.status", op: "eq", value: "" };
+}
+
 export function newRuleDefinition(catalog: AutomationCatalog): RuleDefinition {
   const event = catalog.events[0]?.type ?? "card.status_entered";
   const actionType = catalog.actions.find(item => item.type !== "deny")?.type ?? "create_linked_card";
   return {
     plane: "automation",
     trigger: { id: "event", type: "event", event },
-    when: { fact: catalog.facts[0] ?? "card.status", op: "eq", value: "" },
+    when: defaultRuleWhen(catalog),
     then: [defaultActionForType(actionType, catalog)],
     cooldownSeconds: 60,
     maxPerDay: 10,

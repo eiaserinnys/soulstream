@@ -1,9 +1,9 @@
-import type { Dispatch, ReactElement, SetStateAction } from "react";
+import { useRef, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Input, Switch } from "@seosoyoung/soul-ui";
 import type {
-  AutomationAction, AutomationCatalog, AutomationPlane, AutomationTrigger, NodeResourceCondition,
-  NodeResourceMetric, RuleDefinition,
+  AutomationAction, AutomationCatalog, AutomationPlane, AutomationPredicate, AutomationTrigger,
+  NodeResourceCondition, NodeResourceMetric, RuleDefinition,
 } from "../../lib/automation-api";
 import { AutomationActionEditor } from "./AutomationActionEditor";
 import { AutomationPredicateEditor } from "./AutomationPredicateEditor";
@@ -13,8 +13,8 @@ import {
   processStageLabel, triggerTypeLabel,
 } from "./automation-labels";
 import {
-  NODE_RESOURCE_METRICS, defaultActionForType, nodeResourceTriggerFor, nullableNumberFrom, numberFrom,
-  optionalNumberFrom, withNodeResourceCondition, withNodeResourceMetric,
+  NODE_RESOURCE_METRICS, defaultActionForType, defaultRuleWhen, nodeResourceTriggerFor, nullableNumberFrom,
+  numberFrom, optionalNumberFrom, withNodeResourceCondition, withNodeResourceMetric,
 } from "./automation-rule-model";
 
 const TRIGGER_FIELDS = [
@@ -41,6 +41,18 @@ const TRIGGER_FIELDS = [
 ];
 
 const NODE_RESOURCE_CONDITIONS: NodeResourceCondition[] = ["threshold_exceeded", "recovered", "low_load"];
+
+const NODE_RESOURCE_AUTO_WHEN: AutomationPredicate = { fact: "node.id", op: "exists", value: true };
+
+const NODE_RESOURCE_DEFAULT_COOLDOWN: Record<NodeResourceCondition, number> = {
+  threshold_exceeded: 1800,
+  recovered: 0,
+  low_load: 3600,
+};
+
+function isNodeResourceAutoWhen(when: AutomationPredicate): boolean {
+  return "fact" in when && when.fact === "node.id" && when.op === "exists" && when.value === true;
+}
 
 export function AutomationRuleSections({
   catalog,
@@ -85,6 +97,7 @@ export function AutomationRuleSections({
     : NODE_RESOURCE_METRICS.filter(value => value !== "any"))
     .map(value => ({ value, label: nodeResourceMetricLabel(t, value) }));
 
+  const nodeResourceRevert = useRef<{ when: AutomationPredicate; cooldownSeconds: number } | null>(null);
   const updateTrigger = (patch: Partial<AutomationTrigger>) => {
     setDefinition(current => ({ ...current, trigger: { ...current.trigger, ...patch } as AutomationTrigger }));
   };
@@ -92,20 +105,34 @@ export function AutomationRuleSections({
     setDefinition(current => ({ ...current, trigger: next }));
   };
   const changeNodeResourceCondition = (next: NodeResourceCondition) => {
-    setDefinition(current => ({
-      ...current,
-      trigger: nodeResource ? withNodeResourceCondition(nodeResource, next) : current.trigger,
-      cooldownSeconds: next === "low_load" ? 3600 : 1800,
-    }));
+    setDefinition(current => {
+      if (current.trigger.type !== "node_resource") return current;
+      const previousCondition = current.trigger.condition;
+      const cooldownSeconds = current.cooldownSeconds === NODE_RESOURCE_DEFAULT_COOLDOWN[previousCondition]
+        ? NODE_RESOURCE_DEFAULT_COOLDOWN[next]
+        : current.cooldownSeconds;
+      return {
+        ...current,
+        trigger: withNodeResourceCondition(current.trigger, next),
+        cooldownSeconds,
+      };
+    });
+  };
+  const restoreAfterNodeResource = (): { when: AutomationPredicate; cooldownSeconds: number } | null => {
+    if (definition.trigger.type !== "node_resource" || !isNodeResourceAutoWhen(definition.when)) return null;
+    const previous = nodeResourceRevert.current;
+    nodeResourceRevert.current = null;
+    return previous ?? { when: defaultRuleWhen(catalog), cooldownSeconds: definition.cooldownSeconds };
   };
   const changeTriggerType = (nextType: string) => {
     if (nextType === definition.trigger.type) return;
     if (nextType === "node_resource") {
+      nodeResourceRevert.current = { when: definition.when, cooldownSeconds: definition.cooldownSeconds };
       setDefinition(current => ({
         ...current,
         trigger: nodeResourceTriggerFor(current.trigger.id, "threshold_exceeded"),
-        when: { fact: "node.id", op: "exists", value: true },
-        cooldownSeconds: 1800,
+        when: NODE_RESOURCE_AUTO_WHEN,
+        cooldownSeconds: NODE_RESOURCE_DEFAULT_COOLDOWN.threshold_exceeded,
       }));
       return;
     }
@@ -114,15 +141,25 @@ export function AutomationRuleSections({
       : nextType === "interval"
         ? { id: definition.trigger.id, type: "interval", everyDays: 1, first: "after_interval" }
         : { id: definition.trigger.id, type: "event", event: triggerEvent };
+    const restored = restoreAfterNodeResource();
+    if (restored) {
+      setDefinition(current => ({ ...current, trigger: nextTrigger, ...restored }));
+      return;
+    }
     replaceTrigger(nextTrigger);
   };
   const changePlane = (plane: AutomationPlane) => {
+    const restored = plane === "guard" ? restoreAfterNodeResource() : null;
     setDefinition(current => {
       const next: RuleDefinition = { ...current, plane };
       if (plane === "guard") {
         next.onUnknown = "deny";
         if (next.trigger.type !== "event") {
           next.trigger = { id: next.trigger.id, type: "event", event: triggerEvent };
+          if (restored) {
+            next.when = restored.when;
+            next.cooldownSeconds = restored.cooldownSeconds;
+          }
         }
         if (next.then[0]?.type !== "deny") {
           next.then = [defaultActionForType("deny", catalog)] as RuleDefinition["then"];
