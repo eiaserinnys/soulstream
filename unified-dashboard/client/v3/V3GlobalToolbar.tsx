@@ -86,7 +86,7 @@ export function V3GlobalToolbar({
         <Gauge className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
       </DashboardIconCap> : null}
       <AtomDashboardButton url={atomHref} appearance={appearance}/>
-      <ConfigButton warning={aiWarning} variant="chrome" appearance={appearance} onClick={onOpenConfig}/>
+      <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} warning={aiWarning}/>
     </div>
   </header>;
 
@@ -117,7 +117,7 @@ export function V3GlobalToolbar({
         <PersistentSessionEntry/>
         {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
         <AtomDashboardButton url={atomHref} appearance={appearance}/>
-        <ConfigButton warning={aiWarning} variant="chrome" appearance={appearance} onClick={onOpenConfig} />
+        <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} warning={aiWarning} />
         {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance} />}
       </div>
     </header>
