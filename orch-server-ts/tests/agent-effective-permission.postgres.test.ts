@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { resolveAgentEffectivePermission } from "../src/session/agent_effective_permission.js";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import Fastify from "fastify";
@@ -320,6 +320,60 @@ it("transfers the stored steering identity along a personal PAS chain", () => wi
   const result = await resolveAgentEffectivePermission(sql,"left");
   expect(result.invokerChain.map(i => i.userId)).toEqual([a,a]);
 }), 60_000);
+
+it("rereads a session row once when the first read is empty", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const [admin] = await sql<{id:string}[]>`INSERT INTO users(email,is_admin)
+      VALUES ('admin@reread.test',true) RETURNING id`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${admin!.id})`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',principal_id FROM agent_profiles WHERE agent_id='agent'`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id) VALUES
+      ('parent','agent',${admin!.id},NULL),('child','agent',${admin!.id},'parent')`;
+    let missed = false;
+    const flaky = new Proxy(sql, { apply(target, receiver, args) {
+      if (!missed && args[0].join("").includes("WITH session_input AS") && args[1] === "parent") {
+        missed = true;
+        return Promise.resolve([]);
+      }
+      return Reflect.apply(target, receiver, args);
+    } });
+    const result = await resolveAgentEffectivePermission(flaky,"child");
+    expect(result.access.restricted).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("parent");
+  } finally {
+    warn.mockRestore();
+    await db.cleanup();
+  }
+}, 60_000);
+
+it("stays restricted when a lineage session is really missing", async () => {
+  const db = await openIsolatedPostgres();
+  const { sql } = db;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const [admin] = await sql<{id:string}[]>`INSERT INTO users(email,is_admin)
+      VALUES ('admin@missing.test',true) RETURNING id`;
+    await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${admin!.id})`;
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'agent_profile',principal_id FROM agent_profiles WHERE agent_id='agent'`;
+    await sql`INSERT INTO folders(id,name) VALUES ('A','A'),('B','B')`;
+    await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id) VALUES
+      ('child','agent',${admin!.id},'gone')`;
+    const result = await resolveAgentEffectivePermission(sql,"child");
+    expect(result.access.restricted).toBe(true);
+    expect(result.explain("A").level).toBe("none");
+    expect(result.explain("B").level).toBe("none");
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+    await db.cleanup();
+  }
+}, 60_000);
 
 it("resolves sessions that all steer each other without walking every path", async () => {
   const { sql, cleanup } = await openIsolatedPostgres();
