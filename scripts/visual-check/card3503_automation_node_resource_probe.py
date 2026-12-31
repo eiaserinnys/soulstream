@@ -680,6 +680,9 @@ def automation_recovered_switch(page, ctx):
     field_input(editor, USAGE).scroll_into_view_if_needed()
     page.wait_for_timeout(150)
     shot(page, dialog, ctx, "recovered-cpu")
+    field_input(editor, RECOVERY).scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    shot(page, dialog, ctx, "recovered-fields")
     note(ctx, firstFocus=first_focus, layout=assert_layout(page, dialog))
     return dialog
 
