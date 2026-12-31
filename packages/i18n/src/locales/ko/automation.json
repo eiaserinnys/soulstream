@@ -195,6 +195,25 @@
     "actionGuidance": "차단 안내 문구",
     "actionGuidancePlaceholder": "차단 시 표시할 안내",
     "triggerIntervalType": "간격",
+    "triggerNodeResourceType": "노드 자원",
+    "triggerCondition": "발동 조건",
+    "triggerConditionThresholdExceeded": "임계치 초과",
+    "triggerConditionRecovered": "정상 회복",
+    "triggerConditionLowLoad": "저부하 지속",
+    "triggerMetric": "지표",
+    "triggerMetricCpu": "CPU",
+    "triggerMetricMemory": "RAM",
+    "triggerMetricDisk": "DISK",
+    "triggerMetricAny": "전체",
+    "triggerUsagePercentThreshold": "사용률 임계치(%)",
+    "triggerLoadPerCoreThreshold": "코어당 1분 부하",
+    "triggerMinAvailableGib": "최소 가용 용량(GiB)",
+    "triggerSustainedSeconds": "연속 지속 시간(초)",
+    "triggerRecoveryMarginPercent": "회복 여유(%p)",
+    "triggerCpuMaxUsagePercent": "CPU 최대 사용률(%)",
+    "triggerMemoryMaxUsagePercent": "RAM 최대 사용률(%)",
+    "triggerDiskMaxUsagePercent": "DISK 최대 사용률(%)",
+    "triggerUnused": "사용 안 함",
     "opGte": "이상",
     "opLte": "이하",
     "opExists": "존재함",
@@ -206,6 +225,7 @@
     "targetBindingAssigneeSession": "카드 담당 세션",
     "targetBindingFolderAdvisor": "폴더 조언 세션",
     "targetBindingLibrarianTeam": "사서 팀",
+    "targetBindingNodeAlertsPas": "노드 알림 PAS",
     "messageTemplate": "메시지 틀 (필수)",
     "deliveryIntent": "전달 방식",
     "deliveryIntentDurableNextTurn": "다음 턴까지 유지해 전달",
@@ -240,7 +260,10 @@
       "status": "카드 상태",
       "folderId": "폴더 ID",
       "archived": "보관 여부",
-      "actorKind": "행위자 종류"
+      "actorKind": "행위자 종류",
+      "nodeId": "노드 ID",
+      "nodeMetric": "노드 지표",
+      "nodeTriggerReason": "트리거 사유"
     }
   },
   "revisions": {
@@ -322,7 +345,17 @@
     "triggerOnSuppressedDrop": "버리기",
     "triggerOnSuppressedCoalesce": "합치기",
     "triggerDistinctBy": "중복 기준: {{value}}",
-    "triggerCooldown": "쿨다운: {{value}}초"
+    "triggerCooldown": "쿨다운: {{value}}초",
+    "triggerCondition": "조건: {{value}}",
+    "triggerMetric": "지표: {{value}}",
+    "triggerUsagePercentThreshold": "사용률 임계치: {{value}}%",
+    "triggerLoadPerCoreThreshold": "코어당 1분 부하: {{value}}",
+    "triggerMinAvailableGib": "최소 가용 용량: {{value}}GiB",
+    "triggerCpuMaxUsagePercent": "CPU 최대 사용률: {{value}}%",
+    "triggerMemoryMaxUsagePercent": "RAM 최대 사용률: {{value}}%",
+    "triggerDiskMaxUsagePercent": "DISK 최대 사용률: {{value}}%",
+    "triggerSustainedSeconds": "연속 지속: {{value}}초",
+    "triggerRecoveryMarginPercent": "회복 여유: {{value}}%p"
   },
   "runs": {
     "title": "실행 이력",
@@ -405,7 +438,10 @@
       "cancelled": "카드 취소",
       "reopened": "카드 재개",
       "manualReset": "카드 수동 초기화",
-      "runSuppressed": "자동화 실행 억제"
+      "runSuppressed": "자동화 실행 억제",
+      "nodeResourceThresholdExceeded": "노드 자원 임계치 초과",
+      "nodeResourceRecovered": "노드 자원 정상 회복",
+      "nodeResourceLowLoad": "노드 저부하 지속"
     },
     "actions": {
       "createLinkedCard": "연결 카드 만들기",
@@ -421,7 +457,12 @@
       "repoPusher": "저장소 푸시 에이전트"
     },
     "presets": {
-      "threeFailures": "3회 실패 시 에스컬레이션"
+      "threeFailures": "3회 실패 시 에스컬레이션",
+      "nodeResourceCpuAlert": "노드 CPU 임계치 경고",
+      "nodeResourceMemoryAlert": "노드 RAM 임계치 경고",
+      "nodeResourceDiskAlert": "노드 DISK 임계치 경고",
+      "nodeResourceRecovered": "노드 자원 회복 알림",
+      "nodeResourceLowLoad": "노드 저부하 자동 재개"
     },
     "linkTypes": {
       "escalation": "에스컬레이션 카드",

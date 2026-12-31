@@ -195,6 +195,25 @@
     "actionGuidance": "拦截提示语",
     "actionGuidancePlaceholder": "拦截时显示的提示",
     "triggerIntervalType": "间隔",
+    "triggerNodeResourceType": "节点资源",
+    "triggerCondition": "触发条件",
+    "triggerConditionThresholdExceeded": "超过阈值",
+    "triggerConditionRecovered": "恢复正常",
+    "triggerConditionLowLoad": "持续低负载",
+    "triggerMetric": "指标",
+    "triggerMetricCpu": "CPU",
+    "triggerMetricMemory": "RAM",
+    "triggerMetricDisk": "DISK",
+    "triggerMetricAny": "全部",
+    "triggerUsagePercentThreshold": "使用率阈值（%）",
+    "triggerLoadPerCoreThreshold": "每核 1 分钟负载",
+    "triggerMinAvailableGib": "最小可用容量（GiB）",
+    "triggerSustainedSeconds": "持续时长（秒）",
+    "triggerRecoveryMarginPercent": "恢复余量（%p）",
+    "triggerCpuMaxUsagePercent": "CPU 最大使用率（%）",
+    "triggerMemoryMaxUsagePercent": "RAM 最大使用率（%）",
+    "triggerDiskMaxUsagePercent": "DISK 最大使用率（%）",
+    "triggerUnused": "不使用",
     "opGte": "大于等于",
     "opLte": "小于等于",
     "opExists": "存在",
@@ -206,6 +225,7 @@
     "targetBindingAssigneeSession": "卡片负责人会话",
     "targetBindingFolderAdvisor": "文件夹顾问",
     "targetBindingLibrarianTeam": "图书管理员团队",
+    "targetBindingNodeAlertsPas": "节点警报 PAS",
     "messageTemplate": "消息模板（必填）",
     "deliveryIntent": "投递方式",
     "deliveryIntentDurableNextTurn": "保留至下一轮投递",
@@ -240,7 +260,10 @@
       "status": "卡片状态",
       "folderId": "文件夹 ID",
       "archived": "是否归档",
-      "actorKind": "操作者类型"
+      "actorKind": "操作者类型",
+      "nodeId": "节点 ID",
+      "nodeMetric": "节点指标",
+      "nodeTriggerReason": "触发原因"
     }
   },
   "revisions": {
@@ -322,7 +345,17 @@
     "triggerOnSuppressedDrop": "丢弃",
     "triggerOnSuppressedCoalesce": "合并",
     "triggerDistinctBy": "去重依据：{{value}}",
-    "triggerCooldown": "冷却：{{value}}秒"
+    "triggerCooldown": "冷却：{{value}}秒",
+    "triggerCondition": "条件：{{value}}",
+    "triggerMetric": "指标：{{value}}",
+    "triggerUsagePercentThreshold": "使用率阈值：{{value}}%",
+    "triggerLoadPerCoreThreshold": "每核 1 分钟负载：{{value}}",
+    "triggerMinAvailableGib": "最小可用容量：{{value}}GiB",
+    "triggerCpuMaxUsagePercent": "CPU 最大使用率：{{value}}%",
+    "triggerMemoryMaxUsagePercent": "RAM 最大使用率：{{value}}%",
+    "triggerDiskMaxUsagePercent": "DISK 最大使用率：{{value}}%",
+    "triggerSustainedSeconds": "持续：{{value}}秒",
+    "triggerRecoveryMarginPercent": "恢复余量：{{value}}%p"
   },
   "runs": {
     "title": "运行历史",
@@ -405,7 +438,10 @@
       "cancelled": "卡片取消",
       "reopened": "卡片重新打开",
       "manualReset": "卡片手动重置",
-      "runSuppressed": "自动化运行已抑制"
+      "runSuppressed": "自动化运行已抑制",
+      "nodeResourceThresholdExceeded": "节点资源超过阈值",
+      "nodeResourceRecovered": "节点资源恢复正常",
+      "nodeResourceLowLoad": "节点持续低负载"
     },
     "actions": {
       "createLinkedCard": "创建关联卡片",
@@ -421,7 +457,12 @@
       "repoPusher": "仓库推送代理"
     },
     "presets": {
-      "threeFailures": "三次失败后升级"
+      "threeFailures": "三次失败后升级",
+      "nodeResourceCpuAlert": "节点 CPU 阈值警报",
+      "nodeResourceMemoryAlert": "节点 RAM 阈值警报",
+      "nodeResourceDiskAlert": "节点 DISK 阈值警报",
+      "nodeResourceRecovered": "节点资源恢复通知",
+      "nodeResourceLowLoad": "节点低负载自动恢复"
     },
     "linkTypes": {
       "escalation": "升级卡",

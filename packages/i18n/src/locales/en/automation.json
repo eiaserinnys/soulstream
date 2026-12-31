@@ -195,6 +195,25 @@
     "actionGuidance": "Deny guidance",
     "actionGuidancePlaceholder": "Guidance shown when denied",
     "triggerIntervalType": "Interval",
+    "triggerNodeResourceType": "Node resource",
+    "triggerCondition": "Condition",
+    "triggerConditionThresholdExceeded": "Threshold exceeded",
+    "triggerConditionRecovered": "Recovered",
+    "triggerConditionLowLoad": "Sustained low load",
+    "triggerMetric": "Metric",
+    "triggerMetricCpu": "CPU",
+    "triggerMetricMemory": "RAM",
+    "triggerMetricDisk": "DISK",
+    "triggerMetricAny": "All",
+    "triggerUsagePercentThreshold": "Usage threshold (%)",
+    "triggerLoadPerCoreThreshold": "1-min load per core",
+    "triggerMinAvailableGib": "Min free capacity (GiB)",
+    "triggerSustainedSeconds": "Sustained duration (seconds)",
+    "triggerRecoveryMarginPercent": "Recovery margin (%p)",
+    "triggerCpuMaxUsagePercent": "CPU max usage (%)",
+    "triggerMemoryMaxUsagePercent": "RAM max usage (%)",
+    "triggerDiskMaxUsagePercent": "DISK max usage (%)",
+    "triggerUnused": "Unused",
     "opGte": "Greater or equal",
     "opLte": "Less or equal",
     "opExists": "Exists",
@@ -206,6 +225,7 @@
     "targetBindingAssigneeSession": "Card assignee session",
     "targetBindingFolderAdvisor": "Folder advisor",
     "targetBindingLibrarianTeam": "Librarian team",
+    "targetBindingNodeAlertsPas": "Node alerts PAS",
     "messageTemplate": "Message template (required)",
     "deliveryIntent": "Delivery mode",
     "deliveryIntentDurableNextTurn": "Keep for next turn",
@@ -240,7 +260,10 @@
       "status": "Card status",
       "folderId": "Folder ID",
       "archived": "Archived",
-      "actorKind": "Actor kind"
+      "actorKind": "Actor kind",
+      "nodeId": "Node ID",
+      "nodeMetric": "Node metric",
+      "nodeTriggerReason": "Trigger reason"
     }
   },
   "revisions": {
@@ -322,7 +345,17 @@
     "triggerOnSuppressedDrop": "Drop",
     "triggerOnSuppressedCoalesce": "Coalesce",
     "triggerDistinctBy": "Distinct by: {{value}}",
-    "triggerCooldown": "Cooldown: {{value}}s"
+    "triggerCooldown": "Cooldown: {{value}}s",
+    "triggerCondition": "Condition: {{value}}",
+    "triggerMetric": "Metric: {{value}}",
+    "triggerUsagePercentThreshold": "Usage threshold: {{value}}%",
+    "triggerLoadPerCoreThreshold": "1-min load per core: {{value}}",
+    "triggerMinAvailableGib": "Min free capacity: {{value}} GiB",
+    "triggerCpuMaxUsagePercent": "CPU max usage: {{value}}%",
+    "triggerMemoryMaxUsagePercent": "RAM max usage: {{value}}%",
+    "triggerDiskMaxUsagePercent": "DISK max usage: {{value}}%",
+    "triggerSustainedSeconds": "Sustained: {{value}}s",
+    "triggerRecoveryMarginPercent": "Recovery margin: {{value}}%p"
   },
   "runs": {
     "title": "Runs",
@@ -405,7 +438,10 @@
       "cancelled": "Card cancelled",
       "reopened": "Card reopened",
       "manualReset": "Card manually reset",
-      "runSuppressed": "Automation run suppressed"
+      "runSuppressed": "Automation run suppressed",
+      "nodeResourceThresholdExceeded": "Node resource threshold exceeded",
+      "nodeResourceRecovered": "Node resource recovered",
+      "nodeResourceLowLoad": "Node sustained low load"
     },
     "actions": {
       "createLinkedCard": "Create linked card",
@@ -421,7 +457,12 @@
       "repoPusher": "Repo push agent"
     },
     "presets": {
-      "threeFailures": "Escalate after three failures"
+      "threeFailures": "Escalate after three failures",
+      "nodeResourceCpuAlert": "Node CPU threshold alert",
+      "nodeResourceMemoryAlert": "Node RAM threshold alert",
+      "nodeResourceDiskAlert": "Node DISK threshold alert",
+      "nodeResourceRecovered": "Node resource recovered notice",
+      "nodeResourceLowLoad": "Node low-load auto resume"
     },
     "linkTypes": {
       "escalation": "Escalation card",

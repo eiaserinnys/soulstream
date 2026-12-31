@@ -11,6 +11,9 @@ const EVENT_KEYS: Record<string, string> = {
   "card.reopened": "reopened",
   "card.manual_reset": "manualReset",
   "automation.run_suppressed": "runSuppressed",
+  "node.resource_threshold_exceeded": "nodeResourceThresholdExceeded",
+  "node.resource_recovered": "nodeResourceRecovered",
+  "node.resource_low_load": "nodeResourceLowLoad",
 };
 
 const ACTION_KEYS: Record<string, string> = {
@@ -30,6 +33,11 @@ const ROLE_KEYS: Record<string, string> = {
 
 const PRESET_KEYS: Record<string, string> = {
   "three-failures@1": "threeFailures",
+  "node-resource-cpu-alert@1": "nodeResourceCpuAlert",
+  "node-resource-memory-alert@1": "nodeResourceMemoryAlert",
+  "node-resource-disk-alert@1": "nodeResourceDiskAlert",
+  "node-resource-recovered@1": "nodeResourceRecovered",
+  "node-resource-low-load@1": "nodeResourceLowLoad",
 };
 
 const FACT_KEYS: Record<string, string> = {
@@ -38,6 +46,9 @@ const FACT_KEYS: Record<string, string> = {
   "card.folderId": "folderId",
   "card.archived": "archived",
   "actor.kind": "actorKind",
+  "node.id": "nodeId",
+  "node.metric": "nodeMetric",
+  "node.triggerReason": "nodeTriggerReason",
 };
 
 const OP_KEYS: Record<string, string> = {
@@ -59,6 +70,20 @@ const TRIGGER_TYPE_KEYS: Record<string, string> = {
   threshold: "triggerThresholdType",
   event: "triggerEventType",
   interval: "triggerIntervalType",
+  node_resource: "triggerNodeResourceType",
+};
+
+const CONDITION_KEYS: Record<string, string> = {
+  threshold_exceeded: "triggerConditionThresholdExceeded",
+  recovered: "triggerConditionRecovered",
+  low_load: "triggerConditionLowLoad",
+};
+
+const METRIC_KEYS: Record<string, string> = {
+  any: "triggerMetricAny",
+  cpu: "triggerMetricCpu",
+  memory: "triggerMetricMemory",
+  disk: "triggerMetricDisk",
 };
 
 const PROCESS_STAGE_KEYS: Record<string, string> = {
@@ -123,6 +148,22 @@ export function triggerTypeLabel(t: Translate, triggerType: string): string {
   const key = `automation.editor.${suffix}`;
   const label = t(key);
   return label === key ? triggerType : label;
+}
+
+export function nodeResourceConditionLabel(t: Translate, condition: string): string {
+  const suffix = CONDITION_KEYS[condition];
+  if (!suffix) return condition;
+  const key = `automation.editor.${suffix}`;
+  const label = t(key);
+  return label === key ? condition : label;
+}
+
+export function nodeResourceMetricLabel(t: Translate, metric: string): string {
+  const suffix = METRIC_KEYS[metric];
+  if (!suffix) return metric;
+  const key = `automation.editor.${suffix}`;
+  const label = t(key);
+  return label === key ? metric : label;
 }
 
 export function processStageLabel(t: Translate, stage: string | null | undefined): string | null {
