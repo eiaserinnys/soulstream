@@ -59,6 +59,8 @@ type ConfigOverrides = {
   cpu?: Partial<NodeResourceAlertConfig["cpu"]>;
   memory?: Partial<NodeResourceAlertConfig["memory"]>;
   disk?: Partial<NodeResourceAlertConfig["disk"]>;
+  recovery?: Partial<NodeResourceAlertConfig["recovery"]>;
+  lowLoad?: Partial<NodeResourceAlertConfig["lowLoad"]>;
 };
 
 function configWith(overrides: ConfigOverrides = {}): NodeResourceAlertConfig {
@@ -69,6 +71,8 @@ function configWith(overrides: ConfigOverrides = {}): NodeResourceAlertConfig {
     cpu: { ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG.cpu, ...overrides.cpu },
     memory: { ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG.memory, ...overrides.memory },
     disk: { ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG.disk, ...overrides.disk },
+    recovery: { ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG.recovery, ...overrides.recovery },
+    lowLoad: { ...DEFAULT_NODE_RESOURCE_ALERT_CONFIG.lowLoad, ...overrides.lowLoad },
   };
 }
 
@@ -396,5 +400,49 @@ describe("NodeResourceAlertMonitor", () => {
     disabled.setConfig(configWith({ cpu: { sustainedSeconds: 0 } }));
     await disabled.ping("node-a", high);
     expect(disabled.alerts).toHaveLength(1);
+  });
+
+  it("emits recovery with the current resource summary once per fired episode", async () => {
+    const h = harness({ cpu: { sustainedSeconds: 0 } });
+    await h.ping("node-a", resourceSnapshot({ cpuUsage: 95, memoryUsage: 20, diskUsage: 30 }));
+    expect(h.alerts).toHaveLength(1);
+    await pingAfter(h, "node-a", resourceSnapshot({ cpuUsage: 85, memoryUsage: 22, diskUsage: 31 }), 10);
+    expect(h.recovered).toEqual([{
+      eventType: "node.resource_recovered",
+      eventId: "event-2",
+      occurredAt: new Date(START_MS + 10_000).toISOString(),
+      nodeId: "node-a",
+      metric: "cpu",
+      current: 85,
+      resources: { cpuUsagePercent: 85, memoryUsagePercent: 22, diskUsagePercent: 31 },
+    }]);
+    await pingAfter(h, "node-a", resourceSnapshot({ cpuUsage: 80, memoryUsage: 22, diskUsage: 31 }), 10);
+    expect(h.recovered).toHaveLength(1);
+
+    const noDisk = harness({ memory: { sustainedSeconds: 0 } });
+    await noDisk.ping("node-a", resourceSnapshot({ memoryUsage: 95, diskUsage: null }));
+    expect(noDisk.alerts).toHaveLength(1);
+    await pingAfter(noDisk, "node-a", resourceSnapshot({ memoryUsage: 80, diskUsage: null }), 10);
+    expect(noDisk.recovered).toHaveLength(1);
+    expect(noDisk.recovered[0]?.resources).toEqual({
+      cpuUsagePercent: 10,
+      memoryUsagePercent: 80,
+      diskUsagePercent: null,
+    });
+  });
+
+  it("clears the alerting state without emitting recovery when recovery is disabled", async () => {
+    const h = harness({ cooldownSeconds: 60, cpu: { sustainedSeconds: 60 }, recovery: { enabled: false } });
+    const high = resourceSnapshot({ cpuUsage: 95 });
+    await h.ping("node-a", high);
+    await pingAfter(h, "node-a", high, 60);
+    expect(h.alerts).toHaveLength(1);
+    await pingAfter(h, "node-a", resourceSnapshot({ cpuUsage: 85 }), 10);
+    expect(h.recovered).toEqual([]);
+    await pingAfter(h, "node-a", high, 50);
+    await pingAfter(h, "node-a", high, 10);
+    expect(h.alerts).toHaveLength(1);
+    await pingAfter(h, "node-a", high, 50);
+    expect(h.alerts).toHaveLength(2);
   });
 });

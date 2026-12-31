@@ -6,7 +6,8 @@ import {
 } from "@soulstream/wire-schema/persistent-session-settings";
 
 import type { NodeRegistryEvent } from "../node/registry_types.js";
-import type { NodeResourceAlertEvent } from "../node/resource_alert_monitor.js";
+import type { NodeResourceAlertEvent, NodeResourceRecoveredEvent } from "../node/resource_alert_monitor.js";
+import type { NodeResourceLowLoadEvent } from "../node/resource_low_load_tracker.js";
 
 export const PERSISTENT_NODE_CONNECT_SETTLE_MS = 60_000;
 export const PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS = 120_000;
@@ -48,6 +49,14 @@ function formatAlertValue(reason: NodeResourceAlertEvent["triggerReason"], value
   if (reason === "usage_percent") return `${Math.round(value * 10) / 10}%`;
   if (reason === "min_available_gib") return `${Math.round(value * 10) / 10} GiB`;
   return `${Math.round(value * 100) / 100}`;
+}
+
+function formatPercent(value: number): string {
+  return `${Math.round(value * 10) / 10}%`;
+}
+
+function formatNumber(value: number): string {
+  return `${Math.round(value * 10) / 10}`;
 }
 
 function formatDuration(seconds: number): string {
@@ -128,6 +137,61 @@ export class PersistentNodeConnectNotifier {
     await this.deliverNotice(text, `node-resource-alert:${event.eventId}`, "resource alert");
   }
 
+  async notifyResourceRecovered(event: NodeResourceRecoveredEvent): Promise<void> {
+    const metricLabel = RESOURCE_METRIC_LABELS[event.metric];
+    const resourceParts: string[] = [];
+    if (event.resources) {
+      resourceParts.push(`CPU ${formatPercent(event.resources.cpuUsagePercent)}`);
+      resourceParts.push(`RAM ${formatPercent(event.resources.memoryUsagePercent)}`);
+      if (event.resources.diskUsagePercent !== null) {
+        resourceParts.push(`DISK ${formatPercent(event.resources.diskUsagePercent)}`);
+      }
+    }
+    const resourceSegment = resourceParts.length > 0 ? ` (${resourceParts.join(", ")})` : "";
+    const text = [
+      `[노드 자원 회복] 노드 ${event.nodeId}의 ${metricLabel} 사용량이 안정 범위로 회복됐습니다.`,
+      `현재 ${formatPercent(event.current)}${resourceSegment}. 보류 또는 대기 작업 재개를 검토할 수 있습니다.`,
+      "영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
+    ].join("\n");
+    await this.deliverNotice(text, `node-resource-recovered:${event.eventId}`, "resource recovered");
+  }
+
+  async notifyResourceLowLoad(event: NodeResourceLowLoadEvent): Promise<void> {
+    const sustained = formatDuration(
+      event.actualSustainedSeconds > 0 ? event.actualSustainedSeconds : event.sustainedSeconds,
+    );
+    const currentResources = [
+      `CPU ${formatPercent(event.resources.cpuUsagePercent)}`,
+      `RAM ${formatPercent(event.resources.memoryUsagePercent)}`,
+    ];
+    if (event.resources.diskUsagePercent !== null) {
+      currentResources.push(`DISK ${formatPercent(event.resources.diskUsagePercent)}`);
+    }
+    const thresholds = [
+      `CPU <= ${formatNumber(event.thresholds.cpuMaxUsagePercent)}%`,
+      `RAM <= ${formatNumber(event.thresholds.memoryMaxUsagePercent)}%`,
+      `DISK <= ${formatNumber(event.thresholds.diskMaxUsagePercent)}%`,
+      `쿨다운 ${formatDuration(event.cooldownSeconds)}`,
+    ].join(", ");
+    const lines = [
+      `[노드 저부하 여유] 노드 ${event.nodeId}가 ${sustained} 동안 여유 상태를 유지하고 있습니다.`,
+      `현재 자원: ${currentResources.join(", ")} (기준 ${thresholds}).`,
+      `재개 후보 카드: 보류 ${event.resumableCards.onHoldCount}건, 대기 ${event.resumableCards.queuedCount}건`,
+    ];
+    for (const candidate of event.resumableCards.candidates) {
+      const statusLabel = candidate.status === "queued" ? "대기" : "보류";
+      const folder = candidate.folderName ? ` (${candidate.folderName})` : "";
+      lines.push(`- #${candidate.number} [${statusLabel}] ${candidate.title}${folder}`);
+    }
+    const total = event.resumableCards.onHoldCount + event.resumableCards.queuedCount;
+    const remaining = total - event.resumableCards.candidates.length;
+    if (remaining > 0) lines.push(`- 외 ${remaining}건`);
+    lines.push(
+      "보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
+    );
+    await this.deliverNotice(lines.join("\n"), `node-resource-low-load:${event.eventId}`, "resource low load");
+  }
+
   private async notifySettled({ nodeId, connectionId, registeredAtMs }: Registration): Promise<void> {
     if (this.options.getConnectedNode(nodeId)?.connectionId !== connectionId) return;
     const text = [
@@ -147,7 +211,7 @@ export class PersistentNodeConnectNotifier {
     await this.deliverNotice(text, `node-disconnected:${nodeId}:${connectionId}`, "disconnect");
   }
 
-  private async deliverNotice(text: string, deliveryId: string, kind: "connect" | "disconnect" | "heap pressure" | "resource alert"): Promise<void> {
+  private async deliverNotice(text: string, deliveryId: string, kind: "connect" | "disconnect" | "heap pressure" | "resource alert" | "resource recovered" | "resource low load"): Promise<void> {
     const defaultPasAgentId = this.options.defaultPasAgentId();
     for (const session of await this.options.listPersistentSessions()) {
       const stored = readStoredPersistentSettings(session.metadata, [])?.notify_node_connected;
