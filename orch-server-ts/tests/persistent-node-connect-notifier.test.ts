@@ -283,7 +283,7 @@ describe("PersistentNodeConnectNotifier", () => {
   it("sends resource low load notices with candidates and overflow count to enabled sessions", async () => {
     const h = harness();
     const candidates = [
-      { id: "c1", number: 11, title: "첫 작업", status: "queued" as const, folderName: "✨ 소울스트림" },
+      { id: "c1", number: 11, title: "첫 작업", status: "queued" as const, folderName: "샘플 폴더" },
       { id: "c2", number: 12, title: "둘째", status: "on_hold" as const, folderName: null },
       { id: "c3", number: 13, title: "셋째", status: "queued" as const },
       { id: "c4", number: 14, title: "넷째", status: "on_hold" as const, folderName: "기타" },
@@ -307,7 +307,7 @@ describe("PersistentNodeConnectNotifier", () => {
         "[노드 저부하 여유] 노드 node-a가 5분 5초 동안 여유 상태를 유지하고 있습니다.",
         "현재 자원: CPU 12.3%, RAM 30%, DISK 40% (기준 CPU <= 35%, RAM <= 70%, DISK <= 80%, 쿨다운 30분).",
         "재개 후보 카드: 보류 4건, 대기 3건",
-        "- #11 [대기] 첫 작업 (✨ 소울스트림)",
+        "- #11 [대기] 첫 작업 (샘플 폴더)",
         "- #12 [보류] 둘째",
         "- #13 [대기] 셋째",
         "- #14 [보류] 넷째 (기타)",

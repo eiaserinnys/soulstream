@@ -83,7 +83,7 @@ function summary(overrides: Partial<ResumableCardsSummary> = {}): ResumableCards
       number: 3516,
       title: "보류 작업",
       status: "on_hold",
-      folderName: "✨ 소울스트림",
+      folderName: "샘플 폴더",
     }],
     ...overrides,
   };
