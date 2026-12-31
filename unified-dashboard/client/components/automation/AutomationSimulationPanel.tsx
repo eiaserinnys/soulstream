@@ -7,6 +7,8 @@ import {
   type AutomationAction,
   type AutomationCatalog,
   type AutomationRule,
+  type NodeResourceCondition,
+  type NodeResourceTrigger,
   type SimulateResponse,
   type SimulationDecision,
   type SimulationResult,
@@ -52,6 +54,23 @@ function decisionLabel(t: (key: string, options?: Record<string, unknown>) => st
   return label === key ? String(result.decision) : label;
 }
 
+const NODE_RESOURCE_EVENTS: Record<NodeResourceCondition, string> = {
+  threshold_exceeded: "node.resource_threshold_exceeded",
+  recovered: "node.resource_recovered",
+  low_load: "node.resource_low_load",
+};
+
+function nodeResourceSimulationDefaults(trigger: NodeResourceTrigger) {
+  const metric = trigger.condition === "low_load"
+    ? "low_load"
+    : trigger.metric && trigger.metric !== "any" ? trigger.metric : "cpu";
+  const triggerReason = trigger.condition === "threshold_exceeded" ? "usage_percent" : trigger.condition;
+  return {
+    eventType: NODE_RESOURCE_EVENTS[trigger.condition],
+    facts: JSON.stringify({ "node.id": "node-1", "node.metric": metric, "node.triggerReason": triggerReason }),
+  };
+}
+
 function scenarioDefaults(rule: AutomationRule, catalog: AutomationCatalog, scenario: ScenarioId) {
   const fallbackEvent = catalog.events[0]?.type ?? "card.status_entered";
   const trigger = rule.revision?.definition.trigger;
@@ -66,6 +85,9 @@ function scenarioDefaults(rule: AutomationRule, catalog: AutomationCatalog, scen
     case "kill_switch_guard":
       return { eventType: "card.work_failed", facts: '{"card.linkedAs": null}', hop: "0", killSwitchActive: true };
     default:
+      if (trigger?.type === "node_resource") {
+        return { ...nodeResourceSimulationDefaults(trigger), hop: "0", killSwitchActive: false };
+      }
       return { eventType: ruleEvent, facts: "", hop: "0", killSwitchActive: false };
   }
 }

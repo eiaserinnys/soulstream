@@ -513,7 +513,7 @@
     },
     "automation": {
       "label": "自动化",
-      "description": "管理响应卡片事件的自动化规则和紧急停止。"
+      "description": "管理响应卡片事件和节点状态的自动化规则和紧急停止。"
     },
     "agent_teams": {
       "label": "智能体团队",
@@ -656,37 +656,5 @@
   "startScreen": "首屏",
   "startScreenBoard": "卡片看板",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation",
-  "nodeResourceAlerts": {
-    "title": "节点资源警告",
-    "generalTitle": "基本设置",
-    "enabled": "全部启用",
-    "cooldownMinutes": "重复提醒冷却(分钟)",
-    "cpuTitle": "CPU",
-    "memoryTitle": "RAM",
-    "diskTitle": "DISK",
-    "metricEnabled": "启用 {{metric}} 警告",
-    "usagePercentThreshold": "使用率阈值(%)",
-    "loadPerCoreThreshold": "每核 1 分钟负载",
-    "minAvailableGib": "最小可用量(GiB)",
-    "sustainedSeconds": "持续时间(秒)",
-    "recoveryMarginPercent": "恢复余量(%p)",
-    "restoreDefaults": "恢复默认值",
-    "recoveryEnabled": "启用资源恢复通知",
-    "lowLoadTitle": "低负载自动恢复触发",
-    "lowLoadEnabled": "启用触发",
-    "lowLoadCpuMaxUsagePercent": "CPU低负载上限(%)",
-    "lowLoadMemoryMaxUsagePercent": "RAM低负载上限(%)",
-    "lowLoadDiskMaxUsagePercent": "DISK低负载上限(%)",
-    "lowLoadSustainedSeconds": "持续时间(秒)",
-    "lowLoadCooldownMinutes": "冷却时间(分钟)",
-    "loadError": "无法加载节点资源警告设置 ({{status}})。",
-    "loadFailed": "无法加载节点资源警告设置。",
-    "saveError": "无法保存节点资源警告设置 ({{status}})。",
-    "saveFailed": "无法保存节点资源警告设置。",
-    "invalid": "请检查输入值。",
-    "unused": "不使用",
-    "validationRange": "请将{{group}}的{{field}}设为 {{min}} 到 {{max}} 之间的值。",
-    "validationIntegerRange": "请将{{group}}的{{field}}设为 {{min}} 到 {{max}} 之间的整数。"
-  }
+  "startScreenConstellation": "Constellation"
 }

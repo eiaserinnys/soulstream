@@ -513,7 +513,7 @@
     },
     "automation": {
       "label": "자동화",
-      "description": "카드 이벤트에 반응하는 자동화 규칙과 비상 정지를 관리합니다."
+      "description": "카드 이벤트와 노드 상태에 반응하는 자동화 규칙과 비상 정지를 관리합니다."
     },
     "agent_teams": {
       "label": "에이전트 팀",
@@ -656,37 +656,5 @@
   "startScreen": "첫 화면",
   "startScreenBoard": "카드 보드",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation",
-  "nodeResourceAlerts": {
-    "title": "노드 자원 경고",
-    "generalTitle": "기본 설정",
-    "enabled": "전체 활성화",
-    "cooldownMinutes": "재알림 쿨다운(분)",
-    "cpuTitle": "CPU",
-    "memoryTitle": "RAM",
-    "diskTitle": "DISK",
-    "metricEnabled": "{{metric}} 경고 활성화",
-    "usagePercentThreshold": "사용률 임계치(%)",
-    "loadPerCoreThreshold": "코어당 1분 부하",
-    "minAvailableGib": "최소 가용 용량(GiB)",
-    "sustainedSeconds": "연속 지속 시간(초)",
-    "recoveryMarginPercent": "회복 여유(%p)",
-    "restoreDefaults": "기본값 복원",
-    "recoveryEnabled": "자원 회복 알림 활성화",
-    "lowLoadTitle": "저부하 자동 재개 트리거",
-    "lowLoadEnabled": "트리거 활성화",
-    "lowLoadCpuMaxUsagePercent": "CPU 저부하 기준(%)",
-    "lowLoadMemoryMaxUsagePercent": "RAM 저부하 기준(%)",
-    "lowLoadDiskMaxUsagePercent": "DISK 저부하 기준(%)",
-    "lowLoadSustainedSeconds": "연속 지속 시간(초)",
-    "lowLoadCooldownMinutes": "쿨다운(분)",
-    "loadError": "노드 자원 경고 설정을 불러오지 못했습니다 ({{status}}).",
-    "loadFailed": "노드 자원 경고 설정을 불러오지 못했습니다.",
-    "saveError": "노드 자원 경고 설정을 저장하지 못했습니다 ({{status}}).",
-    "saveFailed": "노드 자원 경고 설정을 저장하지 못했습니다.",
-    "invalid": "입력값을 확인해 주세요.",
-    "unused": "사용 안 함",
-    "validationRange": "{{group}}의 {{field}} 값은 {{min}}~{{max}} 사이로 입력해 주세요.",
-    "validationIntegerRange": "{{group}}의 {{field}} 값은 {{min}}~{{max}} 사이의 정수로 입력해 주세요."
-  }
+  "startScreenConstellation": "Constellation"
 }

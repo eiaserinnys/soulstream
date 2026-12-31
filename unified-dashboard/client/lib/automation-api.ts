@@ -66,14 +66,31 @@ export type IntervalTrigger = {
   anchor?: "last_regular_claim" | "last_fired";
   misfire?: "coalesce";
 };
-export type AutomationTrigger = EventTrigger | ThresholdTrigger | IntervalTrigger;
+export type NodeResourceCondition = "threshold_exceeded" | "recovered" | "low_load";
+export type NodeResourceMetric = "cpu" | "memory" | "disk" | "any";
+export type NodeResourceTrigger = {
+  id: string;
+  type: "node_resource";
+  condition: NodeResourceCondition;
+  metric?: NodeResourceMetric;
+  usagePercentThreshold?: number;
+  loadPerCoreThreshold?: number | null;
+  minAvailableGib?: number | null;
+  recoveryMarginPercent?: number;
+  cpuMaxUsagePercent?: number;
+  memoryMaxUsagePercent?: number;
+  diskMaxUsagePercent?: number;
+  sustainedSeconds: number;
+  cooldownSeconds?: number;
+};
+export type AutomationTrigger = EventTrigger | ThresholdTrigger | IntervalTrigger | NodeResourceTrigger;
 
 export type AutomationActionOption = { id: string; label: string; description?: string; effect?: "cancel_card" | "accept_as_is" | "replay_run" };
 
 export type AutomationAction = {
   type: string; terminal?: boolean; linkType?: "escalation" | "advise"; returnOn?: ("done" | "cancelled")[];
   assigneeBinding?: string; folder?: "source"; guidance?: string;
-  targetBinding?: "card.assignee_session" | "folder.advisor" | "librarian.team"; messageTemplate?: string; cardLimit?: number;
+  targetBinding?: "card.assignee_session" | "folder.advisor" | "librarian.team" | "pas.node_alerts"; messageTemplate?: string; cardLimit?: number;
   deliveryIntent?: "durable_next_turn"; keepWorktree?: boolean; keepReviewCount?: boolean; handoffTemplate?: string;
   to?: "folder.owner"; deliverTo?: "card.assignee_session"; questionTitleTemplate?: string; questionTextTemplate?: string; options?: AutomationActionOption[];
 };

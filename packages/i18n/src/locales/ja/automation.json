@@ -62,7 +62,7 @@
     "stateDisabled": "無効",
     "newRule": "新しいルール",
     "emptyTitle": "登録されたルールがありません",
-    "emptyGlobal": "新しいルールを作成するとカードイベントに反応し始めます。",
+    "emptyGlobal": "新しいルールを作成するとカードイベントとノードの状態に反応し始めます。",
     "emptyFolder": "このフォルダーにはまだルールがありません。",
     "presetHint": "3回失敗時にエスカレーションカードを作る既定のルールから始められます。",
     "startPreset": "3回失敗ルールで開始",
@@ -195,6 +195,25 @@
     "actionGuidance": "ブロック案内文",
     "actionGuidancePlaceholder": "ブロック時に表示する案内",
     "triggerIntervalType": "間隔",
+    "triggerNodeResourceType": "ノードリソース",
+    "triggerCondition": "発動条件",
+    "triggerConditionThresholdExceeded": "しきい値超過",
+    "triggerConditionRecovered": "正常復帰",
+    "triggerConditionLowLoad": "低負荷継続",
+    "triggerMetric": "指標",
+    "triggerMetricCpu": "CPU",
+    "triggerMetricMemory": "RAM",
+    "triggerMetricDisk": "DISK",
+    "triggerMetricAny": "すべて",
+    "triggerUsagePercentThreshold": "使用率しきい値（%）",
+    "triggerLoadPerCoreThreshold": "コアあたり1分負荷",
+    "triggerMinAvailableGib": "最小空き容量（GiB）",
+    "triggerSustainedSeconds": "継続時間（秒）",
+    "triggerRecoveryMarginPercent": "復帰余裕（%p）",
+    "triggerCpuMaxUsagePercent": "CPU 最大使用率（%）",
+    "triggerMemoryMaxUsagePercent": "RAM 最大使用率（%）",
+    "triggerDiskMaxUsagePercent": "DISK 最大使用率（%）",
+    "triggerUnused": "使用しない",
     "opGte": "以上",
     "opLte": "以下",
     "opExists": "存在する",
@@ -206,6 +225,7 @@
     "targetBindingAssigneeSession": "カード担当セッション",
     "targetBindingFolderAdvisor": "フォルダーアドバイザー",
     "targetBindingLibrarianTeam": "司書チーム",
+    "targetBindingNodeAlertsPas": "ノード通知 PAS",
     "messageTemplate": "メッセージテンプレート（必須）",
     "deliveryIntent": "配信方法",
     "deliveryIntentDurableNextTurn": "次のターンまで保持して配信",
@@ -240,7 +260,10 @@
       "status": "カード状態",
       "folderId": "フォルダー ID",
       "archived": "アーカイブ済み",
-      "actorKind": "行為者の種類"
+      "actorKind": "行為者の種類",
+      "nodeId": "ノード ID",
+      "nodeMetric": "ノード指標",
+      "nodeTriggerReason": "トリガー理由"
     }
   },
   "revisions": {
@@ -322,7 +345,17 @@
     "triggerOnSuppressedDrop": "破棄",
     "triggerOnSuppressedCoalesce": "結合",
     "triggerDistinctBy": "重複基準: {{value}}",
-    "triggerCooldown": "クールダウン: {{value}}秒"
+    "triggerCooldown": "クールダウン: {{value}}秒",
+    "triggerCondition": "条件: {{value}}",
+    "triggerMetric": "指標: {{value}}",
+    "triggerUsagePercentThreshold": "使用率しきい値: {{value}}%",
+    "triggerLoadPerCoreThreshold": "コアあたり1分負荷: {{value}}",
+    "triggerMinAvailableGib": "最小空き容量: {{value}}GiB",
+    "triggerCpuMaxUsagePercent": "CPU 最大使用率: {{value}}%",
+    "triggerMemoryMaxUsagePercent": "RAM 最大使用率: {{value}}%",
+    "triggerDiskMaxUsagePercent": "DISK 最大使用率: {{value}}%",
+    "triggerSustainedSeconds": "継続: {{value}}秒",
+    "triggerRecoveryMarginPercent": "復帰余裕: {{value}}%p"
   },
   "runs": {
     "title": "実行履歴",
@@ -405,7 +438,10 @@
       "cancelled": "カードキャンセル",
       "reopened": "カード再開",
       "manualReset": "カード手動リセット",
-      "runSuppressed": "自動化実行抑制"
+      "runSuppressed": "自動化実行抑制",
+      "nodeResourceThresholdExceeded": "ノードリソースしきい値超過",
+      "nodeResourceRecovered": "ノードリソース正常復帰",
+      "nodeResourceLowLoad": "ノード低負荷継続"
     },
     "actions": {
       "createLinkedCard": "リンクカードを作成",
@@ -421,7 +457,12 @@
       "repoPusher": "リポジトリプッシュエージェント"
     },
     "presets": {
-      "threeFailures": "3回失敗時にエスカレーション"
+      "threeFailures": "3回失敗時にエスカレーション",
+      "nodeResourceCpuAlert": "ノード CPU しきい値警告",
+      "nodeResourceMemoryAlert": "ノード RAM しきい値警告",
+      "nodeResourceDiskAlert": "ノード DISK しきい値警告",
+      "nodeResourceRecovered": "ノードリソース復帰通知",
+      "nodeResourceLowLoad": "ノード低負荷の再開検討"
     },
     "linkTypes": {
       "escalation": "エスカレーションカード",
