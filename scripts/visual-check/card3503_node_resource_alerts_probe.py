@@ -302,6 +302,11 @@ def assert_low_load_in_view(card):
     return {"section": box, "detail": detail}
 
 
+def reveal_low_load_top(page, card):
+    section(card, LOW_LOAD).evaluate("element => element.scrollIntoView({block: 'start'})")
+    page.wait_for_timeout(150)
+
+
 def reveal_low_load_and_alert(page, card):
     card.evaluate("""(card, name) => {
       const detail = card.closest('.config-detail');
@@ -677,6 +682,8 @@ def flow4_validation(page, ctx):
     reveal_low_load_and_alert(page, card)
     page.wait_for_timeout(200)
     shot(page, dialog, ctx, "flow4-lowload-range")
+    reveal_low_load_top(page, card)
+    shot(page, dialog, ctx, "flow4-lowload-range-top")
 
     low_load_input(card, LOW_CPU).fill("40")
     low_load_input(card, LOW_SUSTAINED).fill("300")
