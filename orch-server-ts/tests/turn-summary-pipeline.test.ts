@@ -35,7 +35,6 @@ const CONFIG: TurnSummaryConfig = {
   storyCompletionSweepIntervalMs: 60_000,
   storyNarrativeMaxChars: 1_500,
   storyTimeoutMs: 90_000,
-  storyReasoningEffort: "medium",
   fallbackTimeoutMs: 90_000,
   storyFoldFailureCooldownMs: 900_000,
   catchUpIntervalMs: 900_000,

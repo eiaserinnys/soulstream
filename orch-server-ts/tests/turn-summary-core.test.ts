@@ -91,7 +91,6 @@ const CONFIG: TurnSummaryConfig = {
   storyCompletionSweepIntervalMs: 60_000,
   storyNarrativeMaxChars: 1_500,
   storyTimeoutMs: 90_000,
-  storyReasoningEffort: "low",
   fallbackTimeoutMs: 90_000,
   storyFoldFailureCooldownMs: 900_000,
   catchUpIntervalMs: 900_000,
@@ -508,30 +507,6 @@ describe("TurnSummaryConfigService", () => {
       storyTimeoutMs: 45_000,
       fallbackTimeoutMs: 60_000,
       storyFoldFailureCooldownMs: 60_000,
-    });
-  });
-
-  it("changes only the turn summary effort when a local overlay sets reasoning_effort", () => {
-    const { service } = configFixture("turn-summary-config-", {
-      source: yamlConfig("gpt-model-r", false),
-      local: "reasoning_effort: minimal\n",
-    });
-
-    expect(service.read()).toMatchObject({
-      reasoningEffort: "minimal",
-      storyReasoningEffort: CONFIG.storyReasoningEffort,
-    });
-  });
-
-  it("changes only the story effort when a local overlay sets story_reasoning_effort", () => {
-    const { service } = configFixture("turn-summary-config-", {
-      source: yamlConfig("gpt-model-r", false),
-      local: "story_reasoning_effort: xhigh\n",
-    });
-
-    expect(service.read()).toMatchObject({
-      reasoningEffort: "high",
-      storyReasoningEffort: "xhigh",
     });
   });
 
@@ -1126,7 +1101,6 @@ function yamlConfig(model: string, enabled: boolean): string {
     `story_completion_sweep_interval_ms: ${CONFIG.storyCompletionSweepIntervalMs}`,
     `story_narrative_max_chars: ${CONFIG.storyNarrativeMaxChars}`,
     `story_timeout_ms: ${CONFIG.storyTimeoutMs}`,
-    `story_reasoning_effort: ${CONFIG.storyReasoningEffort}`,
     `fallback_timeout_ms: ${CONFIG.fallbackTimeoutMs}`,
     `story_fold_failure_cooldown_ms: ${CONFIG.storyFoldFailureCooldownMs}`,
     `catch_up_interval_ms: ${CONFIG.catchUpIntervalMs}`,
