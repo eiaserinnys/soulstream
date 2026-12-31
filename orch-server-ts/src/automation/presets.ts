@@ -170,7 +170,7 @@ function nodeResourceAlertRule(input: {
 
 export function buildNodeResourceCpuAlert({
   cooldownSeconds = 1800,
-  maxPerDay = 48,
+  maxPerDay = 480,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
@@ -183,7 +183,7 @@ export function buildNodeResourceCpuAlert({
       sustainedSeconds: 180,
       recoveryMarginPercent: 5,
     },
-    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 CPU {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 CPU {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });
@@ -191,7 +191,7 @@ export function buildNodeResourceCpuAlert({
 
 export function buildNodeResourceMemoryAlert({
   cooldownSeconds = 1800,
-  maxPerDay = 48,
+  maxPerDay = 480,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
@@ -204,7 +204,7 @@ export function buildNodeResourceMemoryAlert({
       sustainedSeconds: 120,
       recoveryMarginPercent: 5,
     },
-    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 RAM {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 RAM {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });
@@ -212,7 +212,7 @@ export function buildNodeResourceMemoryAlert({
 
 export function buildNodeResourceDiskAlert({
   cooldownSeconds = 1800,
-  maxPerDay = 48,
+  maxPerDay = 480,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
@@ -225,7 +225,7 @@ export function buildNodeResourceDiskAlert({
       sustainedSeconds: 60,
       recoveryMarginPercent: 5,
     },
-    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 DISK {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})",
+    messageTemplate: "[노드 자원 경고] {{nodeLabel}} 노드의 DISK {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });
@@ -233,7 +233,7 @@ export function buildNodeResourceDiskAlert({
 
 export function buildNodeResourceRecovered({
   cooldownSeconds = 0,
-  maxPerDay = 96,
+  maxPerDay = 480,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
@@ -243,7 +243,7 @@ export function buildNodeResourceRecovered({
       metric: "any",
       sustainedSeconds: 0,
     },
-    messageTemplate: "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})",
+    messageTemplate: "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });
@@ -251,7 +251,7 @@ export function buildNodeResourceRecovered({
 
 export function buildNodeResourceLowLoad({
   cooldownSeconds = 3600,
-  maxPerDay = 24,
+  maxPerDay = 240,
 }: NodeResourceAlertParameters = {}): RuleDefinition {
   return nodeResourceAlertRule({
     trigger: {
@@ -263,7 +263,7 @@ export function buildNodeResourceLowLoad({
       diskMaxUsagePercent: 80,
       sustainedSeconds: 600,
     },
-    messageTemplate: "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}",
+    messageTemplate: "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}\n보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 할 일이 없으면 [SILENT]만 답하세요.",
     cooldownSeconds,
     maxPerDay,
   });

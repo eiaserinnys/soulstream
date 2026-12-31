@@ -136,6 +136,23 @@ export function parseDefinition(value: unknown, prefix = "definition"): RuleDefi
   return parsed.data;
 }
 
+export function assertDefinitionAllowedForScope(scopeKind: string, definition: RuleDefinition): void {
+  if (scopeKind !== "folder") return;
+  const paths: string[] = [];
+  if (definition.trigger.type === "node_resource") paths.push("trigger.type");
+  for (const [index, trigger] of (definition.additionalTriggers ?? []).entries()) {
+    if (trigger.type === "node_resource") paths.push(`additionalTriggers.${index}.type`);
+  }
+  if (paths.length === 0) return;
+  throw new HttpError(422, {
+    detail: "Invalid rule definition",
+    errors: paths.map((path) => ({
+      path,
+      message: "node_resource trigger is not allowed for folder-scoped rules",
+    })),
+  });
+}
+
 export function presetDefinition(preset: PresetInput): RuleDefinition {
   switch (preset.id) {
     case "librarian@1": return buildLibrarian(preset.parameters);
@@ -209,6 +226,7 @@ export async function createAutomationProposal(
     if (body.expectedVersion !== undefined && existing.version !== body.expectedVersion) {
       throw new HttpError(409, { detail: "Rule version conflict" });
     }
+    assertDefinitionAllowedForScope(existing.scope_kind, definition);
     if (body.baseRevisionId !== undefined && body.baseRevisionId !== existing.active_revision_id) {
       throw new HttpError(409, {
         code: "BASE_REVISION_CONFLICT",
@@ -369,7 +387,7 @@ export async function approveAutomationRevision(
   });
   const failed = await lastFailedRunMap(sql, [ruleId]);
   const pending = await pendingProposalMap(sql, [ruleId]);
-  invalidateNodeResourceTriggerCache();
+  invalidateNodeResourceTriggerCache(ruleId);
   return {
     rule: serializeRule(result.rule, result.revision, failed.get(ruleId) ?? null, pending.get(ruleId) ?? null),
     revision: serializeRevision(result.revision),

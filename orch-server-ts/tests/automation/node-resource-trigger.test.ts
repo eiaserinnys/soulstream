@@ -24,7 +24,7 @@ describe("node resource presets", () => {
     expect(cpu).toMatchObject({
       plane: "automation",
       cooldownSeconds: 1800,
-      maxPerDay: 48,
+      maxPerDay: 480,
       trigger: {
         type: "node_resource",
         condition: "threshold_exceeded",
@@ -38,13 +38,15 @@ describe("node resource presets", () => {
       then: [{ type: "intervene_session", targetBinding: "pas.node_alerts" }],
     });
     expect((cpu.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
-    expect((cpu.then[0] as { messageTemplate: string }).messageTemplate).toContain("[노드 자원 경고]");
+    expect((cpu.then[0] as { messageTemplate: string }).messageTemplate).toBe(
+      "[노드 자원 경고] {{nodeLabel}} 노드의 CPU {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
+    );
 
     const memory = presetDefinition(parsePreset("node-resource-memory-alert@1"));
     expect(validateRuleDefinition(memory).success).toBe(true);
     expect(memory).toMatchObject({
       cooldownSeconds: 1800,
-      maxPerDay: 48,
+      maxPerDay: 480,
       trigger: { condition: "threshold_exceeded", metric: "memory", usagePercentThreshold: 90, minAvailableGib: 1, sustainedSeconds: 120 },
     });
     expect((memory.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
@@ -53,7 +55,7 @@ describe("node resource presets", () => {
     expect(validateRuleDefinition(disk).success).toBe(true);
     expect(disk).toMatchObject({
       cooldownSeconds: 1800,
-      maxPerDay: 48,
+      maxPerDay: 480,
       trigger: { condition: "threshold_exceeded", metric: "disk", usagePercentThreshold: 90, minAvailableGib: 5, sustainedSeconds: 60 },
     });
     expect((disk.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
@@ -62,7 +64,7 @@ describe("node resource presets", () => {
     expect(validateRuleDefinition(recovered).success).toBe(true);
     expect(recovered).toMatchObject({
       cooldownSeconds: 0,
-      maxPerDay: 96,
+      maxPerDay: 480,
       trigger: { condition: "recovered", metric: "any", sustainedSeconds: 0 },
     });
     expect((recovered.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
@@ -71,7 +73,7 @@ describe("node resource presets", () => {
     expect(validateRuleDefinition(lowLoad).success).toBe(true);
     expect(lowLoad).toMatchObject({
       cooldownSeconds: 3600,
-      maxPerDay: 24,
+      maxPerDay: 240,
       trigger: {
         condition: "low_load",
         cpuMaxUsagePercent: 30,
@@ -81,6 +83,18 @@ describe("node resource presets", () => {
       },
     });
     expect((lowLoad.trigger as Record<string, unknown>).cooldownSeconds).toBeUndefined();
+    expect((memory.then[0] as { messageTemplate: string }).messageTemplate).toBe(
+      "[노드 자원 경고] {{nodeLabel}} 노드의 RAM {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
+    );
+    expect((disk.then[0] as { messageTemplate: string }).messageTemplate).toBe(
+      "[노드 자원 경고] {{nodeLabel}} 노드의 DISK {{reasonSummary}} (현재 {{currentValue}}, 임계치 {{thresholdValue}}, 지속 {{sustainedText}})\n할 일이 없으면 [SILENT]만 답하세요.",
+    );
+    expect((recovered.then[0] as { messageTemplate: string }).messageTemplate).toBe(
+      "[노드 자원 회복] {{nodeLabel}} 노드의 {{metricLabel}} 자원이 정상 범위로 회복했습니다 ({{resourcesSummary}})\n할 일이 없으면 [SILENT]만 답하세요.",
+    );
+    expect((lowLoad.then[0] as { messageTemplate: string }).messageTemplate).toBe(
+      "[노드 자원 여유] {{nodeLabel}} 노드가 {{sustainedText}} 이상 저부하 상태입니다 ({{resourcesSummary}}).{{resumableSummaryBlock}}\n보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 할 일이 없으면 [SILENT]만 답하세요.",
+    );
 
     expect(validateRuleDefinition({
       ...cpu,

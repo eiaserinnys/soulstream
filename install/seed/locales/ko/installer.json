@@ -5,6 +5,13 @@
   },
   "workspaceFolder": "작업실",
   "codingAgentsPath": "설정 → AI 연결과 사용량",
+  "nodeResourceAutomations": {
+    "node-resource-cpu-alert@1": "노드 CPU 임계치 경고",
+    "node-resource-memory-alert@1": "노드 RAM 임계치 경고",
+    "node-resource-disk-alert@1": "노드 DISK 임계치 경고",
+    "node-resource-recovered@1": "노드 자원 정상 회복",
+    "node-resource-low-load@1": "노드 저부하 자동 재개"
+  },
   "finish": {
     "installed": "설치 완료 {head}. 백엔드: {backends}",
     "soulstream": "Soulstream: {url}",
@@ -21,6 +28,7 @@
     "presetStatePending": "대기 중",
     "defaultAgentFailed": "기본 에이전트 {agent}을(를) 만들지 못했습니다(HTTP {status}). 설정 화면에서 만드세요.",
     "dailyReviewFailed": "일간 정리 반복 작업을 등록하지 못했습니다(HTTP {status}). 나중에 반복 작업 설정 탭에서 만드세요.",
+    "nodeResourceAutomationFailed": "노드 자원 자동화를 등록하지 못했습니다(HTTP {status}). 나중에 자동화 설정에서 만드세요.",
     "remove": "제거하려면 관리자 권한 PowerShell에서 다음을 실행하세요:"
   }
 }

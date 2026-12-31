@@ -10,7 +10,12 @@ import {
   NodeResourceAutomationEvaluator,
 } from "../../src/automation/node_resource_evaluator.js";
 import type { RuleDefinition, Sql } from "../../src/automation/types.js";
+import type { InterventionSender } from "../../src/automation/actions/run_executor.js";
 import type { ResumableCardsSummary } from "../../src/node/resumable_cards_lookup.js";
+import { SessionDeliveryRepository } from "../../src/control_plane/repositories/session_delivery_repository.js";
+import { SessionCommandRouteError } from "../../src/session/session_command_router.js";
+import { sendDurableRegisteredIntervention } from "../../src/session/session_action_command_delivery.js";
+import type { InterveneNodeCommandPayload } from "../../src/session/session_action_command_payloads.js";
 
 const BASE = Date.parse("2026-12-31T00:00:00.000Z");
 const GIB = 1024 ** 3;
@@ -126,26 +131,27 @@ describe("node resource automation trigger", () => {
     agentId: string,
     settings?: Record<string, unknown>,
     enabled = true,
+    nodeId = "node-a",
   ) {
     const metadata = [
       { type: "persistent_session", value: { enabled } },
       ...(settings === undefined ? [] : [{ type: "persistent_settings", value: settings }]),
     ];
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata)
-      VALUES(${sessionId},'node-a',${agentId},'idle',${h.sql.json(metadata as never)})`;
+      VALUES(${sessionId},${nodeId},${agentId},'idle',${h.sql.json(metadata as never)})`;
   }
 
   function sendSpy() {
     const calls: Record<string, unknown>[] = [];
-    const fn = vi.fn(async (payload: Record<string, unknown>) => {
-      calls.push(payload);
+    const fn: InterventionSender = vi.fn(async (payload) => {
+      calls.push(payload as unknown as Record<string, unknown>);
       return { status: 200, body: { outcome: "delivered", delivered: true } };
     });
     return { fn, calls };
   }
 
   function makeEngine(options: {
-    sendIntervention?: ReturnType<typeof sendSpy>["fn"];
+    sendIntervention?: InterventionSender;
     defaultPasAgentId?: string | null;
   } = {}): AutomationEngine {
     return new AutomationEngine({
@@ -206,19 +212,19 @@ describe("node resource automation trigger", () => {
     const engine = makeEngine({ sendIntervention: sends.fn });
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(0);
 
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(0);
 
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(0);
 
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     const alerts = await eventsOfType("node.resource_threshold_exceeded");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
@@ -257,17 +263,17 @@ describe("node resource automation trigger", () => {
     expect(sends.calls).toHaveLength(1);
 
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(2);
 
     now += 1_740_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95, loadAvg1m: 1 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(3);
     await engine.tick();
     expect(sends.calls).toHaveLength(2);
 
     now += 10_000;
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 85, loadAvg1m: 1 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 85, loadAvg1m: 1 }));
     const recovered = await eventsOfType("node.resource_recovered");
     expect(recovered).toHaveLength(1);
     expect(recovered[0]).toMatchObject({
@@ -314,13 +320,13 @@ describe("node resource automation trigger", () => {
     const evaluator = makeEvaluator();
     const overloaded = resources({ cpu: 10, memory: 95, availableGib: 0.5, disk: 95, diskAvailableGib: 2 });
 
-    await evaluator.evaluateHeartbeat("node-a", overloaded, "node-a");
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", overloaded, "node-a");
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
     expect((await eventsOfType("node.resource_threshold_exceeded")).map((event) => event.payload.metric)).toEqual(["disk"]);
 
     now += 60_000;
-    await evaluator.evaluateHeartbeat("node-a", overloaded, "node-a");
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
     const events = await eventsOfType("node.resource_threshold_exceeded");
     expect(events).toHaveLength(2);
     expect(events.map((event) => event.payload.targetRuleId).sort()).toEqual([diskRule.ruleId, memoryRule.ruleId].sort());
@@ -344,13 +350,13 @@ describe("node resource automation trigger", () => {
     }));
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 90 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 90 }));
     expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(1);
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 90 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 90 }));
     expect(await eventsOfType("node.resource_recovered")).toHaveLength(0);
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 89 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 89 }));
     expect(await eventsOfType("node.resource_recovered")).toHaveLength(1);
   });
 
@@ -377,10 +383,10 @@ describe("node resource automation trigger", () => {
     const evaluator = makeEvaluator({ listResumableCards: async () => summary });
     const idle = resources({ cpu: 10, memory: 20, disk: 30 });
 
-    await evaluator.evaluateHeartbeat("node-a", idle, "node-a");
+    await evaluator.evaluateHeartbeat("node-a", idle);
     for (let step = 1; step <= 10; step += 1) {
       now += 60_000;
-      await evaluator.evaluateHeartbeat("node-a", idle, "node-a");
+      await evaluator.evaluateHeartbeat("node-a", idle);
     }
     expect(await eventsOfType("node.resource_low_load")).toHaveLength(0);
 
@@ -390,7 +396,7 @@ describe("node resource automation trigger", () => {
       candidates: [{ id: "card-42", number: 42, title: "대기 작업", status: "queued", folderName: "업무" }],
     };
     now += 1_000;
-    await evaluator.evaluateHeartbeat("node-a", idle, "node-a");
+    await evaluator.evaluateHeartbeat("node-a", idle);
     const low = await eventsOfType("node.resource_low_load");
     expect(low).toHaveLength(1);
     expect(low[0]!.payload).toMatchObject({
@@ -431,7 +437,7 @@ describe("node resource automation trigger", () => {
     const engine = makeEngine({ sendIntervention: sends.fn });
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }));
     await engine.tick();
 
     const runs = await ruleRuns(rule.ruleId);
@@ -471,7 +477,7 @@ describe("node resource automation trigger", () => {
     const engine = makeEngine({ sendIntervention: sendSpy().fn });
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }));
     await engine.tick();
 
     const runs = await ruleRuns(rule.ruleId);
@@ -507,8 +513,8 @@ describe("node resource automation trigger", () => {
     const engine = makeEngine({ sendIntervention: sends.fn });
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }), "node-a");
-    await evaluator.evaluateHeartbeat("node-b", resources({ cpu: 95 }), "node-b");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }));
+    await evaluator.evaluateHeartbeat("node-b", resources({ cpu: 95 }));
     await engine.tick();
 
     expect(sends.calls.map((call) => call.agentSessionId)).toEqual(["pas-a"]);
@@ -549,7 +555,7 @@ describe("node resource automation trigger", () => {
     const engine = makeEngine({ sendIntervention: sends.fn });
     const evaluator = makeEvaluator();
 
-    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 96 }), "node-a");
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 96 }));
     const events = await eventsOfType("node.resource_threshold_exceeded");
     expect(events).toHaveLength(2);
     expect(events.map((event) => event.payload.targetRuleId).sort()).toEqual([ruleA.ruleId, ruleB.ruleId].sort());
@@ -559,6 +565,286 @@ describe("node resource automation trigger", () => {
     expect(await ruleRuns(ruleB.ruleId)).toHaveLength(1);
     expect(sends.calls).toHaveLength(2);
     expect(sends.calls.map((call) => String(call.text).slice(0, 2)).sort()).toEqual(["A ", "B "]);
+  });
+
+  it("labels node alerts with nodeId even when the heartbeat host is provided", async () => {
+    await seedPersistentSession("pas-a", EPS);
+    await createRule(alertDefinition({
+      trigger: {
+        id: "cpu",
+        type: "node_resource",
+        condition: "threshold_exceeded",
+        metric: "cpu",
+        usagePercentThreshold: 90,
+        sustainedSeconds: 0,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "알림 {{nodeLabel}}",
+    }));
+    const sends = sendSpy();
+    const engine = makeEngine({ sendIntervention: sends.fn });
+    const evaluator = makeEvaluator();
+
+    await (evaluator.evaluateHeartbeat as (...args: unknown[]) => Promise<void>)(
+      "node-a", resources({ cpu: 95 }), "127.0.0.1",
+    );
+    await engine.tick();
+
+    expect(sends.calls).toHaveLength(1);
+    expect(String(sends.calls[0]!.text)).toContain("node-a");
+    expect(String(sends.calls[0]!.text)).not.toContain("127.0.0.1");
+  });
+
+  it("delivers node alerts to connected PAS sessions and keeps disconnected ones queued without failing the run", async () => {
+    await seedPersistentSession("pas-a", EPS);
+    await seedPersistentSession("pas-b", "agent-other", undefined, true, "node-b");
+    const rule = await createRule(alertDefinition({
+      trigger: {
+        id: "cpu",
+        type: "node_resource",
+        condition: "threshold_exceeded",
+        metric: "cpu",
+        usagePercentThreshold: 90,
+        sustainedSeconds: 0,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "알림 {{nodeLabel}}",
+    }));
+    const connected = new Set(["pas-a"]);
+    const sentPayloads: InterveneNodeCommandPayload[] = [];
+    const repository = new SessionDeliveryRepository(h.sql as never);
+    const routes = {
+      router: {
+        requireNodeForExistingSession: vi.fn(async (sessionId: string) => {
+          if (!connected.has(sessionId)) {
+            throw new SessionCommandRouteError({
+              code: "NODE_UNAVAILABLE",
+              message: "node unavailable",
+              agentSessionId: sessionId,
+              nodeId: sessionId === "pas-b" ? "node-b" : "node-a",
+            });
+          }
+          return { nodeId: "node-a" };
+        }),
+        routeExistingSessionPendingCommand: vi.fn(async (payload: InterveneNodeCommandPayload) => {
+          if (!connected.has(payload.agentSessionId)) {
+            throw new SessionCommandRouteError({
+              code: "NODE_UNAVAILABLE",
+              message: "node unavailable",
+              agentSessionId: payload.agentSessionId,
+              nodeId: payload.agentSessionId === "pas-b" ? "node-b" : "node-a",
+            });
+          }
+          return { node: { nodeId: "node-a" }, command: { message: payload } };
+        }),
+      },
+      bridge: {
+        sendPendingCommand: vi.fn(async (routed: { command: { message: InterveneNodeCommandPayload } }) => {
+          sentPayloads.push(routed.command.message);
+          return {
+            type: "intervene_ack",
+            status: "ok",
+            outcome: "delivered",
+            delivered: true,
+            deliveryLedgerDeferred: true,
+            agentSessionId: routed.command.message.agentSessionId,
+          };
+        }),
+      },
+      deliveryRepositoryProvider: async () => repository,
+      warn: () => {},
+    };
+    const send = (payload: InterveneNodeCommandPayload) =>
+      sendDurableRegisteredIntervention(routes as never, payload);
+    const engine = makeEngine({
+      sendIntervention: (payload, delivery) => delivery?.targetBinding === "pas.node_alerts"
+        ? send(payload)
+        : sendSpy().fn(payload, delivery),
+    });
+    const evaluator = makeEvaluator();
+
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }));
+    await engine.tick();
+
+    let runs = await ruleRuns(rule.ruleId);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ state: "completed" });
+    const [health] = await h.sql<{ health_state: string; consecutive_failures: number }[]>`
+      SELECT health_state, consecutive_failures FROM automation_rules WHERE rule_id=${rule.ruleId}`;
+    expect(health).toEqual({ health_state: "healthy", consecutive_failures: 0 });
+    expect(sentPayloads.map((payload) => payload.agentSessionId)).toEqual(["pas-a"]);
+    const rowStates = async () => h.sql<{ target_session_id: string; state: string }[]>`
+      SELECT target_session_id, state FROM session_deliveries
+      WHERE delivery_id LIKE ${`${runs[0]!.run_id}:%`} ORDER BY target_session_id`;
+    expect(await rowStates()).toEqual([
+      { target_session_id: "pas-a", state: "queued" },
+      { target_session_id: "pas-b", state: "pending" },
+    ]);
+
+    connected.add("pas-b");
+    await h.sql`UPDATE automation_runs SET state='queued', execute_after=now() - interval '1 second',
+      finished_at=NULL WHERE run_id=${runs[0]!.run_id}`;
+    await engine.tick();
+
+    runs = await ruleRuns(rule.ruleId);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ state: "completed" });
+    expect(sentPayloads.filter((payload) => payload.agentSessionId === "pas-a")).toHaveLength(1);
+    expect(sentPayloads.filter((payload) => payload.agentSessionId === "pas-b")).toHaveLength(1);
+    expect((await rowStates()).map((row) => row.state)).toEqual(["queued", "queued"]);
+    const [healthAfterRetry] = await h.sql<{ health_state: string }[]>`
+      SELECT health_state FROM automation_rules WHERE rule_id=${rule.ruleId}`;
+    expect(healthAfterRetry?.health_state).toBe("healthy");
+  });
+
+  it("suppresses repeated low-load alerts for the same candidates and while a resource alert is active", async () => {
+    const summary: ResumableCardsSummary = {
+      onHoldCount: 0,
+      queuedCount: 1,
+      candidates: [{ id: "card-42", number: 42, title: "대기 작업", status: "queued", folderName: "업무" }],
+    };
+    await createRule(alertDefinition({
+      trigger: {
+        id: "low_load",
+        type: "node_resource",
+        condition: "low_load",
+        cpuMaxUsagePercent: 30,
+        memoryMaxUsagePercent: 50,
+        diskMaxUsagePercent: 80,
+        sustainedSeconds: 0,
+        cooldownSeconds: 60,
+      },
+      cooldownSeconds: 60,
+      messageTemplate: "여유 {{nodeLabel}} {{sustainedText}} {{resourcesSummary}}{{resumableSummaryBlock}}",
+    }));
+    const evaluator = makeEvaluator({ listResumableCards: async () => summary });
+    const idle = resources({ cpu: 10, memory: 20, disk: 30 });
+
+    await evaluator.evaluateHeartbeat("node-a", idle);
+    expect(await eventsOfType("node.resource_low_load")).toHaveLength(1);
+    now += 60_000;
+    await evaluator.evaluateHeartbeat("node-a", idle);
+    expect(await eventsOfType("node.resource_low_load")).toHaveLength(1);
+
+    await createRule(alertDefinition({
+      trigger: {
+        id: "cpu",
+        type: "node_resource",
+        condition: "threshold_exceeded",
+        metric: "cpu",
+        usagePercentThreshold: 5,
+        loadPerCoreThreshold: null,
+        sustainedSeconds: 0,
+        recoveryMarginPercent: 0,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "경고 {{nodeLabel}}",
+    }));
+    now += 60_000;
+    await evaluator.evaluateHeartbeat("node-b", resources({ cpu: 10, memory: 20, disk: 30 }));
+    expect(await eventsOfType("node.resource_low_load")).toHaveLength(1);
+  });
+
+  it("runs the any-metric recovered rule once even when a specific-metric recovery rule also exists", async () => {
+    await seedPersistentSession("pas-a", EPS);
+    await createRule(alertDefinition({
+      trigger: {
+        id: "cpu",
+        type: "node_resource",
+        condition: "threshold_exceeded",
+        metric: "cpu",
+        usagePercentThreshold: 90,
+        sustainedSeconds: 0,
+        recoveryMarginPercent: 5,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "경고 {{nodeLabel}}",
+    }));
+    const specific = await createRule(alertDefinition({
+      trigger: {
+        id: "cpu_recovered",
+        type: "node_resource",
+        condition: "recovered",
+        metric: "cpu",
+        usagePercentThreshold: 90,
+        sustainedSeconds: 0,
+        recoveryMarginPercent: 5,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "회복 {{nodeLabel}}",
+    }));
+    const any = await createRule(alertDefinition({
+      trigger: {
+        id: "recovered",
+        type: "node_resource",
+        condition: "recovered",
+        metric: "any",
+        sustainedSeconds: 0,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+      messageTemplate: "아무 회복 {{nodeLabel}}",
+    }));
+    const sends = sendSpy();
+    const engine = makeEngine({ sendIntervention: sends.fn });
+    const evaluator = makeEvaluator();
+
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 95 }));
+    now += 1_000;
+    await evaluator.evaluateHeartbeat("node-a", resources({ cpu: 80 }));
+    await engine.tick();
+
+    expect(await ruleRuns(specific.ruleId)).toHaveLength(1);
+    expect(await ruleRuns(any.ruleId)).toHaveLength(1);
+  });
+
+  it("restarts the sustained timer when an alerting rule is disabled and enabled again", async () => {
+    await seedPersistentSession("pas-a", EPS);
+    const rule = await createRule(alertDefinition({
+      trigger: {
+        id: "cpu",
+        type: "node_resource",
+        condition: "threshold_exceeded",
+        metric: "cpu",
+        usagePercentThreshold: 90,
+        loadPerCoreThreshold: null,
+        sustainedSeconds: 180,
+        recoveryMarginPercent: 5,
+        cooldownSeconds: 0,
+      },
+      cooldownSeconds: 0,
+    }));
+    const evaluator = makeEvaluator();
+    const overloaded = resources({ cpu: 95, loadAvg1m: 1 });
+
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
+    for (let step = 1; step <= 3; step += 1) {
+      now += 60_000;
+      await evaluator.evaluateHeartbeat("node-a", overloaded);
+    }
+    expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(1);
+
+    await h.sql`UPDATE automation_rules SET enabled=FALSE WHERE rule_id=${rule.ruleId}`;
+    invalidateNodeResourceTriggerCache(rule.ruleId);
+    await h.sql`UPDATE automation_rules SET enabled=TRUE WHERE rule_id=${rule.ruleId}`;
+    invalidateNodeResourceTriggerCache(rule.ruleId);
+
+    now += 60_000;
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
+    expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(1);
+    for (let step = 1; step <= 2; step += 1) {
+      now += 60_000;
+      await evaluator.evaluateHeartbeat("node-a", overloaded);
+      expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(1);
+    }
+    now += 60_000;
+    await evaluator.evaluateHeartbeat("node-a", overloaded);
+    expect(await eventsOfType("node.resource_threshold_exceeded")).toHaveLength(2);
   });
 
 });

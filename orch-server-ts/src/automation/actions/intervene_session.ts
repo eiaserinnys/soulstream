@@ -81,7 +81,12 @@ export type PreparedInterventionDelivery = {
 
 export type PreparedInterventionResult =
   | { kind: "suppressed"; reason: "setup_required"; preserveRuleHealth?: boolean }
-  | { kind: "prepared"; text: string; deliveries: PreparedInterventionDelivery[] };
+  | {
+    kind: "prepared";
+    text: string;
+    targetBinding: InterveneTargetBinding;
+    deliveries: PreparedInterventionDelivery[];
+  };
 
 async function resolveNodeAlertSessions(sql: Sql, defaultPasAgentId: string | null): Promise<string[]> {
   const rows = await sql<{ session_id: string; agent_id: string | null; metadata: unknown }[]>`
@@ -202,7 +207,7 @@ export async function prepareInterveneSessionTx(
     };
   await sql`UPDATE automation_runs SET result_ref=${sql.json(resultRef)}, updated_at=now()
     WHERE run_id=${run.run_id}`;
-  return { kind: "prepared", text, deliveries };
+  return { kind: "prepared", text, targetBinding: action.targetBinding, deliveries };
 }
 
 export function interventionResponseSucceeded(response: { status: number; body: unknown }): boolean {

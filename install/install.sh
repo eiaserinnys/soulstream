@@ -1859,12 +1859,15 @@ register_daily_review_job() {
   return 0
 }
 register_default_node_resource_automations() {
-  local preset body status
+  local preset name body status
   for preset in node-resource-cpu-alert@1 node-resource-memory-alert@1 node-resource-disk-alert@1 node-resource-recovered@1 node-resource-low-load@1; do
-    body=$(jq -cn --arg preset "$preset" '{name: $preset, preset: $preset, scopeKind: "system", enabled: true}') || return 1
-    status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X POST -H 'Content-Type: application/json' --data "$body" http://127.0.0.1:5200/api/settings/automation/rules)
+    name=$(jq -er --arg preset "$preset" '.nodeResourceAutomations[$preset]' "$(installer_text_path)") || return 1
+    body=$(jq -cn --arg name "$name" --arg preset "$preset" '{name: $name, preset: $preset, scopeKind: "system", enabled: true}') || return 1
+    if ! status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X POST -H 'Content-Type: application/json' --data "$body" http://127.0.0.1:5200/api/settings/automation/rules); then
+      status=000
+    fi
     if [[ "$status" != 200 && "$status" != 201 && "$status" != 409 ]]; then
-      printf 'Could not register the default node resource automation %s (HTTP %s).\n' "$preset" "$status" >&2
+      printf 'Could not register the node resource automation %s (HTTP %s). Create it later in the automation settings.\n' "$name" "$status" >&2
     fi
   done
   return 0

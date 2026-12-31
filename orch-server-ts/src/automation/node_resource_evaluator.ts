@@ -43,6 +43,7 @@ type ThresholdState = {
 type LowLoadState = {
   sustainedStartMs: number;
   lastSampleAtMs: number;
+  lastNotifiedSignature: string | null;
 };
 
 type NodeResourceEvaluatorOptions = {
@@ -56,9 +57,16 @@ type NodeResourceEvaluatorOptions = {
 };
 
 let cacheGeneration = 0;
+let cascadeGeneration = 0;
+const ruleGenerations = new Map<string, number>();
 
-export function invalidateNodeResourceTriggerCache(): void {
+export function invalidateNodeResourceTriggerCache(ruleId?: string): void {
   cacheGeneration += 1;
+  if (ruleId === undefined) {
+    cascadeGeneration += 1;
+    return;
+  }
+  ruleGenerations.set(ruleId, (ruleGenerations.get(ruleId) ?? 0) + 1);
 }
 
 export class NodeResourceAutomationEvaluator {
@@ -70,6 +78,8 @@ export class NodeResourceAutomationEvaluator {
   private readonly lowLoadStates = new Map<string, LowLoadState>();
   private readonly lastFiredAtMs = new Map<string, number>();
   private readonly inFlightLowLoad = new Set<string>();
+  private readonly seenRuleGenerations = new Map<string, number>();
+  private seenCascadeGeneration = 0;
   private cached: { generation: number; expiresAtMs: number; triggers: CachedTrigger[] } | null = null;
 
   constructor(private readonly options: NodeResourceEvaluatorOptions) {
@@ -82,23 +92,22 @@ export class NodeResourceAutomationEvaluator {
   async evaluateHeartbeat(
     nodeId: string,
     resources: NodeResourceSnapshot,
-    nodeLabel?: string,
   ): Promise<void> {
     const now = this.nowMs();
-    const label = nodeLabel ?? nodeId;
     const triggers = await this.loadTriggers(now);
     for (const cached of triggers) {
       const { trigger } = cached;
-      if (trigger.condition === "low_load") {
-        await this.applyLowLoad(cached, nodeId, label, resources, now);
-        continue;
-      }
+      if (trigger.condition === "low_load") continue;
       if (trigger.condition === "recovered" && (trigger.metric === undefined || trigger.metric === "any")) {
         continue;
       }
       const metric = trigger.metric;
       if (metric !== "cpu" && metric !== "memory" && metric !== "disk") continue;
-      await this.applyThresholdSample(cached, metric, nodeId, label, resources, now);
+      await this.applyThresholdSample(cached, metric, nodeId, nodeId, resources, now);
+    }
+    for (const cached of triggers) {
+      if (cached.trigger.condition !== "low_load") continue;
+      await this.applyLowLoad(cached, nodeId, nodeId, resources, now);
     }
   }
 
@@ -142,8 +151,69 @@ export class NodeResourceAutomationEvaluator {
         });
       }
     }
+    this.syncState(triggers);
     this.cached = { generation: cacheGeneration, expiresAtMs: now + this.cacheTtlMs, triggers };
     return triggers;
+  }
+
+  private syncState(triggers: CachedTrigger[]): void {
+    if (this.seenCascadeGeneration !== cascadeGeneration) {
+      this.states.clear();
+      this.lowLoadStates.clear();
+      this.lastFiredAtMs.clear();
+      this.seenRuleGenerations.clear();
+      this.seenCascadeGeneration = cascadeGeneration;
+    }
+    const activeRules = new Set(triggers.map((cached) => cached.ruleId));
+    const activeTriggers = new Set(triggers.map((cached) => `${cached.ruleId}\u0000${cached.trigger.id}`));
+    for (const ruleId of [...this.seenRuleGenerations.keys()]) {
+      if (activeRules.has(ruleId)) continue;
+      this.clearRuleState(ruleId);
+      this.seenRuleGenerations.delete(ruleId);
+    }
+    for (const ruleId of activeRules) {
+      const generation = ruleGenerations.get(ruleId) ?? 0;
+      const seen = this.seenRuleGenerations.get(ruleId);
+      if (seen !== undefined && seen !== generation) this.clearRuleState(ruleId);
+      this.seenRuleGenerations.set(ruleId, generation);
+    }
+    this.pruneInactiveTriggers(activeTriggers);
+  }
+
+  private clearRuleState(ruleId: string): void {
+    for (const key of [...this.states.keys()]) {
+      if (key.split("\u0000")[1] === ruleId) this.states.delete(key);
+    }
+    for (const key of [...this.lowLoadStates.keys()]) {
+      if (key.split("\u0000")[1] === ruleId) this.lowLoadStates.delete(key);
+    }
+    for (const key of [...this.lastFiredAtMs.keys()]) {
+      if (key.split("\u0000")[1] === ruleId) this.lastFiredAtMs.delete(key);
+    }
+  }
+
+  private pruneInactiveTriggers(activeTriggers: Set<string>): void {
+    const active = (key: string): boolean => {
+      const parts = key.split("\u0000");
+      return parts.length === 3 && activeTriggers.has(`${parts[1]}\u0000${parts[2]}`);
+    };
+    for (const key of [...this.states.keys()]) {
+      if (!active(key)) this.states.delete(key);
+    }
+    for (const key of [...this.lowLoadStates.keys()]) {
+      if (!active(key)) this.lowLoadStates.delete(key);
+    }
+    for (const key of [...this.lastFiredAtMs.keys()]) {
+      if (!active(key)) this.lastFiredAtMs.delete(key);
+    }
+  }
+
+  private hasActiveAlerting(nodeId: string): boolean {
+    const prefix = `${nodeId}\u0000`;
+    for (const [key, state] of this.states) {
+      if (key.startsWith(prefix) && state.phase === "alerting") return true;
+    }
+    return false;
   }
 
   private stateKey(nodeId: string, ruleId: string, triggerId: string): string {
@@ -276,18 +346,21 @@ export class NodeResourceAutomationEvaluator {
     evaluation: MetricEvaluation,
   ): Promise<void> {
     const threshold = cached.trigger.usagePercentThreshold;
-    const payload = this.basePayload(cached, {
-      nodeId,
-      nodeLabel,
-      metric,
-      triggerReason: "recovered",
-      reasonSummary: "자원 사용량이 정상 범위로 회복했습니다.",
-      currentValue: formatPercent(evaluation.usagePercent),
-      thresholdValue: threshold === undefined ? "" : formatPercent(threshold),
-      sustainedText: "",
-      resourcesSummary: formatResourcesSummary(resources),
-      resumableSummaryBlock: "",
-    });
+    const payload = {
+      ...this.basePayload(cached, {
+        nodeId,
+        nodeLabel,
+        metric,
+        triggerReason: "recovered",
+        reasonSummary: "자원 사용량이 정상 범위로 회복했습니다.",
+        currentValue: formatPercent(evaluation.usagePercent),
+        thresholdValue: threshold === undefined ? "" : formatPercent(threshold),
+        sustainedText: "",
+        resourcesSummary: formatResourcesSummary(resources),
+        resumableSummaryBlock: "",
+      }),
+      triggerCondition: cached.trigger.condition,
+    };
     await this.emitEvent("node.resource_recovered", nodeId, payload);
   }
 
@@ -313,12 +386,12 @@ export class NodeResourceAutomationEvaluator {
       this.lowLoadStates.delete(key);
       state = undefined;
     }
-    if (!isLow) {
+    if (!isLow || this.hasActiveAlerting(nodeId)) {
       if (state) this.lowLoadStates.delete(key);
       return;
     }
     if (!state) {
-      state = { sustainedStartMs: now, lastSampleAtMs: now };
+      state = { sustainedStartMs: now, lastSampleAtMs: now, lastNotifiedSignature: null };
       this.lowLoadStates.set(key, state);
     } else {
       state.lastSampleAtMs = now;
@@ -336,8 +409,12 @@ export class NodeResourceAutomationEvaluator {
         this.options.warn?.(`resumable card lookup failed for ${nodeId}: ${String(error)}`);
         return;
       }
+      if (this.lowLoadStates.get(key) !== state) return;
       if (summary.onHoldCount + summary.queuedCount <= 0) return;
+      const signature = resumableSignature(summary);
+      if (state.lastNotifiedSignature === signature) return;
       this.lastFiredAtMs.set(key, now);
+      state.lastNotifiedSignature = signature;
       const actualSustainedSeconds = Math.max(0, Math.round((now - state.sustainedStartMs) / 1000));
       const resourcesSummary = formatResourcesSummary(resources);
       const payload = this.basePayload(cached, {
@@ -409,3 +486,7 @@ export class NodeResourceAutomationEvaluator {
   }
 }
 
+function resumableSignature(summary: ResumableCardsSummary): string {
+  const candidates = summary.candidates.map((candidate) => `${candidate.id}:${candidate.status}`).sort().join(",");
+  return `${summary.onHoldCount}:${summary.queuedCount}:${candidates}`;
+}

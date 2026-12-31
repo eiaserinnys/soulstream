@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { buildPublishGate, buildRequireReviewPass, buildSpawnPublishCard, buildThreeFailures } from "../../src/automation/presets.js";
+import { buildNodeResourceCpuAlert, buildPublishGate, buildRequireReviewPass, buildSpawnPublishCard, buildThreeFailures } from "../../src/automation/presets.js";
 import { registerAutomationSettingsRoutes, type AutomationSettingsRouteOptions } from "../../src/automation/routes.js";
 import type {
   AutomationSettings,
@@ -1585,6 +1585,54 @@ describe("Phase 2 automation REST API", () => {
     });
     expect(unavailable.statusCode).toBe(503);
     await withoutService.app.close();
+    await app.close();
+  });
+
+  it("rejects folder-scoped node_resource rules on create, update, and proposal", async () => {
+    const { app, state } = createHarness();
+    await app.ready();
+    seedFolder(state, "folder-1");
+    seedRule(state, {
+      ruleId: "folder-rule",
+      definition: buildSpawnPublishCard(),
+      scopeKind: "folder",
+      folderId: "folder-1",
+    });
+
+    const invalidShape = {
+      detail: "Invalid rule definition",
+      errors: [{ path: expect.any(String), message: expect.any(String) }],
+    };
+    const created = await app.inject({
+      method: "POST",
+      url: `${base}/rules`,
+      headers: browser,
+      payload: {
+        name: "Folder CPU", preset: "node-resource-cpu-alert@1",
+        scopeKind: "folder", folderId: "folder-1",
+      },
+    });
+    expect(created.statusCode).toBe(422);
+    expect(created.json()).toMatchObject(invalidShape);
+
+    const updated = await app.inject({
+      method: "PUT",
+      url: `${base}/rules/folder-rule`,
+      headers: browser,
+      payload: { expectedVersion: 1, definition: buildNodeResourceCpuAlert() },
+    });
+    expect(updated.statusCode).toBe(422);
+    expect(updated.json()).toMatchObject(invalidShape);
+
+    const proposed = await app.inject({
+      method: "POST",
+      url: `${base}/rules/folder-rule/proposals`,
+      headers: browser,
+      payload: { preset: "node-resource-cpu-alert@1" },
+    });
+    expect(proposed.statusCode).toBe(422);
+    expect(proposed.json()).toMatchObject(invalidShape);
+
     await app.close();
   });
 });

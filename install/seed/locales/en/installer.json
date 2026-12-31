@@ -5,6 +5,13 @@
   },
   "workspaceFolder": "Workspace",
   "codingAgentsPath": "Settings → AI connections and usage",
+  "nodeResourceAutomations": {
+    "node-resource-cpu-alert@1": "Node CPU threshold alert",
+    "node-resource-memory-alert@1": "Node RAM threshold alert",
+    "node-resource-disk-alert@1": "Node DISK threshold alert",
+    "node-resource-recovered@1": "Node resource recovered notice",
+    "node-resource-low-load@1": "Node low-load auto resume"
+  },
   "finish": {
     "installed": "Installed {head}; backends: {backends}",
     "soulstream": "Soulstream: {url}",
@@ -21,6 +28,7 @@
     "presetStatePending": "pending",
     "defaultAgentFailed": "Could not create the default agent {agent} (HTTP {status}). Create it in the dashboard settings.",
     "dailyReviewFailed": "Could not register the daily review recurring job (HTTP {status}). Create it later in the recurring jobs settings tab.",
+    "nodeResourceAutomationFailed": "Could not register the node resource automation (HTTP {status}). Create it later in the automation settings.",
     "remove": "To remove it, run in an elevated PowerShell:"
   }
 }

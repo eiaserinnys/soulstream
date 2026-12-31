@@ -15,8 +15,18 @@ import { executeReassignCard } from "./reassign_card.js";
 import { executeAskQuestion } from "./ask_question.js";
 import type { InterveneNodeCommandPayload } from "../../session/session_action_command_payloads.js";
 import type { SessionActionResponse } from "../../session/session_action_command_errors.js";
+import type { InterveneTargetBinding } from "./intervene_session.js";
 
-export type InterventionSender = (payload: InterveneNodeCommandPayload) => Promise<SessionActionResponse>;
+export type InterventionSenderContext = {
+  targetBinding: InterveneTargetBinding;
+  targetSessionId: string;
+  deliveryId: string;
+};
+
+export type InterventionSender = (
+  payload: InterveneNodeCommandPayload,
+  context: InterventionSenderContext,
+) => Promise<SessionActionResponse>;
 
 type PreparedIntervention = Extract<
   Awaited<ReturnType<typeof prepareInterveneSessionTx>>,
@@ -60,6 +70,7 @@ export async function executeAutomationRun(input: {
   cards: () => Promise<LinkedCardCreator>;
   now: () => number;
   sendIntervention?: InterventionSender;
+  warn?: (message: string) => void;
   defaultPasAgentId?: string | null;
 }): Promise<void> {
   const { run, now } = input;
@@ -191,32 +202,57 @@ async function recordLibrarianRunTx(
 
 async function completeIntervention(
   prepared: PreparedIntervention,
-  input: { sql: Sql; run: RunRow; now: () => number; sendIntervention?: InterventionSender },
+  input: {
+    sql: Sql;
+    run: RunRow;
+    now: () => number;
+    sendIntervention?: InterventionSender;
+    warn?: (message: string) => void;
+  },
   transaction: <T>(work: (tx: Sql) => Promise<T>) => Promise<T>,
 ): Promise<void> {
   const { run } = input;
   let anySucceeded = false;
   let anyUnknown = false;
   let anyFailed = false;
+  const failedDeliveries: PreparedIntervention["deliveries"] = [];
   if (!input.sendIntervention) {
     anyFailed = true;
+    failedDeliveries.push(...prepared.deliveries);
   } else {
     for (const delivery of prepared.deliveries) {
       try {
-        const response = await input.sendIntervention(delivery.payload);
+        const response = await input.sendIntervention(delivery.payload, {
+          targetBinding: prepared.targetBinding,
+          targetSessionId: delivery.targetSessionId,
+          deliveryId: delivery.deliveryId,
+        });
         if (interventionResponseSucceeded(response)) {
           anySucceeded = true;
         } else if (interventionResponseUnknown(response)) {
           anyUnknown = true;
+          failedDeliveries.push(delivery);
         } else {
           anyFailed = true;
+          failedDeliveries.push(delivery);
         }
       } catch {
         anyFailed = true;
+        failedDeliveries.push(delivery);
       }
     }
   }
-  if (!anyFailed && !anyUnknown && anySucceeded) {
+  const nodeAlerts = prepared.targetBinding === "pas.node_alerts";
+  if (nodeAlerts && failedDeliveries.length > 0) {
+    for (const delivery of failedDeliveries) {
+      input.warn?.(
+        `pas.node_alerts delivery failed for session ${delivery.targetSessionId}`
+        + ` (delivery ${delivery.deliveryId}, run ${run.run_id})`,
+      );
+    }
+  }
+  const delivered = nodeAlerts ? anySucceeded : !anyFailed && !anyUnknown && anySucceeded;
+  if (delivered) {
     await transaction(async (tx) => {
       await tx`UPDATE automation_runs SET state='completed', error=NULL, finished_at=now(),
         updated_at=now() WHERE run_id=${run.run_id}`;

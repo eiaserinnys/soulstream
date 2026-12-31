@@ -70,6 +70,7 @@ export class AutomationEngine {
   private readonly sql: Sql;
   private readonly cards: AutomationEngineOptions["cards"];
   private readonly sendIntervention?: InterventionSender;
+  private readonly warn?: (message: string) => void;
   private readonly librarianChecks?: () => Checks;
   private readonly defaultPasAgentId: string | null;
   private readonly now: () => number;
@@ -81,6 +82,7 @@ export class AutomationEngine {
     this.sql = options.sql;
     this.cards = options.cards;
     this.sendIntervention = options.sendIntervention;
+    this.warn = options.warn;
     this.librarianChecks = options.librarianChecks;
     this.defaultPasAgentId = options.defaultPasAgentId ?? null;
     this.now = options.now ?? Date.now;
@@ -258,7 +260,10 @@ export class AutomationEngine {
       return event.event_type === "node.resource_low_load" && targetMatches;
     }
     const metric = trigger.metric ?? "any";
-    if (metric === "any") return event.event_type === "node.resource_recovered";
+    if (metric === "any") {
+      return event.event_type === "node.resource_recovered"
+        && payload.triggerCondition === "threshold_exceeded";
+    }
     return event.event_type === "node.resource_recovered" && targetMatches;
   }
 
@@ -514,6 +519,7 @@ export class AutomationEngine {
         cards: this.cards,
         now: this.now,
         sendIntervention: this.sendIntervention,
+        warn: this.warn,
         defaultPasAgentId: this.defaultPasAgentId,
       });
     }

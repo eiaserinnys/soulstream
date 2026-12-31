@@ -151,6 +151,7 @@ import {
 import { ExternalAccessTokenBucket } from "./external_access/external_access_token_bucket.js";
 import { ExternalReplySignal } from "./external_access/external_reply_signal.js";
 import { executeInterruptCommand, executeInterveneCommand } from "./session/session_action_command_errors.js";
+import { sendDurableRegisteredIntervention } from "./session/session_action_command_delivery.js";
 import type { OutboundWebhookService } from "./webhooks/outbound_service.js";
 import {
   createOrchestratorRuntimeServices,
@@ -895,7 +896,7 @@ export async function createLiveProductionApplication(
           } else if (event.type === "node_heartbeat_ping") {
             const node = registry.getConnectedNode(event.nodeId);
             if (!node?.resources) continue;
-            void nodeResourceEvaluator.evaluateHeartbeat(event.nodeId, node.resources, node.host)
+            void nodeResourceEvaluator.evaluateHeartbeat(event.nodeId, node.resources)
               .catch((error: unknown) => context.warn(warningMessage("node resource evaluation failed", error)));
           }
         }
@@ -1272,8 +1273,13 @@ export async function createLiveProductionApplication(
       cards: async () => cardDispatchRuntime.serviceProvider(),
       defaultPasAgentId: config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
       warn: (message) => context.warn(`automation: ${message}`),
-      sendIntervention: (payload) =>
-        executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
+      sendIntervention: (payload, delivery) => delivery.targetBinding === "pas.node_alerts"
+        ? sendDurableRegisteredIntervention({
+          ...providers.runtime.sessionActionCommandRoutes,
+          deliveryRepositoryProvider: async () => (await persistenceRepositoryProvider()).deliveries,
+          warn: eventIngressWarn,
+        }, payload)
+        : executeInterveneCommand(providers.runtime.sessionActionCommandRoutes, payload),
       librarianChecks: () => ({
         config: providers.adminUsersRoutes.provider.atomConnection?.config,
         hostSecrets: () => modelPresetSecretReferences(modelCatalog).map(reference => reference.secretName),

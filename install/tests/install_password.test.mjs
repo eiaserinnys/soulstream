@@ -17,7 +17,7 @@ import { bashRunner, createFakeCommands, runBash } from './support/fake_commands
 import { startFakeAtom } from './support/fake_atom_server.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
 import { assertHostUntouched, snapshotHost } from './support/host_guard.mjs';
-import { DEFINITION, LEAD, PAS, atomContext, dailyReviewWrite, expectedAgentWrites, profilePath, seedNodes } from './support/default_agents.mjs';
+import { DEFINITION, LEAD, PAS, atomContext, dailyReviewWrite, expectedAgentWrites, nodeResourceAutomationWrites, profilePath, seedNodes } from './support/default_agents.mjs';
 import { collectOutput, readIfExists, tempDir, withFixture, writeCommands } from './support/fixtures.mjs';
 
 const hostBefore = snapshotHost();
@@ -197,7 +197,7 @@ test('the value rule: allowed values are kept byte for byte, everything else is 
 }));
 
 // A fake Soulstream orchestrator on an ephemeral port. Only what wait_and_create_workspace calls.
-async function startFakeOrch(password, { profileStatus, existing = [], jobStatuses = [], passwordEnabled = true, passwordStatusCode = 200 } = {}) {
+async function startFakeOrch(password, { profileStatus, existing = [], jobStatuses = [], automationRuleStatuses = [], automationRuleDrop = false, passwordEnabled = true, passwordStatusCode = 200 } = {}) {
   const requests = [];
   const COOKIE = 'soul_dashboard_auth=fake-orch-session';
   const folders = [];
@@ -243,7 +243,8 @@ async function startFakeOrch(password, { profileStatus, existing = [], jobStatus
     }
     if (path === '/api/settings/automation/rules' && req.method === 'POST') {
       if (req.headers.cookie !== COOKIE) return send(401, {});
-      return send(201, {});
+      if (automationRuleDrop) { req.socket.destroy(); return; }
+      return send(automationRuleStatuses.shift() ?? 201, {});
     }
     return send(404, {});
   });
@@ -331,6 +332,9 @@ ${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, ...or
   return { t, orch, result, writes, agentWrites, cleanup: async () => { await orch.close(); t.cleanup(); } };
 }
 const profileWrites = (run) => [...backendAgents, ...run.agentWrites().filter((write) => !write.path.endsWith('/portrait')).map(writeLine)];
+const automationRuleWrites = (run) => run.orch.requests
+  .filter((request) => request.method === 'POST' && request.path === '/api/settings/automation/rules')
+  .map((request) => JSON.parse(request.body));
 
 test('an upgrade with password login off waits for health and skips password-dependent setup', () => withFixture(() => finishInstall({ passwordEnabled: false }), async (run) => {
   assert.equal(run.result.status, 0, run.result.stderr);
@@ -362,15 +366,22 @@ test('an install against an empty orchestrator creates the backend agents, the d
   assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'),
     ...run.agentWrites(), job, job]);
   assert.equal(run.orch.jobs.size, 1);
-  const automationRules = run.orch.requests
-    .filter((request) => request.method === 'POST' && request.path === '/api/settings/automation/rules')
-    .map((request) => JSON.parse(request.body));
-  assert.deepEqual(automationRules, ['node-resource-cpu-alert@1', 'node-resource-memory-alert@1',
-    'node-resource-disk-alert@1', 'node-resource-recovered@1', 'node-resource-low-load@1'].map((preset) => ({
-    name: preset, preset, scopeKind: 'system', enabled: true,
-  })));
+  assert.deepEqual(automationRuleWrites(run), nodeResourceAutomationWrites().map(({ body }) => body));
   assert.equal(run.result.stderr.includes('Could not'), false, run.result.stderr);
 }));
+
+test('an unreachable or refused node resource automation registration only warns and finishes the install', async () => {
+  for (const orchOptions of [
+    { automationRuleStatuses: [500, 500, 500, 500, 500] },
+    { automationRuleDrop: true },
+  ]) {
+    await withFixture(() => finishInstall(orchOptions), async (run) => {
+      assert.equal(run.result.status, 0, run.result.stderr);
+      assert.equal(automationRuleWrites(run).length, 5);
+      assert.match(run.result.stderr, /Could not register the node resource automation/);
+    });
+  }
+});
 
 test('without the claude backend or a delegation root the agents that need them are left out', async () => {
   const withoutRoot = { ...FINISH_NODES };
