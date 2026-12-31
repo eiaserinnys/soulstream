@@ -119,4 +119,11 @@ describe("completion seal summary", () => {
     expect(text).toContain("봉인 식별값 d1e410b3-90af-4425-bc9a-7510a25b947f");
     expect(text).toContain("봉인 식별값 seal-deploy");
   });
+
+  it("ignores an escaped marker inside encoded text-block results", async () => {
+    const result = JSON.stringify([{ type: "text", text: `output\n${line(latest)}` }]);
+    const text = await section([event(result, "2026-12-31T18:52:44Z")]);
+    expect(text).toContain("봉인 식별값 d1e410b3-90af-4425-bc9a-7510a25b947f");
+    expect(text).not.toContain("판정을 읽지 못함");
+  });
 });

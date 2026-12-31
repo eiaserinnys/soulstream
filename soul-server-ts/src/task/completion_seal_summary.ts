@@ -42,7 +42,8 @@ function markerPayload(line: string): string | null {
   const index = line.indexOf(MARKER);
   if (index < 0) return null;
   const rest = line.slice(index + MARKER.length);
-  return rest.startsWith(" {") ? rest.trim() : null;
+  if (index === 0) return rest.trim();
+  return rest.startsWith(' {"') ? rest.trim() : null;
 }
 
 function parseSummary(payload: string): SealSummary | null {
