@@ -209,8 +209,10 @@ export class WorktreeRepository {
   async beginRemove(input: RemovalActor & {
     worktreeId: string;
     expectedSha: string | null;
+    branch?: string;
   }) {
     if (!input.expectedSha && !("sweeperNodeId" in input)) throw hostError(422, "expectedSha is required");
+    const branch = typeof input.branch === "string" && input.branch.length > 0 ? input.branch : null;
     return await this.mutateLocked(input, async (tx, row) => {
       if (row.state === "removed") return row;
       if (
@@ -224,6 +226,7 @@ export class WorktreeRepository {
       const rows = await tx<WorktreeRow[]>`
         UPDATE worktrees SET state = 'removing', updated_at = NOW(),
           branch_delete_expected_sha = COALESCE(branch_delete_expected_sha, ${input.expectedSha}),
+          branch = COALESCE(${branch}, branch),
           last_error_code = NULL, last_error_message = NULL
         WHERE id = ${row.id} RETURNING *
       `;
