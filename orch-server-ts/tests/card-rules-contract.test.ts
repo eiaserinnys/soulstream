@@ -37,15 +37,23 @@ import Fastify from "fastify";
 import { registerFolderWorkspaceRoutes } from "../src/folders/folder_workspace_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 
-test("agent cannot change a manager's rules even with the same resolved email", async () => {
+test("unrestricted managing agents can read and change rules; restricted and unauthorized callers stay 403", async () => {
   const app = Fastify();
-  const folder = { id: "folder", settings: {} };
+  const folder = { id: "folder", version: 1, settings: {} };
+  let access: { restricted: boolean; allowedFolderIds?: string[] } = { restricted: false };
+  let dashboardUser: string | null = "manager@example.org";
+  const mutations: unknown[] = [];
   registerFolderWorkspaceRoutes(app, {
     provider: { listFolders: () => [folder] },
-    accessProvider: { resolveAccess: () => ({ restricted: false }) },
-    resolveDashboardUserId: () => "manager@example.org",
+    accessProvider: { resolveAccess: () => access },
+    resolveDashboardUserId: () => dashboardUser,
     cardServiceProvider: async () => ({ getFolderRow: async () => folder }),
-    projectIdentityService: { mutateFromFolder: async () => ({ folder, operation: {} }) },
+    projectIdentityService: {
+      mutateFromFolder: async (input: unknown) => {
+        mutations.push(input);
+        return { folder, operation: {} };
+      },
+    },
   } as unknown as FolderRouteOptions);
   const put = (headers: Record<string, string>) =>
     app.inject({
@@ -54,9 +62,26 @@ test("agent cannot change a manager's rules even with the same resolved email", 
       headers,
       payload: { expectedVersion: 1, idempotencyKey: "update", settings: { cardRules: preset } },
     });
+  const get = (headers: Record<string, string>) =>
+    app.inject({ method: "GET", url: "/api/folders/folder/card-rules", headers });
   try {
-    expect((await put({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(403);
+    expect((await put({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(200);
+    expect(mutations.at(-1)).toMatchObject({ actor: { actorKind: "agent", actorSessionId: "session" } });
+    expect((await get({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(200);
     expect((await put({})).statusCode).toBe(200);
+    expect(mutations.at(-1)).toMatchObject({ actor: { actorKind: "user", actorUserId: "manager@example.org" } });
+    expect((await get({})).statusCode).toBe(200);
+
+    access = { restricted: true, allowedFolderIds: ["folder"] };
+    expect((await put({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(403);
+    expect((await get({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(403);
+    expect((await put({})).statusCode).toBe(403);
+    expect((await get({})).statusCode).toBe(403);
+
+    access = { restricted: false };
+    dashboardUser = null;
+    expect((await put({})).statusCode).toBe(403);
+    expect((await get({})).statusCode).toBe(403);
   } finally {
     await app.close();
   }

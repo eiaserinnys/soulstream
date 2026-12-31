@@ -8,6 +8,7 @@ export function evaluate(node: Predicate, facts: Facts): Truth {
   }
   if ("fact" in node) {
     const v = facts[node.fact];
+    if (node.op === "exists") return (v !== undefined && v !== null) === node.value;
     if (v === undefined) return "unknown";
     switch (node.op) {
       case "eq":
@@ -18,6 +19,10 @@ export function evaluate(node: Predicate, facts: Facts): Truth {
         return node.value.some((x) => x === v);
       case "not_in":
         return !node.value.some((x) => x === v);
+      case "gte":
+        return typeof v === "number" && v >= node.value;
+      case "lte":
+        return typeof v === "number" && v <= node.value;
     }
   }
   const decisive = "or" in node;
@@ -26,6 +31,15 @@ export function evaluate(node: Predicate, facts: Facts): Truth {
 }
 export function matches(node: Predicate, facts: Facts) {
   return evaluate(node, facts) === true;
+}
+export function evaluateWithOnUnknown(
+  node: Predicate,
+  facts: Facts,
+  onUnknown?: "deny" | "allow",
+): boolean {
+  const result = evaluate(node, facts);
+  if (result === "unknown") return onUnknown === "deny";
+  return result === true;
 }
 export function renderTemplate(template: string, data: Facts) {
   const open = "<untrusted_event_data>",

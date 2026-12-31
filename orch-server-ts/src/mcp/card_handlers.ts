@@ -58,13 +58,13 @@ export const cardHandlers = {
     }
     const deadlineAt = Date.now() + MCP_SEARCH_TIMEOUT_MS;
     const allowedFolderIds = await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), deadlineAt);
-    return service.mcpRead.listCards(input, allowedFolderIds, { deadlineAt });
+    return service.mcpRead.listCards(input, allowedFolderIds, { deadlineAt, matchMode: "indexed" });
   })),
   search_cards: (o, a) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
     const deadlineAt = Date.now() + MCP_SEARCH_TIMEOUT_MS;
     const allowedFolderIds = await service.mcpRead.allowedSearchFolders(await o.cards.resolveAccess!(), deadlineAt);
-    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds, { deadlineAt });
+    return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds, { deadlineAt, matchMode: "indexed" });
   })),
   get_card: (o, a, c) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();

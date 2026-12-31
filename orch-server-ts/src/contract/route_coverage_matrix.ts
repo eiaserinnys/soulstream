@@ -5,6 +5,7 @@ import { auditRouteAuthRequirements } from "../audit/audit_routes.js";
 import { installationSettingsRouteAuthRequirements } from "../admin/installation_settings_routes.js";
 import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
 import { persistentDefaultsRouteAuthRequirements } from "../admin/persistent_defaults_routes.js";
+import { nodeResourceAlertRouteAuthRequirements } from "../admin/node_resource_alert_routes.js";
 import { antigravityBackendRouteAuthRequirements } from "../admin/antigravity_backend_routes.js";
 import { sessionIsolationRouteAuthRequirements } from "../admin/session_isolation_routes.js";
 import { defaultExecutionNodeRouteAuthRequirements } from "../admin/default_execution_node_routes.js";
@@ -103,6 +104,7 @@ export const routeCoverageOwners = [
   { owner: "mcp.central", authRequirements: mcpCentralRouteAuthRequirements },
   { owner: "schedule.host", authRequirements: scheduleHostRouteAuthRequirements },
   {owner:"admin.persistent-defaults",authRequirements:persistentDefaultsRouteAuthRequirements},
+  {owner:"admin.node-resource-alerts",authRequirements:nodeResourceAlertRouteAuthRequirements},
   {owner:"admin.model-catalog",authRequirements:modelCatalogRouteAuthRequirements},
   {owner:"admin.antigravity-backend",authRequirements:antigravityBackendRouteAuthRequirements},
   {owner:"admin.backend-setup",authRequirements:backendSetupAuthRequirements},

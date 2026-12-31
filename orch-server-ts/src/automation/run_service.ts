@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canReplay } from "./lineage.js";
-import { createRun } from "./repository.js";
+import { countActiveRulesByPlane, createRun } from "./repository.js";
 import { readSettings, updateSettings } from "./settings.js";
 import { resolveSessionTurnAutomationContext } from "./turn_context.js";
 import {
@@ -41,7 +41,7 @@ const runsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 
-const defaultSettings: AutomationSettings = {
+export const defaultSettings: AutomationSettings = {
   killSwitch: { global: false, folders: [] },
   maxHop: 3,
   globalMaxPerDay: 500,
@@ -299,10 +299,23 @@ const killSwitchUpdateSchema = z.strictObject({
   reason: z.string().max(500).optional(),
 });
 
-function killSwitchView(version: number, value: AutomationSettings, folderId?: string) {
+function killSwitchView(
+  version: number,
+  value: AutomationSettings,
+  folderId?: string,
+  counts: { guard: number; automation: number } = { guard: 0, automation: 0 },
+) {
   const { global, folders, folderEntries } = value.killSwitch;
   const entries = folderEntries ?? {};
-  const view: Record<string, unknown> = { version, global, folders, folderEntries: entries };
+  const view: Record<string, unknown> = {
+    version,
+    global,
+    folders,
+    folderEntries: entries,
+    guardProtectedCount: counts.guard,
+    automationPausedCount: counts.automation,
+    guardUnaffected: true,
+  };
   if (folderId) {
     const entry = entries[folderId] ?? null;
     view.folderId = folderId;
@@ -316,7 +329,13 @@ export async function getAutomationKillSwitch(ctx: AutomationServiceContext, raw
   const query = parseOrThrow(killSwitchQuerySchema, rawQuery);
   const sql = ctx.sql;
   const current = await readSettings(sql);
-  return killSwitchView(current?.version ?? 0, current?.value ?? defaultSettings, query.folderId);
+  const counts = await countActiveRulesByPlane(sql, query.folderId ?? null);
+  return killSwitchView(
+    current?.version ?? 0,
+    current?.value ?? defaultSettings,
+    query.folderId,
+    counts,
+  );
 }
 
 export async function updateAutomationKillSwitch(ctx: AutomationServiceContext, rawBody: unknown) {
@@ -365,5 +384,6 @@ export async function updateAutomationKillSwitch(ctx: AutomationServiceContext, 
     }
     throw error;
   });
-  return killSwitchView(result.version, result.value, body.folderId);
+  const counts = await countActiveRulesByPlane(sql, body.folderId ?? null);
+  return killSwitchView(result.version, result.value, body.folderId, counts);
 }

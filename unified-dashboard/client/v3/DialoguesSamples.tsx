@@ -40,6 +40,14 @@ export function DialoguesSamples({
   const [input, setInput] = useState(api.local.sessionName);
   const upload = useLocalDialogueUpload();
   const pageApi = useMemo(() => createPageApiClient({ fetch: api.request }), [api]);
+  const automationRequest = useMemo<typeof fetch>(() => async (input, init) => {
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname.startsWith("/api/settings/automation") || url.pathname === "/api/agent-profiles") {
+      return fetch(input, init);
+    }
+    return api.request(input, init);
+  }, [api]);
+  const configApi = useMemo(() => ({ ...api.config, request: automationRequest }), [api.config, automationRequest]);
   // 설정 탭의 폴더 선택기는 대시보드 저장소의 카탈로그를 읽는다. 검수 창에는 카탈로그 스트림이 없어 검수 폴더를 넣어 둔다.
   useEffect(() => {
     if (id === "settings" || id.startsWith("persistent-settings-window")) useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
@@ -65,7 +73,7 @@ export function DialoguesSamples({
   if (id.startsWith("connection-")) return <ConnectionDialog snapshot={{phase: id.slice("connection-".length) as "planned" | "disconnected" | "checking" | "recovering" | "new-version", fresh: false}}/>;
   if (id.startsWith("persistent-settings-window")) return <ConfigModal
     open
-    api={api.config}
+    api={configApi}
     initialTab="persistent"
     initialPersistentSessionId="sample-pas-1"
     onOpenChange={openChange}
@@ -81,7 +89,7 @@ export function DialoguesSamples({
               : { mode: "edit", folder: id === "project-edit-child" ? dialoguesFolders[2]! : folder }
         }
         folders={dialoguesFolders}
-        request={api.request}
+        request={automationRequest}
         assignment={dialoguesAssignment}
         onClose={onClose}
         onCreateIdentity={async (title) => {
@@ -264,7 +272,7 @@ export function DialoguesSamples({
     return (
       <ConfigModal
         open
-        api={api.config}
+        api={configApi}
         initialTab={id === "settings" ? undefined : "users"}
         userEditor={id === "user-edit" ? "edit" : undefined}
         onOpenChange={openChange}

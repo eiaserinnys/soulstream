@@ -93,11 +93,27 @@ describe("automation settings REST API", () => {
     const catalogBody = catalog.json();
     expect(catalogBody).toMatchObject({
       schemaVersion: 1,
-      roles: ["triage", "advisor"],
-      presets: ["three-failures@1", "librarian@1"],
+      roles: ["triage", "advisor", "implementer", "repoPusher"],
+      presets: [
+        "three-failures@1",
+        "librarian@1",
+        "require-review-pass@1",
+        "publish-gate@1",
+        "spawn-publish-card@1",
+      ],
       triggers: ["event", "threshold", "interval"],
       modes: ["live", "shadow"],
-      bindingRoles: ["triage", "advisor"],
+      planes: ["guard", "automation"],
+      processStages: [
+        "failure_response",
+        "review",
+        "publish",
+        "closing",
+        "recurring_report",
+        "session_assignment",
+        "deploy",
+      ],
+      bindingRoles: ["triage", "advisor", "implementer", "repoPusher"],
       capabilities: {
         presetParameters: true,
         revisions: true,
@@ -106,8 +122,13 @@ describe("automation settings REST API", () => {
         folderBindings: true,
         cardReset: true,
         shadowMode: true,
-        requireApproval: false,
+        requireApproval: true,
         folderMaxHop: false,
+        guardPlane: true,
+        processView: true,
+        simulation: true,
+        publishGate: true,
+        recurringFacade: true,
       },
     });
     expect(catalogBody.events).toEqual(expect.arrayContaining([

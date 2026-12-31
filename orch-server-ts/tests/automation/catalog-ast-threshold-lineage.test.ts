@@ -1,11 +1,16 @@
 import { test, expect } from "vitest";
+import type { Predicate } from "../../src/automation/types.js";
 import {
   buildThreeFailures,
   buildLibrarian,
+  buildRequireReviewPass,
+  buildPublishGate,
+  buildSpawnPublishCard,
   buildCardSubjectKey,
   parseCardSubjectKey,
   validateRuleDefinition,
   evaluate,
+  evaluateWithOnUnknown,
   matches,
   renderTemplate,
   advance,
@@ -13,6 +18,9 @@ import {
   type WindowState,
   nextContext,
   canReplay,
+  actions,
+  bindingRoles,
+  allPresets,
 } from "../../src/automation/wiring.js";
 const def = buildThreeFailures();
 test("catalog", () => {
@@ -23,7 +31,7 @@ test("catalog", () => {
     { then: [{ ...def.then[0], type: "other" }] },
     { when: { not: { not: { not: def.when } } } },
     { then: [...def.then, ...def.then] },
-    { plane: "guard" },
+    { plane: "other" },
   ]) {
     expect(validateRuleDefinition({ ...def, ...patch })).toMatchObject({
       success: false,
@@ -102,4 +110,109 @@ test("lineage", () => {
   expect(canReplay(ctx, "r")).toBe(false);
   expect(canReplay(ctx, "other", third)).toBe(false);
   expect(canReplay(ctx, "other")).toBe(true);
+});
+
+test("phase 2 operators and onUnknown", () => {
+  const p = (value: unknown) => value as Predicate;
+  const predicate = p({
+    and: [
+      { fact: "score", op: "gte", value: 10 },
+      { fact: "score", op: "lte", value: 20 },
+      { fact: "flag", op: "exists", value: true },
+    ],
+  });
+  expect(evaluate(predicate, { score: 10, flag: false })).toBe(true);
+  expect(evaluate(predicate, { score: 20, flag: false })).toBe(true);
+  expect(evaluate(predicate, { score: 21, flag: false })).toBe(false);
+  expect(evaluate(predicate, { score: 9, flag: false })).toBe(false);
+  expect(evaluate(p({ fact: "flag", op: "exists", value: false }), {})).toBe(true);
+  expect(evaluate(p({ fact: "flag", op: "exists", value: true }), { flag: null })).toBe(false);
+  expect(evaluate(p({ fact: "score", op: "gte", value: 1 }), {})).toBe("unknown");
+  expect(evaluateWithOnUnknown(p({ fact: "score", op: "gte", value: 1 }), {}, "deny")).toBe(true);
+  expect(evaluateWithOnUnknown(p({ fact: "score", op: "gte", value: 1 }), {}, "allow")).toBe(false);
+  expect(evaluateWithOnUnknown(p({ fact: "score", op: "gte", value: 1 }), { score: 2 }, "deny")).toBe(true);
+});
+
+test("phase 2 guard and automation catalog rules", () => {
+  const guard = buildRequireReviewPass();
+  expect(validateRuleDefinition(guard).success).toBe(true);
+  expect(guard.plane).toBe("guard");
+  expect(guard.trigger.type).toBe("event");
+  expect(guard.then[0].type).toBe("deny");
+  expect(validateRuleDefinition(buildPublishGate()).success).toBe(true);
+  expect(validateRuleDefinition(buildSpawnPublishCard()).success).toBe(true);
+
+  expect(validateRuleDefinition({
+    ...guard,
+    trigger: { id: "interval", type: "interval", everyDays: 1 },
+  }).success).toBe(false);
+  expect(validateRuleDefinition({
+    ...guard,
+    then: [{ type: "create_linked_card", linkType: "escalation", returnOn: ["done"],
+      assigneeBinding: "triage", folder: "source" }],
+  }).success).toBe(false);
+  expect(validateRuleDefinition({
+    ...buildThreeFailures(),
+    then: [{ type: "deny", guidance: "blocked" }],
+  }).success).toBe(false);
+
+  const reassign = {
+    ...buildSpawnPublishCard(),
+    then: [{
+      type: "reassign_card",
+      assigneeBinding: "implementer",
+      keepWorktree: true,
+      keepReviewCount: true,
+      handoffTemplate: "담당 변경: {{cardTitle}}",
+    }],
+  };
+  expect(validateRuleDefinition(reassign).success).toBe(true);
+  expect(validateRuleDefinition({
+    ...reassign,
+    then: [{ ...reassign.then[0], assigneeBinding: "unknown" }],
+  }).success).toBe(false);
+  expect(validateRuleDefinition({
+    ...buildSpawnPublishCard(),
+    then: [{
+      type: "ask_question",
+      to: "folder.owner",
+      deliverTo: "card.assignee_session",
+      questionTitleTemplate: "질문",
+      questionTextTemplate: "내용 {{cardTitle}}",
+      options: [{ id: "accept", label: "수락", effect: "accept_as_is" }],
+    }],
+  }).success).toBe(true);
+  expect(validateRuleDefinition({
+    ...buildSpawnPublishCard(),
+    trigger: { id: "review_passed", type: "event", event: "card.review_passed" },
+    when: { fact: "card.hasUnpushedCommits", op: "eq", value: true },
+    then: [{
+      type: "ask_question",
+      to: "folder.owner",
+      questionTitleTemplate: "질문",
+      questionTextTemplate: "내용",
+      options: Array.from({ length: 4 }, (_, i) => ({ id: `o${i}`, label: `옵션 ${i}` })),
+    }],
+  }).success).toBe(false);
+  expect(validateRuleDefinition({
+    ...buildSpawnPublishCard(),
+    requireApproval: true,
+    processStage: "publish",
+  }).success).toBe(true);
+  expect(validateRuleDefinition({
+    ...buildSpawnPublishCard(),
+    processStage: "x".repeat(65),
+  }).success).toBe(false);
+
+  expect(bindingRoles).toEqual(["triage", "advisor", "implementer", "repoPusher"]);
+  expect(allPresets).toEqual([
+    "three-failures@1",
+    "librarian@1",
+    "require-review-pass@1",
+    "publish-gate@1",
+    "spawn-publish-card@1",
+  ]);
+  expect(actions.deny.terminal).toBe(true);
+  expect(actions.reassign_card.terminal).toBe(false);
+  expect(actions.ask_question.terminal).toBe(true);
 });

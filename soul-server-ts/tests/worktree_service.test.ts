@@ -38,7 +38,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 }
 
-function fixture(active: string[] = [], options: { onCreated?: () => void } = {}) {
+function fixture(active: string[] = [], options: { onCreated?: () => void; listActiveProcessDirs?: () => Promise<string[]> } = {}) {
   const projectsRoot = mkdtempSync(join(tmpdir(), "worktree-service-"));
   roots.push(projectsRoot);
   const repo = join(projectsRoot, "demo");
@@ -64,6 +64,7 @@ function fixture(active: string[] = [], options: { onCreated?: () => void } = {}
     lock: new RepositoryLock({ lockRoot: join(projectsRoot, ".locks"), defaultTimeoutMs: 2_000 }),
     host,
     listActiveWorkspaceDirs: () => active,
+    ...(options.listActiveProcessDirs ? { listActiveProcessDirs: options.listActiveProcessDirs } : {}),
     ...(options.onCreated ? { onCreated: options.onCreated } : {}),
   });
   return { projectsRoot, repo, host, service, worktreeGit };
@@ -453,6 +454,184 @@ describe("WorktreeService", () => {
       expect(host.records.get(id)?.state).toBe("removed");
     }
     expect(ghCalls).toEqual([["pr", "list", "--head", branch, "--state", "merged", "--json", "headRefOid", "--limit", "30"]]);
+  });
+
+  it("sweeps a squash-merged worktree through git cherry when gh fails and keeps later local commits", async () => {
+    for (const advanced of [false, true]) {
+      const { projectsRoot, repo, host, service } = fixture();
+      const origin = join(projectsRoot, "remote.git");
+      git(projectsRoot, "init", "--bare", "-b", "main", origin);
+      git(repo, "remote", "add", "origin", origin);
+      git(repo, "push", "origin", "main");
+      git(repo, "remote", "set-head", "origin", "main");
+      const branch = advanced ? "squash/gh-fail-advanced" : "squash/gh-fail";
+      const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch, mode: "new" });
+      const path = String(created.path), id = String(created.worktreeId);
+      writeFileSync(join(path, "feature.txt"), "feature\n");
+      git(path, "add", "feature.txt");
+      git(path, "commit", "-m", "feature change");
+      git(path, "push", "origin", branch);
+      git(repo, "merge", "--squash", branch);
+      git(repo, "commit", "-m", "squash feature");
+      git(repo, "push", "origin", "main");
+      git(repo, "push", "origin", "--delete", branch);
+      if (advanced) {
+        writeFileSync(join(path, "after-merge.txt"), "local commit\n");
+        git(path, "add", "after-merge.txt");
+        git(path, "commit", "-m", "local commit after merge");
+      }
+      const now = Date.now() + 4 * 60 * 60_000;
+      host.records.set(id, {
+        ...host.records.get(id)!,
+        lastSessionActivityAt: new Date(now - 4 * 60 * 60_000).toISOString(),
+        linkedCardsClosed: false,
+        hasOpenLinkedCard: false,
+      });
+
+      const { runBoundedProcess } = await import("../src/worktree/worktree_process.js");
+      const ghCalls: string[][] = [];
+      const sweepGit = new WorktreeGit({
+        projectsRoot,
+        timeoutMs: 5_000,
+        processRunner: async (input) => {
+          if (input.command === "gh") {
+            ghCalls.push(input.args);
+            return { stdout: "", stderr: "gh unavailable", exitCode: 1 };
+          }
+          return await runBoundedProcess(input);
+        },
+      });
+      const sweeper = new WorktreeService({
+        nodeId: "node-a", projectsRoot, git: sweepGit, createTimeoutMs: 5_000, host,
+        lock: new RepositoryLock({ lockRoot: join(projectsRoot, ".locks"), defaultTimeoutMs: 2_000 }),
+        listActiveWorkspaceDirs: () => [],
+      });
+
+      const result = await sweeper.sweep({ now });
+
+      expect(ghCalls).toEqual([["pr", "list", "--head", branch, "--state", "merged", "--json", "headRefOid", "--limit", "30"]]);
+      if (advanced) {
+        expect(result).toMatchObject({ removed: 0, unpushed: 1 });
+        expect(existsSync(path)).toBe(true);
+        expect(host.records.get(id)?.state).toBe("ready");
+      } else {
+        expect(result).toMatchObject({ removed: 1 });
+        expect(existsSync(path)).toBe(false);
+        expect(host.records.get(id)?.state).toBe("removed");
+      }
+    }
+  });
+
+  it("protects open linked and branch-number cards, and sweeps closed branch-number cards", async () => {
+    const { projectsRoot, repo, host, service } = fixture();
+    const origin = join(projectsRoot, "remote.git");
+    git(projectsRoot, "init", "--bare", "-b", "main", origin);
+    git(repo, "remote", "add", "origin", origin);
+    git(repo, "push", "origin", "main");
+    git(repo, "remote", "set-head", "origin", "main");
+    const now = Date.now() + 10 * 24 * 60 * 60_000;
+    const old = new Date(now - 8 * 24 * 60 * 60_000).toISOString();
+    const protectedPaths: string[] = [];
+    for (const state of ["running", "review", "awaiting_verification", "on_hold"]) {
+      const branch = `linked/${state}`;
+      const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch, mode: "new" });
+      const path = String(created.path), id = String(created.worktreeId);
+      writeFileSync(join(path, "feature.txt"), state);
+      git(path, "add", ".");
+      git(path, "commit", "-m", state);
+      git(path, "push", "origin", branch);
+      git(repo, "merge", "--ff-only", branch);
+      git(repo, "push", "origin", "main");
+      host.records.set(id, {
+        ...host.records.get(id)!,
+        lastSessionActivityAt: old,
+        linkedCardsClosed: false,
+        hasOpenLinkedCard: true,
+      });
+      protectedPaths.push(path);
+    }
+    const openBranch = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "feat/card3601-open", mode: "new" });
+    const openBranchPath = String(openBranch.path), openBranchId = String(openBranch.worktreeId);
+    writeFileSync(join(openBranchPath, "open.txt"), "open");
+    git(openBranchPath, "add", ".");
+    git(openBranchPath, "commit", "-m", "open");
+    git(openBranchPath, "push", "origin", "feat/card3601-open");
+    host.cardStatuses.set(3601, "running");
+    host.records.set(openBranchId, {
+      ...host.records.get(openBranchId)!,
+      lastSessionActivityAt: old,
+      linkedCardsClosed: false,
+      hasOpenLinkedCard: false,
+    });
+    protectedPaths.push(openBranchPath);
+    const closedPaths: string[] = [];
+    for (const [status, number] of [["done", 3602], ["cancelled", 3603]] as const) {
+      const branch = `feat/card${number}-${status}`;
+      const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch, mode: "new" });
+      const path = String(created.path), id = String(created.worktreeId);
+      writeFileSync(join(path, "closed.txt"), status);
+      git(path, "add", ".");
+      git(path, "commit", "-m", status);
+      git(path, "push", "origin", branch);
+      host.cardStatuses.set(number, status);
+      host.records.set(id, {
+        ...host.records.get(id)!,
+        lastSessionActivityAt: new Date(now - 4 * 60 * 60_000).toISOString(),
+        linkedCardsClosed: false,
+        hasOpenLinkedCard: false,
+      });
+      closedPaths.push(path);
+    }
+
+    const { runBoundedProcess } = await import("../src/worktree/worktree_process.js");
+    const sweepGit = new WorktreeGit({
+      projectsRoot,
+      timeoutMs: 10_000,
+      processRunner: async (input) => input.command === "gh"
+        ? { stdout: "", stderr: "gh unavailable", exitCode: 1 }
+        : await runBoundedProcess(input),
+    });
+    const sweeper = new WorktreeService({
+      nodeId: "node-a", projectsRoot, git: sweepGit, createTimeoutMs: 10_000, host,
+      lock: new RepositoryLock({ lockRoot: join(projectsRoot, ".locks"), defaultTimeoutMs: 2_000 }),
+      listActiveWorkspaceDirs: () => [],
+    });
+    const result = await sweeper.sweep({ now });
+
+    expect(result).toMatchObject({ removed: 2, not_finished: 5, failed: 0 });
+    for (const path of protectedPaths) expect(existsSync(path)).toBe(true);
+    for (const path of closedPaths) expect(existsSync(path)).toBe(false);
+    expect(git(repo, "rev-parse", "refs/heads/feat/card3602-done")).toBeTruthy();
+    expect(git(repo, "rev-parse", "refs/heads/feat/card3603-cancelled")).toBeTruthy();
+  });
+
+  it("keeps a managed worktree while an OS process works inside it", async () => {
+    const processDirs: string[] = [];
+    const { projectsRoot, repo, host, service } = fixture([], { listActiveProcessDirs: async () => processDirs });
+    const origin = join(projectsRoot, "remote.git");
+    git(projectsRoot, "init", "--bare", "-b", "main", origin);
+    git(repo, "remote", "add", "origin", origin);
+    git(repo, "push", "origin", "main");
+    git(repo, "remote", "set-head", "origin", "main");
+    const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "closed/process", mode: "new" });
+    const path = String(created.path), id = String(created.worktreeId);
+    const now = Date.now() + 4 * 60 * 60_000;
+    host.records.set(id, {
+      ...host.records.get(id)!,
+      lastSessionActivityAt: new Date(now - 4 * 60 * 60_000).toISOString(),
+      linkedCardsClosed: true,
+    });
+    processDirs.push(join(path, "packages", "ui"));
+
+    const blocked = await service.sweep({ now });
+    expect(blocked).toMatchObject({ removed: 0, in_use: 1 });
+    expect(existsSync(path)).toBe(true);
+    expect(host.records.get(id)?.state).toBe("ready");
+
+    processDirs.splice(0);
+    const cleaned = await service.sweep({ now });
+    expect(cleaned).toMatchObject({ removed: 1, in_use: 0 });
+    expect(existsSync(path)).toBe(false);
   });
 
   it("sweeps only finished clean pushed worktrees, once per repo, preserving branches", async () => {
@@ -1826,7 +2005,8 @@ describe("WorktreeService.listSessionAttachments", () => {
 });
 
 class MemoryWorktreeHost implements WorktreeHost {
-  readonly records = new Map<string, WorktreeRecord & { lastSessionActivityAt?: string; linkedCardsClosed?: boolean }>();
+  readonly records = new Map<string, WorktreeRecord & { lastSessionActivityAt?: string; linkedCardsClosed?: boolean; hasOpenLinkedCard?: boolean }>();
+  readonly cardStatuses = new Map<number, string>();
   readonly forceMutableSessionIds: string[] = [];
   readonly forceRemovableWorktreeIds: string[] = [];
   registerFailuresRemaining = 0;
@@ -1834,7 +2014,23 @@ class MemoryWorktreeHost implements WorktreeHost {
 
   async sweepCandidates(input: { nodeId: string }) {
     return [...this.records.values()].filter(record => record.nodeId === input.nodeId && record.state === "ready")
-      .map(record => ({ ...record, lastSessionActivityAt: record.lastSessionActivityAt!, linkedCardsClosed: record.linkedCardsClosed ?? false }));
+      .map(record => ({
+        ...record,
+        lastSessionActivityAt: record.lastSessionActivityAt!,
+        linkedCardsClosed: record.linkedCardsClosed ?? false,
+        hasOpenLinkedCard: record.hasOpenLinkedCard ?? false,
+      }));
+  }
+
+  async cardStatusesByNumber(numbers: number[]) {
+    return numbers.filter(number => this.cardStatuses.has(number))
+      .map(number => ({ number, status: this.cardStatuses.get(number)!, status_changed_at: new Date().toISOString() }));
+  }
+
+  async activeNodePaths(input: { nodeId: string }) {
+    return [...this.records.values()]
+      .filter(record => record.nodeId === input.nodeId && (record.state === "ready" || record.state === "removing"))
+      .map(record => ({ id: record.id, canonicalPath: record.canonicalPath }));
   }
 
   async list(input: Parameters<WorktreeHost["list"]>[0]) {

@@ -5,10 +5,11 @@ import { RotateCw } from "lucide-react";
 
 const RUN_HISTORY_PREFETCH_DISTANCE_PX = 600;
 
-export function RunHistoryAutoLoader({ hasMore, loading, failed, onLoadMore, testId }: {
+export function RunHistoryAutoLoader({ hasMore, loading, failed, failedMessage, onLoadMore, testId }: {
   hasMore: boolean;
   loading: boolean;
   failed: boolean;
+  failedMessage?: string;
   onLoadMore(): Promise<void>;
   testId: string;
 }) {
@@ -35,7 +36,7 @@ export function RunHistoryAutoLoader({ hasMore, loading, failed, onLoadMore, tes
     <span ref={sentinelRef} className="v3-run-load-sentinel" aria-hidden="true"
       style={{ height: RUN_HISTORY_PREFETCH_DISTANCE_PX }} />
     {loading ? <span className="v3-detail-empty" role="status">{t("sessions.loading")}</span> : failed ? <>
-      <span className="v3-detail-empty" role="status">{t("sessions.historyLoadFailed")}</span>
+      <span className="v3-detail-empty" role="status">{failedMessage ?? t("sessions.historyLoadFailed")}</span>
       <DashboardIconCap label={t("sessions.retry")} onClick={() => { void onLoadMore(); }}>
         <RotateCw className="h-4 w-4" aria-hidden="true" />
       </DashboardIconCap>

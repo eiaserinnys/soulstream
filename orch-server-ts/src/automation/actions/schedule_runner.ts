@@ -246,12 +246,17 @@ export async function processIntervalSchedules(sql: Sql, options: SchedulerOptio
         const evaluated = evaluation ?? null;
         let resultRef;
         if (isLibrarianPreset && evaluated) {
+          const notConfigured = evaluated.sessionId === null && evaluated.reason === "not_configured";
           const automationDecision = {
             triggerId: trigger.id,
             wouldFire: whenMatched,
-            reason: whenMatched ? null : (evaluated.eligible ? "when_false" : "not_eligible"),
+            reason: whenMatched
+              ? null
+              : notConfigured
+                ? "not_configured"
+                : (evaluated.eligible ? "when_false" : "not_eligible"),
             targetSessionId: evaluated.sessionId ?? null,
-            nextRunAt: trigger.id === "regular" ? new Date(nextNextMs).toISOString() : null,
+            nextRunAt: whenMatched && trigger.id === "regular" ? new Date(nextNextMs).toISOString() : null,
           };
           resultRef = buildLibrarianShadowResultRef({
             presetId: "librarian@1",

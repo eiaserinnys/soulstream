@@ -511,6 +511,10 @@
       "label": "繰り返し作業",
       "description": "繰り返す作業と次の実行時刻を管理します。"
     },
+    "automation": {
+      "label": "自動化",
+      "description": "カードイベントに反応する自動化ルールと緊急停止を管理します。"
+    },
     "agent_teams": {
       "label": "エージェントチーム",
       "description": "メンバーを選び、フォルダーでチームを開始します。"
@@ -649,5 +653,37 @@
   "startScreen": "最初の画面",
   "startScreenBoard": "カードボード",
   "startScreenPas": "PAS",
-  "startScreenConstellation": "Constellation"
+  "startScreenConstellation": "Constellation",
+  "nodeResourceAlerts": {
+    "title": "ノードリソース警告",
+    "generalTitle": "基本設定",
+    "enabled": "全体を有効化",
+    "cooldownMinutes": "再通知クールダウン(分)",
+    "cpuTitle": "CPU",
+    "memoryTitle": "RAM",
+    "diskTitle": "DISK",
+    "metricEnabled": "{{metric}} 警告を有効化",
+    "usagePercentThreshold": "使用率しきい値(%)",
+    "loadPerCoreThreshold": "コアあたり 1 分負荷",
+    "minAvailableGib": "最小空き容量(GiB)",
+    "sustainedSeconds": "継続時間(秒)",
+    "recoveryMarginPercent": "回復余裕(%p)",
+    "restoreDefaults": "既定値に戻す",
+    "recoveryEnabled": "リソース回復通知を有効化",
+    "lowLoadTitle": "低負荷自動再開トリガー",
+    "lowLoadEnabled": "トリガーを有効化",
+    "lowLoadCpuMaxUsagePercent": "CPU低負荷上限(%)",
+    "lowLoadMemoryMaxUsagePercent": "RAM低負荷上限(%)",
+    "lowLoadDiskMaxUsagePercent": "DISK低負荷上限(%)",
+    "lowLoadSustainedSeconds": "継続時間(秒)",
+    "lowLoadCooldownMinutes": "クールダウン(分)",
+    "loadError": "ノードリソース警告設定を読み込めませんでした ({{status}})。",
+    "loadFailed": "ノードリソース警告設定を読み込めませんでした。",
+    "saveError": "ノードリソース警告設定を保存できませんでした ({{status}})。",
+    "saveFailed": "ノードリソース警告設定を保存できませんでした。",
+    "invalid": "入力値を確認してください。",
+    "unused": "使用しない",
+    "validationRange": "{{group}}の{{field}}は {{min}}~{{max}} の値にしてください。",
+    "validationIntegerRange": "{{group}}の{{field}}は {{min}}~{{max}} の整数にしてください。"
+  }
 }

@@ -38,6 +38,7 @@ export type CreateRecurringSessionInput = {
   readonly callerInfo: Readonly<Record<string, unknown>>;
   readonly cardId?: string;
   readonly callerSessionId?: string;
+  readonly notifyCompletion?: boolean;
   readonly attachmentIds?: readonly string[];
   readonly attachmentPaths?: readonly string[];
   readonly attachmentBindings?: readonly AttachmentPathBinding[];
@@ -109,6 +110,7 @@ export async function createRecurringSession(
       : {}),
     ...(input.cardId ? {cardId:input.cardId} : {}),
     ...(input.callerSessionId ? {caller_session_id:input.callerSessionId} : {}),
+    ...(input.notifyCompletion === undefined ? {} : {notify_completion: input.notifyCompletion}),
 
     caller_info: { ...input.callerInfo },
   };

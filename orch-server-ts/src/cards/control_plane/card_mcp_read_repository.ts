@@ -459,7 +459,9 @@ const indexedFieldPatterns = `
 `;
 
 function cardSearchSql(indexed: boolean): string {
-  const literal = (field: string) => `strpos(lower(normalize(COALESCE(${field}, ''), NFKC)), lower(t.token)) > 0`;
+  // Most stored text is already normalized. Keep the full conversion for legacy text.
+  const literal = (field: string) => `strpos(lower(CASE WHEN (${field}) IS NFKC NORMALIZED
+    THEN (${field}) ELSE normalize((${field}), NFKC) END), lower(t.token)) > 0`;
   const contains = (field: string) => `cardinality(t.terms) > 0 AND
     text_search_terms(${field}) COLLATE "C" @> t.terms`;
   const match = (field: string) => indexed ? contains(field) : literal(field);
@@ -526,13 +528,14 @@ function cardSearchSql(indexed: boolean): string {
     text_scope AS NOT MATERIALIZED (
       SELECT * FROM scope WHERE $6::boolean OR NOT search_archived
     ),
-    matches AS (
+    top_matches AS MATERIALIZED (
       SELECT c.id, t.token, 0 AS priority FROM tokens t JOIN scope c ON c.number = t.number
       UNION ALL
       SELECT c.id, t.token, 1 FROM tokens t CROSS JOIN text_scope c WHERE ${titleSubstring}
       ${indexed ? `UNION ALL
       SELECT c.id, t.token, 1 FROM tokens t CROSS JOIN text_scope c WHERE ${contains("c.title")}` : ""}
-      UNION ALL
+    ),
+    lower_matches AS (
       SELECT c.id, t.token, field.priority FROM tokens t
       ${indexed ? indexedBodyCandidates : "CROSS JOIN text_scope c"}
       CROSS JOIN LATERAL (
@@ -542,6 +545,14 @@ function cardSearchSql(indexed: boolean): string {
       WHERE field.priority IS NOT NULL
       UNION ALL
       ${discussionMatches}
+    ),
+    -- With a single token, number and title matches outrank every other source.
+    -- Count distinct cards through the extra row used for truncation.
+    matches AS (
+      SELECT * FROM top_matches
+      UNION ALL
+      SELECT * FROM lower_matches
+      WHERE cardinality($1::text[]) > 1 OR (SELECT count(DISTINCT id) FROM top_matches) < $10
     ),
     scores AS (
       SELECT id, count(DISTINCT token) AS matched_token_count, min(priority) AS best_priority

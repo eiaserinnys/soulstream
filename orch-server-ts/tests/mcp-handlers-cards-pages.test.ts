@@ -226,11 +226,11 @@ describe("card MCP execution", () => {
     try {
       await call(h.options, "search_cards", { query: "키워드", folder_id: "child-1", status: "running", limit: 7 });
       expect(h.mcpRead.searchCards).toHaveBeenCalledWith({ query: "키워드", folder_id: "child-1", status: "running", limit: 7 },
-        ["folder-1", "child-1"], { deadlineAt: 15_000 });
+        ["folder-1", "child-1"], { deadlineAt: 15_000, matchMode: "indexed" });
 
       await call(h.options, "list_cards", { query: "키워드", cursor: "ignored", all: true });
       expect(h.mcpRead.listCards).toHaveBeenLastCalledWith({ query: "키워드", cursor: "ignored", all: true },
-        ["folder-1", "child-1"], { deadlineAt: 15_000 });
+        ["folder-1", "child-1"], { deadlineAt: 15_000, matchMode: "indexed" });
       expect(h.mcpRead.allowedSearchFolders).toHaveBeenCalledTimes(2);
       expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(1, expect.anything(), 15_000);
       expect(h.mcpRead.allowedSearchFolders).toHaveBeenNthCalledWith(2, expect.anything(), 15_000);

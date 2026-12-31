@@ -4,8 +4,9 @@ import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decidePostgresTests, excludeDockerOnlyPostgresTests, isDockerOnlyPostgresTestFile, isPostgresTestFile } from '../packages/db-schema/scripts/postgres-test-policy.mjs';
+import { buildDependencyGraph, isWithin, resolveSpecifier, reverseImportClosure, TEST_FILE } from './test-affected-graph.mjs';
+import { analyzeI18nChange, isI18nSemanticFile } from './test-affected-i18n.mjs';
 
-const TEST_FILE = /\.test\.(?:ts|tsx|mts|mjs|js)$/;
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git']);
 const URL_LITERAL = /new URL\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`$\n]*)`)\s*,\s*import\.meta\.url\s*,?\s*\)/g;
 const IMPORT_LITERAL = /\b(?:import|export)\s+(?:[^;'"`]*?\bfrom\s*)?(['"`])([^'"`\n$]+)\1|\bimport\s*\(\s*(['"`])([^'"`\n$]+)\3\s*\)/g;
@@ -45,8 +46,7 @@ function repositoryRoot() {
   return path.resolve(result.stdout.trim());
 }
 
-function changedFiles(root, base) {
-  const mergeBase = git(root, ['merge-base', base, 'HEAD']).trim();
+function changedFiles(root, mergeBase) {
   const split = (output) => output.split('\0').filter(Boolean);
   const names = [
     ...split(git(root, ['diff', '--name-only', '--no-renames', '-z', mergeBase])),
@@ -102,11 +102,6 @@ function testFilesUnder(directory) {
   return found;
 }
 
-function isWithin(parent, child) {
-  const relative = path.relative(parent, child);
-  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
-}
-
 function readSources(root, testFile, text = readFileSync(testFile, 'utf8')) {
   const sources = [];
   for (const match of text.matchAll(URL_LITERAL)) {
@@ -147,34 +142,6 @@ function workspacePackages(root) {
   }).filter(([name]) => name));
 }
 
-function resolveFile(target) {
-  const extension = path.extname(target);
-  const extensions = ['.ts', '.tsx', '.mts', '.mjs', '.js', '.jsx'];
-  const candidates = [target];
-  if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) {
-    candidates.push(...['.ts', '.tsx', '.mts', '.cts'].map((suffix) => target.slice(0, -extension.length) + suffix));
-  } else if (!extension) {
-    candidates.push(...extensions.map((suffix) => target + suffix));
-    candidates.push(...extensions.map((suffix) => path.join(target, `index${suffix}`)));
-  }
-  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
-}
-
-function resolveImport(testFile, specifier, packages) {
-  if (specifier.startsWith('./') || specifier.startsWith('../')) {
-    return resolveFile(path.resolve(path.dirname(testFile), specifier));
-  }
-  const parts = specifier.split('/');
-  const name = parts[0].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
-  const pkg = packages.get(name);
-  if (!pkg) return undefined;
-  const subpath = parts.slice(name.startsWith('@') ? 2 : 1).join('/');
-  let target = subpath ? pkg.manifest.exports?.[`./${subpath}`] : pkg.manifest.exports?.['.'] ?? pkg.manifest.main;
-  if (target && typeof target === 'object') target = [target.import, target.default, target.types].find((value) => typeof value === 'string');
-  if (typeof target !== 'string') return undefined;
-  return resolveFile(path.resolve(pkg.directory, target));
-}
-
 function printAffected(root, names) {
   const files = [...new Set(names.map((name) => path.resolve(root, name)).filter((file) => existsSync(file)))];
   const packages = workspacePackages(root);
@@ -186,7 +153,7 @@ function printAffected(root, names) {
     if (!existsSync(testFile)) continue;
     const text = readFileSync(testFile, 'utf8');
     for (const match of text.matchAll(IMPORT_LITERAL)) {
-      const target = resolveImport(testFile, match[2] ?? match[4], packages);
+      const target = resolveSpecifier(testFile, match[2] ?? match[4], packages);
       if (target && files.includes(target)) output.add(`affected\t${name}\timport\t${rel(root, target)}`);
     }
     for (const { target, isDirectory } of readSources(root, testFile, text)) {
@@ -221,63 +188,9 @@ const appJest = 'node_modules/jest/bin/jest.js';
 
 const sourceFile = /\.[cm]?[jt]sx?$/;
 
-// Include non-workspace plugin trees and use the same key for .js imports
-// and their .ts sources, even when the changed source was deleted.
-function dependencyGraph(root, workspace) {
-  const directories = new Set([...workspace.values()].map(pkg => pkg.directory));
-  function owner(file) {
-    const [first, second] = rel(root, file).split('/');
-    const top = path.join(root, first);
-    if (directories.has(top)) return top;
-    const nested = second && path.join(top, second);
-    if (directories.has(nested) || (first === 'plugins' && second)) return nested;
-    return file.replace(sourceFile, '');
-  }
-
-  const consumers = new Map();
-  const testReaders = new Map();
-  const dependencies = new Map();
-  function connect(dependency, consumer) {
-    if (dependency === consumer) return;
-    if (!consumers.has(dependency)) consumers.set(dependency, new Set());
-    consumers.get(dependency).add(consumer);
-    if (!dependencies.has(consumer)) dependencies.set(consumer, new Set());
-    dependencies.get(consumer).add(dependency);
-  }
-  for (const { directory, manifest } of workspace.values()) {
-    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
-    for (const name of Object.keys(deps)) {
-      const dependency = workspace.get(name);
-      if (dependency) connect(dependency.directory, directory);
-    }
-  }
-
-  const files = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
-  for (const name of files.split('\0')) {
-    if (!sourceFile.test(name)) continue;
-    const file = path.join(root, name);
-    if (!existsSync(file)) continue;
-    const consumer = owner(file);
-    const text = readFileSync(file, 'utf8');
-    if (!text.includes('./')) continue;
-    for (const match of text.matchAll(IMPORT_LITERAL)) {
-      const specifier = match[2] ?? match[4];
-      if (!specifier.startsWith('.')) continue;
-      const target = path.resolve(path.dirname(file), specifier);
-      const dependency = owner(target);
-      if (!TEST_FILE.test(name)) {
-        connect(dependency, consumer);
-      } else if (dependency !== consumer) {
-        if (!testReaders.has(dependency)) testReaders.set(dependency, new Set());
-        testReaders.get(dependency).add(consumer);
-      }
-    }
-  }
-  return { owner, consumers, dependencies, testReaders };
-}
-
 function plan(root, base) {
-  const changed = changedFiles(root, base);
+  const mergeBase = git(root, ['merge-base', base, 'HEAD']).trim();
+  const changed = changedFiles(root, mergeBase);
   const workspace = workspacePackages(root);
   const packages = vitestPackages(root);
   const matches = readerMatches(root, packages, changed);
@@ -291,12 +204,28 @@ function plan(root, base) {
   const app = path.join(root, 'soul-app');
   const scripts = path.join(root, 'scripts');
   const testable = new Set([...workspace.values()].filter(pkg => pkg.manifest.scripts?.test).map(pkg => pkg.directory));
-  const { owner, consumers, dependencies, testReaders } = dependencyGraph(root, workspace);
+  const files = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean);
+  const graph = buildDependencyGraph({ root, workspace, files });
+  const { owner, i18nDirectory } = graph;
+  const readBaseFile = (relPath) => {
+    const result = spawnSync('git', ['-C', root, 'show', `${mergeBase}:${relPath}`], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    return result.status === 0 ? result.stdout : undefined;
+  };
+  const workspaceDependencies = new Map();
+  for (const { directory, manifest } of workspace.values()) {
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
+    const found = new Set();
+    for (const name of Object.keys(deps)) {
+      const dependency = workspace.get(name);
+      if (dependency) found.add(dependency.directory);
+    }
+    workspaceDependencies.set(directory, found);
+  }
 
   const appRoots = new Set([...workspace.values()].map(pkg => pkg.directory)
     .filter(directory => path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))));
   for (const directory of appRoots) {
-    for (const dependency of dependencies.get(directory) ?? []) {
+    for (const dependency of workspaceDependencies.get(directory) ?? []) {
       if (existsSync(path.join(dependency, 'package.json'))) appRoots.add(dependency);
     }
   }
@@ -308,6 +237,59 @@ function plan(root, base) {
     selection.files.add(file);
   }
 
+  function propagateGraph(originFile, full, { fileSeeds = [], packageSeeds = [] }) {
+    const fileQueue = [...fileSeeds];
+    const packageQueue = [...packageSeeds];
+    const seenFiles = new Set();
+    const seenPackages = new Set();
+    let covers = false;
+    const note = (consumer) => {
+      if (packages.includes(consumer) || testable.has(consumer)) covers = true;
+    };
+    const enqueueFile = (consumer, importerFile) => {
+      note(consumer);
+      select(consumer, originFile, full);
+      fileQueue.push({ directory: consumer, seedFile: importerFile });
+    };
+    while (fileQueue.length > 0 || packageQueue.length > 0) {
+      if (fileQueue.length > 0) {
+        const { directory, seedFile } = fileQueue.shift();
+        const key = `${directory}\0${seedFile}`;
+        if (seenFiles.has(key)) continue;
+        seenFiles.add(key);
+        for (const target of reverseImportClosure(graph, seedFile)) {
+          for (const edge of graph.crossImporters.get(target)?.values() ?? []) enqueueFile(edge.consumer, edge.importerFile);
+          for (const edge of graph.testReadersByFile.get(target)?.values() ?? []) {
+            note(edge.consumer);
+            select(edge.consumer, originFile, full);
+          }
+        }
+        for (const consumer of graph.packageConsumers.get(directory) ?? []) {
+          note(consumer);
+          select(consumer, originFile, full);
+          packageQueue.push(consumer);
+        }
+      } else {
+        const directory = packageQueue.shift();
+        if (seenPackages.has(directory)) continue;
+        seenPackages.add(directory);
+        for (const file of graph.filesByOwner.get(directory) ?? []) {
+          for (const edge of graph.crossImporters.get(file)?.values() ?? []) enqueueFile(edge.consumer, edge.importerFile);
+          for (const edge of graph.testReadersByFile.get(file)?.values() ?? []) {
+            note(edge.consumer);
+            select(edge.consumer, originFile, full);
+          }
+        }
+        for (const consumer of graph.packageConsumers.get(directory) ?? []) {
+          note(consumer);
+          select(consumer, originFile, full);
+          packageQueue.push(consumer);
+        }
+      }
+    }
+    return covers;
+  }
+
   for (const file of changed) {
     const name = rel(root, file);
     const shared = config.test(path.basename(file));
@@ -315,6 +297,18 @@ function plan(root, base) {
     const deleted = !existsSync(file);
     const testFileDeleted = isTestFile && deleted;
     const full = shared || fullSuiteInputs.has(name) || (deleted && !isTestFile);
+    if (!isTestFile && isI18nSemanticFile(name)) {
+      select(i18nDirectory, file, true);
+      const analysis = analyzeI18nChange({ root, file, relPath: name, graph, readBaseFile });
+      for (const consumerFile of analysis.consumerFiles) select(owner(consumerFile), consumerFile, false);
+      for (const directory of analysis.fullConsumerPackages) select(directory, file, true);
+      for (const consumer of graph.packageConsumers.get(i18nDirectory) ?? []) {
+        select(consumer, file, false);
+        propagateGraph(file, false, { packageSeeds: [consumer] });
+      }
+      if (appImports.has('i18n') && !graph.consumedI18n.has(app)) select(app, file, false);
+      continue;
+    }
     const affected = new Set([owner(file)]);
     for (const { directory } of workspace.values()) {
       if (isWithin(directory, file) || (shared && path.dirname(file) === root)) affected.add(directory);
@@ -332,24 +326,22 @@ function plan(root, base) {
     }
     // Visual checks are run separately with their browser harness.
     covered ||= name.startsWith('scripts/visual-check/');
-    // Set iteration visits newly added consumers and terminates even on cycles.
     for (const directory of affected) {
       if (packages.includes(directory) || testable.has(directory)) covered = true;
       if (!testFileDeleted) select(directory, file, full);
-      if (!isTestFile) {
-        for (const consumer of consumers.get(directory) ?? []) affected.add(consumer);
-      }
       if (path.dirname(directory) === path.join(root, 'packages') && appImports.has(path.basename(directory))) {
         covered = true;
-        if (!isTestFile) select(app, file, full);
+        if (!isTestFile && !(directory === i18nDirectory && graph.consumedI18n.has(app))) select(app, file, full);
       }
     }
     if (!isTestFile) {
-      // Test imports select their direct consumer using the original changed file.
-      for (const directory of testReaders.get(owner(file)) ?? []) {
-        covered ||= packages.includes(directory) || testable.has(directory);
-        select(directory, file, full);
-      }
+      const parent = owner(file);
+      const extraSeeds = [...affected].filter((directory) => directory !== parent);
+      const propagated = propagateGraph(file, full, {
+        fileSeeds: [{ directory: parent, seedFile: file }],
+        packageSeeds: extraSeeds,
+      });
+      covered = covered || propagated;
     }
     if (!covered && sourceFile.test(name) && !matches.some(match => match.file === file)) {
       throw new InputError('No test owner for changed source: ' + name);
