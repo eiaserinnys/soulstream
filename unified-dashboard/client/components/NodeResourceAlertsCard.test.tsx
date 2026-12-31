@@ -14,6 +14,8 @@ const defaults = {
   cpu: { enabled: true, usagePercentThreshold: 90, loadPerCoreThreshold: 2, sustainedSeconds: 180, recoveryMarginPercent: 5 },
   memory: { enabled: true, usagePercentThreshold: 90, minAvailableGib: 1, sustainedSeconds: 120, recoveryMarginPercent: 5 },
   disk: { enabled: true, usagePercentThreshold: 90, minAvailableGib: 5, sustainedSeconds: 60, recoveryMarginPercent: 5 },
+  recovery: { enabled: true },
+  lowLoad: { enabled: true, cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80, sustainedSeconds: 300, cooldownSeconds: 1800 },
 };
 const payload = { value: defaults, version: 3, source: "settings", updatedAt: "2026-12-30T00:00:00+00:00", updatedBy: "admin" };
 const admin: SetupAccess = { admin: true, email: "admin@example.test", backends: [], canManage: false };
@@ -383,4 +385,116 @@ it("기본값 복원을 누르면 편집한 초안을 기본값으로 되돌린�
   expect(cooldown.value).toBe("30");
   expect(usage.value).toBe("90");
   expect(buttonByText("저장").getAttribute("aria-disabled")).toBe(null);
+});
+
+const LOW = "저부하 자동 재개 트리거";
+const LOW_FIELDS = ["CPU 저부하 기준(%)", "RAM 저부하 기준(%)", "DISK 저부하 기준(%)", "연속 지속 시간(초)", "쿨다운(분)"];
+
+it("recovery와 lowLoad가 없는 구버전 응답도 기본값으로 채워 보여 준다", async () => {
+  const legacy = { enabled: defaults.enabled, cooldownSeconds: defaults.cooldownSeconds, cpu: defaults.cpu, memory: defaults.memory, disk: defaults.disk };
+  const fetcher = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => response({ ...payload, value: legacy }));
+  await mount(fetcher as unknown as typeof fetch, admin);
+  expand();
+  await settle();
+  expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("true");
+  const low = section(LOW);
+  const lowRows = [...low.querySelectorAll('[data-testid="config-field-row"]')];
+  const expectedRows = ["트리거 활성화", "CPU 저부하 기준(%)", "RAM 저부하 기준(%)", "DISK 저부하 기준(%)", "연속 지속 시간(초)", "쿨다운(분)"].map((label) => [label, label]);
+  expect(lowRows.map((row) => [row.querySelector("label, span")?.textContent, row.querySelector('button[role="switch"], input')?.getAttribute("aria-label")])).toEqual(expectedRows);
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("true");
+  expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("35");
+  expect(inputIn(low, "RAM 저부하 기준(%)").value).toBe("70");
+  expect(inputIn(low, "DISK 저부하 기준(%)").value).toBe("80");
+  expect(inputIn(low, "연속 지속 시간(초)").value).toBe("300");
+  expect(inputIn(low, "쿨다운(분)").value).toBe("30");
+  expect(buttonByText("저장").getAttribute("aria-disabled")).toBe("true");
+});
+
+it("자원 회복 스위치와 저부하 값을 저장하면 PUT 본문에 recovery와 lowLoad가 초 환산으로 실린다", async () => {
+  const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    if (init?.method === "PUT") return response({ ...payload, version: 4, value: JSON.parse(String(init.body)).value });
+    return response(payload);
+  });
+  await mount(fetcher as unknown as typeof fetch, admin);
+  expand();
+  await settle();
+  flushSync(() => switchIn(section("기본 설정"), "자원 회복 알림 활성화").click());
+  const low = section(LOW);
+  typeIntoSync(inputIn(low, "CPU 저부하 기준(%)"), "40");
+  typeIntoSync(inputIn(low, "쿨다운(분)"), "20");
+  flushSync(() => buttonByText("저장").click());
+  await settle();
+  const write = fetcher.mock.calls.find(([, init]) => init?.method === "PUT")!;
+  expect(JSON.parse(String(write[1]?.body))).toEqual({
+    expectedVersion: 3,
+    value: {
+      ...defaults,
+      recovery: { enabled: false },
+      lowLoad: { ...defaults.lowLoad, cpuMaxUsagePercent: 40, cooldownSeconds: 1200 },
+    },
+  });
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("저장했습니다.");
+});
+
+it("저부하 트리거를 끄면 하위 입력을, 전체 활성화를 끄면 회복 스위치와 저부하 전체를 비활성화한다", async () => {
+  const fetcher = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => response(payload));
+  await mount(fetcher as unknown as typeof fetch, admin);
+  expand();
+  await settle();
+  const low = section(LOW);
+  const lowToggle = switchIn(low, "트리거 활성화");
+  flushSync(() => lowToggle.click());
+  expect(lowToggle.getAttribute("aria-checked")).toBe("false");
+  for (const label of LOW_FIELDS) expect(inputIn(low, label).disabled).toBe(true);
+  flushSync(() => lowToggle.click());
+  expect(inputIn(low, "CPU 저부하 기준(%)").disabled).toBe(false);
+  flushSync(() => switchIn(section("기본 설정"), "전체 활성화").click());
+  const recovery = switchIn(section("기본 설정"), "자원 회복 알림 활성화");
+  expect(recovery.disabled).toBe(true);
+  expect(recovery.getAttribute("aria-disabled")).toBe("true");
+  expect(lowToggle.disabled).toBe(true);
+  expect(lowToggle.getAttribute("aria-checked")).toBe("true");
+  for (const label of LOW_FIELDS) expect(inputIn(low, label).disabled).toBe(true);
+});
+
+it("저부하 범위 오류를 클라이언트와 서버 422 경로로 안내하고 기본값 복원으로 recovery와 lowLoad를 되돌린다", async () => {
+  const serverMessage = "lowLoad.cpuMaxUsagePercent: Invalid input: expected number, received null";
+  const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      return response({ detail: { error: { code: "NODE_RESOURCE_ALERTS_INVALID", message: serverMessage } } }, 422);
+    }
+    return response({ ...payload, value: { ...defaults, recovery: { enabled: false }, lowLoad: { ...defaults.lowLoad, enabled: false, cpuMaxUsagePercent: 55 } } });
+  });
+  await mount(fetcher as unknown as typeof fetch, admin);
+  expand();
+  await settle();
+  const low = section(LOW);
+  expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("false");
+  expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("55");
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("false");
+  flushSync(() => switchIn(low, "트리거 활성화").click());
+  typeIntoSync(inputIn(low, "RAM 저부하 기준(%)"), "101");
+  typeIntoSync(inputIn(low, "연속 지속 시간(초)"), "1.5");
+  flushSync(() => buttonByText("저장").click());
+  await settle();
+  expect(alertText()).toContain("저부하 자동 재개 트리거의 RAM 저부하 기준(%) 값은 1~100 사이로 입력해 주세요.");
+  expect(alertText()).toContain("저부하 자동 재개 트리거의 연속 지속 시간(초) 값은 0~3600 사이의 정수로 입력해 주세요.");
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+
+  typeIntoSync(inputIn(low, "RAM 저부하 기준(%)"), "70");
+  typeIntoSync(inputIn(low, "연속 지속 시간(초)"), "300");
+  flushSync(() => buttonByText("저장").click());
+  await settle();
+  expect(alertText()).toBe("저부하 자동 재개 트리거의 CPU 저부하 기준(%) 값은 1~100 사이로 입력해 주세요.");
+  expect(alertText()).not.toContain("lowLoad.cpuMaxUsagePercent");
+  expect(alertText()).not.toContain("Invalid input");
+
+  flushSync(() => buttonByText("기본값 복원").click());
+  expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("true");
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("true");
+  expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("35");
+  expect(inputIn(low, "RAM 저부하 기준(%)").value).toBe("70");
+  expect(inputIn(low, "DISK 저부하 기준(%)").value).toBe("80");
+  expect(inputIn(low, "연속 지속 시간(초)").value).toBe("300");
+  expect(inputIn(low, "쿨다운(분)").value).toBe("30");
 });

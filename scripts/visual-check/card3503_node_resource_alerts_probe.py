@@ -24,6 +24,15 @@ MEMORY = "RAM"
 DISK = "DISK"
 ENABLED = "전체 활성화"
 COOLDOWN = "재알림 쿨다운(분)"
+RECOVERY_NOTICE = "자원 회복 알림 활성화"
+LOW_LOAD = "저부하 자동 재개 트리거"
+LOW_LOAD_ENABLED = "트리거 활성화"
+LOW_CPU = "CPU 저부하 기준(%)"
+LOW_MEMORY = "RAM 저부하 기준(%)"
+LOW_DISK = "DISK 저부하 기준(%)"
+LOW_SUSTAINED = "연속 지속 시간(초)"
+LOW_COOLDOWN = "쿨다운(분)"
+LOW_FIELDS = (LOW_CPU, LOW_MEMORY, LOW_DISK, LOW_SUSTAINED, LOW_COOLDOWN)
 USAGE = "사용률 임계치(%)"
 LOAD = "코어당 1분 부하"
 MIN_AVAILABLE = "최소 가용 용량(GiB)"
@@ -38,25 +47,33 @@ CONFLICT = "다른 곳에서 먼저 바뀌었습니다. 다시 불러와 주세�
 LOAD_ERROR = "노드 자원 경고 설정을 불러오지 못했습니다 (503)."
 SERVER_ZOD_MESSAGE = "cpu.usagePercentThreshold: Invalid input: expected number, received null"
 VALIDATION_TRANSLATION = "CPU의 사용률 임계치(%) 값은 1~100 사이로 입력해 주세요."
+LOWLOAD_ZOD_MESSAGE = "lowLoad.cpuMaxUsagePercent: Invalid input: expected number, received null"
+LOWLOAD_VALIDATION_TRANSLATION = "저부하 자동 재개 트리거의 CPU 저부하 기준(%) 값은 1~100 사이로 입력해 주세요."
 DEFAULTS = {
     "enabled": True,
     "cooldownSeconds": 1800,
+    "recovery": {"enabled": True},
     "cpu": {"enabled": True, "usagePercentThreshold": 90, "loadPerCoreThreshold": 2,
             "sustainedSeconds": 180, "recoveryMarginPercent": 5},
     "memory": {"enabled": True, "usagePercentThreshold": 90, "minAvailableGib": 1,
                "sustainedSeconds": 120, "recoveryMarginPercent": 5},
     "disk": {"enabled": True, "usagePercentThreshold": 90, "minAvailableGib": 5,
              "sustainedSeconds": 60, "recoveryMarginPercent": 5},
+    "lowLoad": {"enabled": True, "cpuMaxUsagePercent": 35, "memoryMaxUsagePercent": 70,
+                "diskMaxUsagePercent": 80, "sustainedSeconds": 300, "cooldownSeconds": 1800},
 }
 EXTREMES = {
     "enabled": True,
     "cooldownSeconds": 1440 * 60,
+    "recovery": {"enabled": True},
     "cpu": {"enabled": True, "usagePercentThreshold": 100, "loadPerCoreThreshold": 12.5,
             "sustainedSeconds": 3600, "recoveryMarginPercent": 50},
     "memory": {"enabled": True, "usagePercentThreshold": 100, "minAvailableGib": 1024,
                "sustainedSeconds": 3600, "recoveryMarginPercent": 50},
     "disk": {"enabled": True, "usagePercentThreshold": 100, "minAvailableGib": 2048.25,
              "sustainedSeconds": 3600, "recoveryMarginPercent": 50},
+    "lowLoad": {"enabled": True, "cpuMaxUsagePercent": 100, "memoryMaxUsagePercent": 100,
+                "diskMaxUsagePercent": 100, "sustainedSeconds": 3600, "cooldownSeconds": 1440 * 60},
 }
 
 ACTIVE = """() => {
@@ -96,7 +113,10 @@ MEASURE = """card => {
     const box = edges(control.getBoundingClientRect());
     const kind = control.getAttribute('role') === 'switch' ? 'switch' : 'input';
     const name = ((kind === 'switch' ? control : control.querySelector('input'))?.getAttribute('aria-label') || '').trim();
-    rowInfo.push({name, kind, rowLeft: round(rowLeft), rowRight: round(rowRight), rowHeight: round(rect.height),
+    rowInfo.push({name, kind, section: row.closest('section')?.getAttribute('aria-label') ?? '',
+      labelText: label.textContent.trim(),
+      labelOpacity: round(Number(getComputedStyle(label.parentElement.parentElement).opacity)),
+      rowLeft: round(rowLeft), rowRight: round(rowRight), rowHeight: round(rect.height),
       labelLeft: labelBox.left, labelRight: labelBox.right,
       lineTop: round(line.top), lineBottom: round(line.bottom), control: box});
     if (kind === 'switch') {
@@ -174,9 +194,26 @@ class Alerts:
         return route.continue_()
 
 
+def preferences_route(ctx):
+    appearance = "dark" if ctx["theme"] == "dark" else "solarized-light"
+
+    def handle(route):
+        if route.request.method == "PUT":
+            preferences = route.request.post_data_json or {}
+        else:
+            preferences = {"appearance": appearance, "wallpaper": {"mode": "bokeh"}, "language": "ko"}
+        return route.fulfill(json={"email": "qa@example.test", "preferences": preferences, "hasBackground": False,
+                                   "backgroundUrl": None, "updatedAt": None})
+
+    return handle
+
+
 def open_card(page, ctx, alerts, expand=False, width=None):
     width = width or ctx["width"]
     prepare(page, ctx, desk_cards(), (), width)
+    if ctx["theme"] != "dark":
+        page.add_init_script("localStorage.setItem('soul-dashboard-theme', 'solarized-light');")
+    page.route("**/api/user/preferences", preferences_route(ctx))
     page.route("**/api/admin/settings/node-resource-alerts", alerts.handle)
     page.route("**/api/backend-setup", lambda route: route.fulfill(json={"show": False, "pending": False, "nodes": []}))
     page.route("**/api/admin/multi-user", lambda route: route.fulfill(json={"enabled": False}))
@@ -227,8 +264,86 @@ def scroll_actions_end(page, card):
     page.wait_for_timeout(150)
 
 
+def assert_skin(page, ctx):
+    dark = "true" if ctx["theme"] == "dark" else "false"
+    light = "true" if ctx["theme"] != "dark" else "false"
+    bright = "avg >= 180" if ctx["theme"] != "dark" else "avg <= 60"
+    page.wait_for_function(f"""() => {{
+      const h = document.documentElement;
+      const d = document.querySelector('.config-dialog');
+      if (!d) return false;
+      const rgb = getComputedStyle(d).backgroundColor.match(/\\d+/g);
+      if (!rgb || rgb.length < 3) return false;
+      const avg = (Number(rgb[0]) + Number(rgb[1]) + Number(rgb[2])) / 3;
+      return h.dataset.design === 'index' && h.dataset.look === 'obsidian'
+        && h.classList.contains('dark') === {dark}
+        && h.hasAttribute('data-solarized-light') === {light}
+        && {bright};
+    }}""")
+
+
+def shot(page, dialog, ctx, name, width=None):
+    assert_skin(page, ctx)
+    target_width = width or ctx["width"]
+    dialog.screenshot(path=str(ctx["out"] / f"{name}-{target_width}-{ctx['theme']}.png"), animations="disabled")
+
+
+def scroll_low_load(page, card):
+    section(card, LOW_LOAD).evaluate("element => element.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(150)
+
+
+def assert_low_load_in_view(card):
+    box = section(card, LOW_LOAD).bounding_box()
+    detail = card.locator("xpath=ancestor::*[contains(@class, 'config-detail')]").bounding_box()
+    assert box and detail, ("저부하 묶음 좌표 없음", box, detail)
+    assert box["y"] >= detail["y"] - 1 and box["y"] + box["height"] <= detail["y"] + detail["height"] + 1, (
+        "저부하 묶음이 화면 안", box, detail)
+    return {"section": box, "detail": detail}
+
+
+def reveal_low_load_top(page, card):
+    section(card, LOW_LOAD).evaluate("element => element.scrollIntoView({block: 'start'})")
+    page.wait_for_timeout(150)
+
+
+def reveal_low_load_and_alert(page, card):
+    card.evaluate("""(card, name) => {
+      const detail = card.closest('.config-detail');
+      const sec = card.querySelector(`section[aria-label="${name}"]`);
+      const alert = card.querySelector('[role="alert"]');
+      if (!detail || !sec) return;
+      const dr = detail.getBoundingClientRect();
+      const sr = sec.getBoundingClientRect();
+      let target = sr.top - dr.top + detail.scrollTop - 8;
+      if (alert) {
+        const ar = alert.getBoundingClientRect();
+        const alertBottom = ar.bottom - dr.top + detail.scrollTop;
+        if (alertBottom - target > detail.clientHeight - 8) target = alertBottom - detail.clientHeight + 8;
+      }
+      detail.scrollTop = Math.max(0, Math.min(target, detail.scrollHeight - detail.clientHeight));
+    }""", LOW_LOAD)
+    page.wait_for_timeout(150)
+
+
+def low_load_rows(seen):
+    return [
+        (row["name"], row["kind"], row["rowHeight"], row["control"]["left"], row["control"]["right"],
+         row["control"]["width"], row["control"]["height"], row["labelLeft"], row["labelRight"], row["labelText"])
+        for row in seen["rows"] if row["section"] == LOW_LOAD
+    ]
+
+
+def low_load_opacity(seen):
+    return {row["name"]: row["labelOpacity"] for row in seen["rows"] if row["section"] == LOW_LOAD}
+
+
 def metric_input(card, metric, name):
     return field_input(section(card, metric), name)
+
+
+def low_load_input(card, name):
+    return field_input(section(card, LOW_LOAD), name)
 
 
 def assert_alert_and_reload_in_detail(page, dialog, card):
@@ -251,6 +366,7 @@ def assert_layout(page, card, expect_alert=False):
         assert seen["detail"]["overflow"] <= 1, ("상세 영역 가로 넘침", seen["detail"])
     for row in seen["rows"]:
         control = row["control"]
+        assert row["labelText"] == row["name"], ("이름표와 aria-label", row)
         assert control["width"] >= (24 if row["kind"] == "switch" else 48), ("컨트롤 최소 폭", row)
         assert abs(row["labelLeft"] - row["rowLeft"]) <= 1, ("이름표 왼쪽", row)
         assert control["left"] >= row["labelLeft"] - 1 or row["lineBottom"] <= control["top"], ("이름표 겹침", row)
@@ -297,6 +413,14 @@ def flow1_expand_load_save(page, ctx):
     general = section(card, GENERAL)
     expect(field_input(general, COOLDOWN)).to_have_value("30")
     expect(toggle(general, ENABLED)).to_have_attribute("aria-checked", "true")
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "true")
+    low = section(card, LOW_LOAD)
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_have_attribute("aria-checked", "true")
+    expect(field_input(low, LOW_CPU)).to_have_value("35")
+    expect(field_input(low, LOW_MEMORY)).to_have_value("70")
+    expect(field_input(low, LOW_DISK)).to_have_value("80")
+    expect(field_input(low, LOW_SUSTAINED)).to_have_value("300")
+    expect(field_input(low, LOW_COOLDOWN)).to_have_value("30")
     expect(metric_input(card, CPU, USAGE)).to_have_value("90")
     expect(metric_input(card, CPU, LOAD)).to_have_value("2")
     expect(metric_input(card, CPU, SUSTAINED)).to_have_value("180")
@@ -310,6 +434,9 @@ def flow1_expand_load_save(page, ctx):
     save = card.get_by_role("button", name=SAVE, exact=True)
     expect(save).to_have_attribute("aria-disabled", "true")
     before = assert_layout(page, card)
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
+    shot(page, dialog, ctx, "flow1-lowload-default")
 
     field_input(general, COOLDOWN).fill("45")
     metric_input(card, CPU, LOAD).fill("")
@@ -317,7 +444,14 @@ def flow1_expand_load_save(page, ctx):
     expect(metric_toggle(card, DISK)).to_have_attribute("aria-checked", "false")
     for label in (USAGE, MIN_AVAILABLE, SUSTAINED, RECOVERY):
         expect(metric_input(card, DISK, label)).to_be_disabled()
+    toggle(general, RECOVERY_NOTICE).click()
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "false")
+    low_load_input(card, LOW_CPU).fill("40")
+    low_load_input(card, LOW_COOLDOWN).fill("20")
     expect(save).not_to_have_attribute("aria-disabled", "true")
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
+    shot(page, dialog, ctx, "flow1-lowload-focus")
     after = assert_layout(page, card)
     def stable_rows(seen):
         return [
@@ -327,7 +461,7 @@ def flow1_expand_load_save(page, ctx):
         ]
     assert stable_rows(after) == stable_rows(before), ("스위치를 끄기 전후 컨트롤 자리", before["rows"], after["rows"])
     scroll_actions_end(page, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow1-edited-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow1-edited")
 
     save.click()
     expect(card.get_by_role("status")).to_have_text(SAVED)
@@ -336,17 +470,22 @@ def flow1_expand_load_save(page, ctx):
     expect(field_input(general, COOLDOWN)).to_have_value("45")
     expect(metric_input(card, CPU, LOAD)).to_have_value("")
     expect(metric_toggle(card, DISK)).to_have_attribute("aria-checked", "false")
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "false")
+    expect(low_load_input(card, LOW_CPU)).to_have_value("40")
+    expect(low_load_input(card, LOW_COOLDOWN)).to_have_value("20")
     assert alerts.writes == [{
         "expectedVersion": 3,
         "value": {
             **DEFAULTS,
             "cooldownSeconds": 2700,
+            "recovery": {"enabled": False},
             "cpu": {**DEFAULTS["cpu"], "loadPerCoreThreshold": None},
             "disk": {**DEFAULTS["disk"], "enabled": False},
+            "lowLoad": {**DEFAULTS["lowLoad"], "cpuMaxUsagePercent": 40, "cooldownSeconds": 1200},
         },
     }], alerts.writes
     scroll_actions_end(page, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow1-saved-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow1-saved")
     note(ctx, writes=alerts.writes, layout=assert_layout(page, card), readCount=alerts.reads)
     scroll_card_start(page, card)
     return dialog
@@ -367,7 +506,7 @@ def flow2_loading_delayed(page, ctx):
     assert alerts.reads == 1 and len(alerts.held) == 1, (alerts.reads, len(alerts.held))
     loading_seen = assert_layout(page, card)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"flow2-loading-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow2-loading")
     alerts.held[0].fulfill(json=alerts.payload())
     expect(field_input(section(card, GENERAL), COOLDOWN)).to_have_value("30")
     expect(loading).to_have_count(0)
@@ -391,7 +530,7 @@ def op17_error_retry(page, ctx):
     expect(card.get_by_role("button", name=RESTORE, exact=True)).to_have_attribute("aria-disabled", "true")
     assert_layout(page, card, expect_alert=True)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"op17-load-error-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "op17-load-error")
 
     card.get_by_role("button", name=RELOAD, exact=True).click()
     expect(field_input(section(card, GENERAL), COOLDOWN)).to_have_value("30")
@@ -410,7 +549,7 @@ def op17_error_retry(page, ctx):
     expect(save).not_to_have_attribute("aria-disabled", "true")
     save_error_layout = assert_layout(page, card, expect_alert=True)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"op17-save-error-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "op17-save-error")
 
     alerts.put_status = None
     save.click()
@@ -444,7 +583,7 @@ def flow3_conflict_reload(page, ctx):
     assert alerts.writes == [{"expectedVersion": 1, "value": {**DEFAULTS, "cooldownSeconds": 3600}}], alerts.writes
     assert_layout(page, card, expect_alert=True)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"flow3-conflict-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow3-conflict")
 
     alerts.value = {**DEFAULTS, "cooldownSeconds": 900}
     alerts.version = 2
@@ -461,7 +600,7 @@ def flow3_conflict_reload(page, ctx):
     expect(cooldown).to_have_value("60")
     reload_error_layout = assert_layout(page, card, expect_alert=True)
     reload_error_box = assert_alert_and_reload_in_detail(page, dialog, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow3-reload-error-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow3-reload-error")
 
     reload_button.click()
     expect(cooldown).to_have_value("15")
@@ -469,7 +608,7 @@ def flow3_conflict_reload(page, ctx):
     expect(save).to_have_attribute("aria-disabled", "true")
     assert alerts.reads == 3, alerts.reads
     assert_layout(page, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow3-reload-success-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow3-reload-success")
     note(ctx, writes=alerts.writes, reads=alerts.reads, reloadAlertBox=reload_error_box, layout=reload_error_layout)
     scroll_card_start(page, card)
     return dialog
@@ -483,7 +622,7 @@ def flow4_validation(page, ctx):
     load_input.fill("")
     load_input.scroll_into_view_if_needed()
     page.wait_for_timeout(150)
-    dialog.screenshot(path=str(ctx["out"] / f"flow4-placeholder-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow4-placeholder")
     load_input.fill("2")
     scroll_card_start(page, card)
     general = section(card, GENERAL)
@@ -502,7 +641,7 @@ def flow4_validation(page, ctx):
     expect(cooldown).to_have_value("")
     empty_layout = assert_layout(page, card, expect_alert=True)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"flow4-empty-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "flow4-empty")
 
     cooldown.fill("45")
     metric_input(card, CPU, USAGE).fill("101")
@@ -520,8 +659,54 @@ def flow4_validation(page, ctx):
     expect(metric_input(card, CPU, SUSTAINED)).to_have_value("1.5")
     range_layout = assert_layout(page, card, expect_alert=True)
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"flow4-range-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
-    note(ctx, writes=alerts.writes, emptyLayout=empty_layout, rangeLayout=range_layout, layout=assert_layout(page, card))
+    shot(page, dialog, ctx, "flow4-range")
+
+    metric_input(card, CPU, USAGE).fill("90")
+    metric_input(card, CPU, SUSTAINED).fill("180")
+    low_load_input(card, LOW_CPU).fill("101")
+    low_load_input(card, LOW_SUSTAINED).fill("1.5")
+    low_load_input(card, LOW_COOLDOWN).fill("0")
+    save.click()
+    alert = card.get_by_role("alert")
+    expect(alert).to_contain_text(f"{LOW_LOAD}의 {LOW_CPU} 값은 1~100 사이로 입력해 주세요.")
+    expect(alert).to_contain_text(f"{LOW_LOAD}의 {LOW_SUSTAINED} 값은 0~3600 사이의 정수로 입력해 주세요.")
+    expect(alert).to_contain_text(f"{LOW_LOAD}의 {LOW_COOLDOWN} 값은 1~1440 사이로 입력해 주세요.")
+    low_text = alert.inner_text()
+    assert "Invalid input" not in low_text and "expected number" not in low_text, low_text
+    assert "cpuMaxUsagePercent" not in low_text and "lowLoad.cooldownSeconds" not in low_text, low_text
+    assert alerts.writes == [], alerts.writes
+    expect(low_load_input(card, LOW_CPU)).to_have_value("101")
+    expect(low_load_input(card, LOW_SUSTAINED)).to_have_value("1.5")
+    expect(low_load_input(card, LOW_COOLDOWN)).to_have_value("0")
+    low_layout = assert_layout(page, card, expect_alert=True)
+    reveal_low_load_and_alert(page, card)
+    page.wait_for_timeout(200)
+    shot(page, dialog, ctx, "flow4-lowload-range")
+    reveal_low_load_top(page, card)
+    shot(page, dialog, ctx, "flow4-lowload-range-top")
+
+    low_load_input(card, LOW_CPU).fill("40")
+    low_load_input(card, LOW_SUSTAINED).fill("300")
+    low_load_input(card, LOW_COOLDOWN).fill("30")
+    alerts.put_status = 422
+    alerts.put_message = LOWLOAD_ZOD_MESSAGE
+    save.click()
+    alert = card.get_by_role("alert")
+    expect(alert).to_have_text(LOWLOAD_VALIDATION_TRANSLATION)
+    expect(low_load_input(card, LOW_CPU)).to_have_value("40")
+    assert alerts.writes[-1]["value"]["lowLoad"]["cpuMaxUsagePercent"] == 40, alerts.writes
+    reveal_low_load_and_alert(page, card)
+    page.wait_for_timeout(200)
+    shot(page, dialog, ctx, "flow4-lowload-422")
+    alerts.put_status = None
+    alerts.put_message = None
+    save.click()
+    expect(card.get_by_role("status")).to_have_text(SAVED)
+    expect(card.get_by_role("alert")).to_have_count(0)
+    assert len(alerts.writes) == 2, alerts.writes
+    assert alerts.writes[-1]["value"]["lowLoad"]["cpuMaxUsagePercent"] == 40, alerts.writes
+    note(ctx, writes=alerts.writes, emptyLayout=empty_layout, rangeLayout=range_layout, lowLoadLayout=low_layout,
+         layout=assert_layout(page, card))
     return dialog
 
 
@@ -530,12 +715,25 @@ def flow6_global_disabled(page, ctx):
     _, dialog, card = open_card(page, ctx, alerts, expand=True)
     general = section(card, GENERAL)
     global_toggle = toggle(general, ENABLED)
+    low = section(card, LOW_LOAD)
     expect(global_toggle).to_have_attribute("aria-checked", "true")
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_have_attribute("aria-checked", "true")
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "true")
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_have_attribute("aria-checked", "true")
+    before = assert_layout(page, card)
+    assert all(value >= 0.99 for value in low_load_opacity(before).values()), low_load_opacity(before)
     global_toggle.click()
     expect(global_toggle).to_have_attribute("aria-checked", "false")
     expect(field_input(general, COOLDOWN)).to_be_disabled()
+    expect(toggle(general, RECOVERY_NOTICE)).to_be_disabled()
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-disabled", "true")
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "true")
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_be_disabled()
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_have_attribute("aria-disabled", "true")
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_have_attribute("aria-checked", "true")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_disabled()
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_be_disabled()
         expect(metric_toggle(card, metric)).to_have_attribute("aria-disabled", "true")
@@ -543,9 +741,14 @@ def flow6_global_disabled(page, ctx):
         expect(metric_input(card, metric, USAGE)).to_be_disabled()
     save = card.get_by_role("button", name=SAVE, exact=True)
     expect(save).not_to_have_attribute("aria-disabled", "true")
-    scroll_card_start(page, card)
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
     off_layout = assert_layout(page, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow6-global-off-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    assert low_load_rows(off_layout) == low_load_rows(before), (
+        "전체 활성화를 끄기 전후 저부하 행 자리", low_load_rows(before), low_load_rows(off_layout))
+    assert len(low_load_opacity(off_layout)) == 6, low_load_opacity(off_layout)
+    assert all(value < 0.8 for value in low_load_opacity(off_layout).values()), low_load_opacity(off_layout)
+    shot(page, dialog, ctx, "flow6-global-off")
     save.click()
     expect(card.get_by_role("status")).to_have_text(SAVED)
     expect(card.get_by_role("alert")).to_have_count(0)
@@ -553,22 +756,93 @@ def flow6_global_disabled(page, ctx):
     assert alerts.writes == [{"expectedVersion": 3, "value": {**DEFAULTS, "enabled": False}}], alerts.writes
     expect(global_toggle).to_have_attribute("aria-checked", "false")
     expect(field_input(general, COOLDOWN)).to_be_disabled()
+    expect(toggle(general, RECOVERY_NOTICE)).to_be_disabled()
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_be_disabled()
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_disabled()
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_be_disabled()
         expect(metric_toggle(card, metric)).to_have_attribute("aria-checked", "true")
         expect(metric_input(card, metric, USAGE)).to_be_disabled()
-    scroll_card_start(page, card)
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
     saved_layout = assert_layout(page, card)
-    dialog.screenshot(path=str(ctx["out"] / f"flow6-global-off-saved-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    assert low_load_rows(saved_layout) == low_load_rows(before), (
+        "저장 뒤 저부하 행 자리", low_load_rows(before), low_load_rows(saved_layout))
+    assert all(value < 0.8 for value in low_load_opacity(saved_layout).values()), low_load_opacity(saved_layout)
+    shot(page, dialog, ctx, "flow6-global-off-saved")
     global_toggle.click()
     expect(global_toggle).to_have_attribute("aria-checked", "true")
     expect(field_input(general, COOLDOWN)).to_be_enabled()
+    expect(toggle(general, RECOVERY_NOTICE)).to_be_enabled()
+    expect(toggle(general, RECOVERY_NOTICE)).not_to_have_attribute("aria-disabled", "true")
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_be_enabled()
+    expect(toggle(low, LOW_LOAD_ENABLED)).not_to_have_attribute("aria-disabled", "true")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_enabled()
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_be_enabled()
         expect(metric_toggle(card, metric)).not_to_have_attribute("aria-disabled", "true")
         expect(metric_toggle(card, metric)).to_have_attribute("aria-checked", "true")
         expect(metric_input(card, metric, USAGE)).to_be_enabled()
-    note(ctx, writes=alerts.writes, offLayout=off_layout, savedLayout=saved_layout, layout=assert_layout(page, card))
+    final_layout = assert_layout(page, card)
+    assert low_load_rows(final_layout) == low_load_rows(before), (
+        "다시 켠 뒤 저부하 행 자리", low_load_rows(before), low_load_rows(final_layout))
+    assert all(value >= 0.99 for value in low_load_opacity(final_layout).values()), low_load_opacity(final_layout)
+    note(ctx, writes=alerts.writes, offLayout=off_layout, savedLayout=saved_layout, layout=final_layout)
+    return dialog
+
+
+def flow7_lowload_disabled(page, ctx):
+    alerts = Alerts()
+    _, dialog, card = open_card(page, ctx, alerts, expand=True)
+    low = section(card, LOW_LOAD)
+    low_toggle = toggle(low, LOW_LOAD_ENABLED)
+    expect(low_toggle).to_have_attribute("aria-checked", "true")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_enabled()
+    before = assert_layout(page, card)
+    assert all(value >= 0.99 for value in low_load_opacity(before).values()), low_load_opacity(before)
+    low_toggle.click()
+    expect(low_toggle).to_have_attribute("aria-checked", "false")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_disabled()
+    save = card.get_by_role("button", name=SAVE, exact=True)
+    expect(save).not_to_have_attribute("aria-disabled", "true")
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
+    off_layout = assert_layout(page, card)
+    assert low_load_rows(off_layout) == low_load_rows(before), (
+        "저부하 트리거를 끄기 전후 저부하 행 자리", low_load_rows(before), low_load_rows(off_layout))
+    opacity = low_load_opacity(off_layout)
+    assert len(opacity) == 6, opacity
+    assert opacity[LOW_LOAD_ENABLED] >= 0.99, opacity
+    assert all(opacity[label] < 0.8 for label in LOW_FIELDS), opacity
+    shot(page, dialog, ctx, "flow7-lowload-off")
+    save.click()
+    expect(card.get_by_role("status")).to_have_text(SAVED)
+    expect(card.get_by_role("alert")).to_have_count(0)
+    expect(save).to_have_attribute("aria-disabled", "true")
+    assert alerts.writes == [{
+        "expectedVersion": 3,
+        "value": {**DEFAULTS, "lowLoad": {**DEFAULTS["lowLoad"], "enabled": False}},
+    }], alerts.writes
+    expect(low_toggle).to_have_attribute("aria-checked", "false")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_disabled()
+    low_toggle.click()
+    expect(low_toggle).to_have_attribute("aria-checked", "true")
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_enabled()
+    expect(save).not_to_have_attribute("aria-disabled", "true")
+    scroll_low_load(page, card)
+    assert_low_load_in_view(card)
+    saved_layout = assert_layout(page, card)
+    assert low_load_rows(saved_layout) == low_load_rows(before), (
+        "다시 켠 뒤 저부하 행 자리", low_load_rows(before), low_load_rows(saved_layout))
+    assert all(value >= 0.99 for value in low_load_opacity(saved_layout).values()), low_load_opacity(saved_layout)
+    shot(page, dialog, ctx, "flow7-lowload-on")
+    note(ctx, writes=alerts.writes, offLayout=off_layout, savedLayout=saved_layout, layout=saved_layout)
     return dialog
 
 
@@ -580,6 +854,9 @@ def op14_focus(page, ctx):
     expect(expand).to_be_focused()
     page.keyboard.press("Enter")
     general = section(card, GENERAL)
+    low = section(card, LOW_LOAD)
+    recovery = toggle(general, RECOVERY_NOTICE)
+    low_toggle = toggle(low, LOW_LOAD_ENABLED)
     cooldown = field_input(general, COOLDOWN)
     expect(cooldown).to_have_value("30")
     expect(card.get_by_role("button", name="접기", exact=True)).to_be_focused()
@@ -591,6 +868,11 @@ def op14_focus(page, ctx):
     expect(toggle(general, ENABLED)).to_have_attribute("aria-checked", "false")
     expect(toggle(general, ENABLED)).to_be_focused()
     expect(cooldown).to_be_disabled()
+    expect(recovery).to_be_disabled()
+    expect(recovery).to_have_attribute("aria-disabled", "true")
+    expect(low_toggle).to_be_disabled()
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_disabled()
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_be_disabled()
         expect(metric_toggle(card, metric)).to_have_attribute("aria-disabled", "true")
@@ -602,6 +884,10 @@ def op14_focus(page, ctx):
     expect(toggle(general, ENABLED)).to_be_focused()
     page.keyboard.press("Space")
     expect(toggle(general, ENABLED)).to_have_attribute("aria-checked", "true")
+    expect(recovery).to_be_enabled()
+    expect(low_toggle).to_be_enabled()
+    for label in LOW_FIELDS:
+        expect(field_input(low, label)).to_be_enabled()
     for metric in (CPU, MEMORY, DISK):
         expect(metric_toggle(card, metric)).to_be_enabled()
     expect(cooldown).to_be_enabled()
@@ -609,6 +895,11 @@ def op14_focus(page, ctx):
     expect(cooldown).to_be_focused()
     steps.append(page.evaluate(ACTIVE))
 
+    page.keyboard.press("Tab")
+    expect(recovery).to_be_focused()
+    page.keyboard.press("Space")
+    expect(recovery).to_have_attribute("aria-checked", "false")
+    expect(recovery).to_be_focused()
     page.keyboard.press("Tab")
     expect(metric_toggle(card, CPU)).to_be_focused()
     page.keyboard.press("Space")
@@ -679,10 +970,11 @@ def op15_tab_esc(page, ctx):
     expect(field_input(section(card, GENERAL), COOLDOWN)).to_have_value("30")
 
     expected = [
-        ENABLED, COOLDOWN,
+        ENABLED, COOLDOWN, RECOVERY_NOTICE,
         "CPU 경고 활성화", USAGE, LOAD, SUSTAINED, RECOVERY,
         "RAM 경고 활성화", USAGE, MIN_AVAILABLE, SUSTAINED, RECOVERY,
         "DISK 경고 활성화", USAGE, MIN_AVAILABLE, SUSTAINED, RECOVERY,
+        LOW_LOAD_ENABLED, LOW_CPU, LOW_MEMORY, LOW_DISK, LOW_SUSTAINED, LOW_COOLDOWN,
         RESTORE, RELOAD, SAVE,
     ]
     seen = []
@@ -694,7 +986,7 @@ def op15_tab_esc(page, ctx):
     outside = page.evaluate(ACTIVE)
     assert not outside["inCard"], outside
     page.wait_for_timeout(200)
-    dialog.screenshot(path=str(ctx["out"] / f"op15-tab-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    shot(page, dialog, ctx, "op15-tab")
 
     page.keyboard.press("Escape")
     expect(page.locator(".config-dialog:visible")).to_have_count(0)
@@ -710,6 +1002,14 @@ def op16_narrow_extremes(page, ctx):
     _, dialog, card = open_card(page, ctx, alerts, expand=True)
     general = section(card, GENERAL)
     expect(field_input(general, COOLDOWN)).to_have_value("1440")
+    expect(toggle(general, RECOVERY_NOTICE)).to_have_attribute("aria-checked", "true")
+    low = section(card, LOW_LOAD)
+    expect(toggle(low, LOW_LOAD_ENABLED)).to_have_attribute("aria-checked", "true")
+    expect(field_input(low, LOW_CPU)).to_have_value("100")
+    expect(field_input(low, LOW_MEMORY)).to_have_value("100")
+    expect(field_input(low, LOW_DISK)).to_have_value("100")
+    expect(field_input(low, LOW_SUSTAINED)).to_have_value("3600")
+    expect(field_input(low, LOW_COOLDOWN)).to_have_value("1440")
     expect(metric_input(card, CPU, USAGE)).to_have_value("100")
     expect(metric_input(card, CPU, LOAD)).to_have_value("12.5")
     expect(metric_input(card, CPU, SUSTAINED)).to_have_value("3600")
@@ -745,7 +1045,7 @@ def op18_resize(page, ctx):
         expect(target).to_have_value("200")
         scroll.append(detail.evaluate("element => element.scrollTop"))
         seen.append(assert_layout(page, card))
-        dialog.screenshot(path=str(ctx["out"] / f"op18-resize-{width}-{ctx['theme']}.png"), animations="disabled")
+        shot(page, dialog, ctx, "op18-resize", width)
     assert all(value > 0 for value in scroll), ("스크롤 위치가 처음으로 돌아감", scroll)
     assert abs(scroll[-1] - before) <= 8, ("되돌린 뒤 스크롤 위치", scroll)
     note(ctx, widths=seen, scrollTop=scroll, focus=page.evaluate(ACTIVE))
@@ -765,6 +1065,11 @@ def scenario(probe):
         ('[data-testid="node-resource-alerts-actions"] button[type="submit"]',
          "공용 Button 기본 변형의 기존 대비"),
         (".config-dialog > div > div > p", "설정창 아래 안내 글자색"),
+        (".config-save-state", "설정창 아래 상태 안내 글자색(밝은 테마)"),
+        (".config-detail-heading p", "설정창 항목 설명 글자색(밝은 테마)"),
+        ('[data-testid="node-resource-alerts-header"] button[aria-expanded] span',
+         "기존 공용 NodeCardHeader 펼침 글리프의 대비(밝은 테마)"),
+        ('[data-testid="node-card"] .w-5.h-5.rounded-full', "기존 노드 목록 아바타 글자색(밝은 테마)"),
         ('[data-testid="claude-central-pool-card"] button[aria-expanded] span', "기존 중앙 풀 카드 머리 펼침 글리프의 대비"),
         ('[data-testid="node-card"] button[aria-expanded] span', "기존 노드 카드 머리 펼침 글리프의 대비"),
     )) + (
@@ -784,8 +1089,9 @@ def scenario(probe):
     state("flow2-loading-delayed", flow2_loading_delayed, [1440, 360])
     state("op17-error-retry", op17_error_retry, [1440, 360], refused)
     state("flow3-conflict-reload", flow3_conflict_reload, [1440, 360], refused)
-    state("flow4-validation", flow4_validation, [1440, 360])
+    state("flow4-validation", flow4_validation, [1440, 360], refused)
     state("flow6-global-disabled", flow6_global_disabled, [1440, 360])
+    state("flow7-lowload-disabled", flow7_lowload_disabled, [1440, 360])
     state("op14-focus", op14_focus, [1440, 360], refused)
     state("op15-tab-esc", op15_tab_esc, [1440, 360], closed)
     state("op16-narrow-extremes", op16_narrow_extremes)
