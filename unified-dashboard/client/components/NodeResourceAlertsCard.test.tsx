@@ -388,7 +388,7 @@ it("기본값 복원을 누르면 편집한 초안을 기본값으로 되돌린�
 });
 
 const LOW = "저부하 자동 재개 트리거";
-const LOW_FIELDS = ["CPU 저부하 기준(%)", "RAM 저부하 기준(%)", "DISK 저부하 기준(%)", "저부하 지속 시간(초)", "저부하 쿨다운(분)"];
+const LOW_FIELDS = ["CPU 저부하 기준(%)", "RAM 저부하 기준(%)", "DISK 저부하 기준(%)", "연속 지속 시간(초)", "쿨다운(분)"];
 
 it("recovery와 lowLoad가 없는 구버전 응답도 기본값으로 채워 보여 준다", async () => {
   const legacy = { enabled: defaults.enabled, cooldownSeconds: defaults.cooldownSeconds, cpu: defaults.cpu, memory: defaults.memory, disk: defaults.disk };
@@ -398,12 +398,15 @@ it("recovery와 lowLoad가 없는 구버전 응답도 기본값으로 채워 보
   await settle();
   expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("true");
   const low = section(LOW);
-  expect(switchIn(low, "저부하 트리거 활성화").getAttribute("aria-checked")).toBe("true");
+  const lowRows = [...low.querySelectorAll('[data-testid="config-field-row"]')];
+  const expectedRows = ["트리거 활성화", "CPU 저부하 기준(%)", "RAM 저부하 기준(%)", "DISK 저부하 기준(%)", "연속 지속 시간(초)", "쿨다운(분)"].map((label) => [label, label]);
+  expect(lowRows.map((row) => [row.querySelector("label, span")?.textContent, row.querySelector('button[role="switch"], input')?.getAttribute("aria-label")])).toEqual(expectedRows);
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("true");
   expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("35");
   expect(inputIn(low, "RAM 저부하 기준(%)").value).toBe("70");
   expect(inputIn(low, "DISK 저부하 기준(%)").value).toBe("80");
-  expect(inputIn(low, "저부하 지속 시간(초)").value).toBe("300");
-  expect(inputIn(low, "저부하 쿨다운(분)").value).toBe("30");
+  expect(inputIn(low, "연속 지속 시간(초)").value).toBe("300");
+  expect(inputIn(low, "쿨다운(분)").value).toBe("30");
   expect(buttonByText("저장").getAttribute("aria-disabled")).toBe("true");
 });
 
@@ -418,7 +421,7 @@ it("자원 회복 스위치와 저부하 값을 저장하면 PUT 본문에 recov
   flushSync(() => switchIn(section("기본 설정"), "자원 회복 알림 활성화").click());
   const low = section(LOW);
   typeIntoSync(inputIn(low, "CPU 저부하 기준(%)"), "40");
-  typeIntoSync(inputIn(low, "저부하 쿨다운(분)"), "20");
+  typeIntoSync(inputIn(low, "쿨다운(분)"), "20");
   flushSync(() => buttonByText("저장").click());
   await settle();
   const write = fetcher.mock.calls.find(([, init]) => init?.method === "PUT")!;
@@ -439,7 +442,7 @@ it("저부하 트리거를 끄면 하위 입력을, 전체 활성화를 끄면 �
   expand();
   await settle();
   const low = section(LOW);
-  const lowToggle = switchIn(low, "저부하 트리거 활성화");
+  const lowToggle = switchIn(low, "트리거 활성화");
   flushSync(() => lowToggle.click());
   expect(lowToggle.getAttribute("aria-checked")).toBe("false");
   for (const label of LOW_FIELDS) expect(inputIn(low, label).disabled).toBe(true);
@@ -468,18 +471,18 @@ it("저부하 범위 오류를 클라이언트와 서버 422 경로로 안내하
   const low = section(LOW);
   expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("false");
   expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("55");
-  expect(switchIn(low, "저부하 트리거 활성화").getAttribute("aria-checked")).toBe("false");
-  flushSync(() => switchIn(low, "저부하 트리거 활성화").click());
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("false");
+  flushSync(() => switchIn(low, "트리거 활성화").click());
   typeIntoSync(inputIn(low, "RAM 저부하 기준(%)"), "101");
-  typeIntoSync(inputIn(low, "저부하 지속 시간(초)"), "1.5");
+  typeIntoSync(inputIn(low, "연속 지속 시간(초)"), "1.5");
   flushSync(() => buttonByText("저장").click());
   await settle();
   expect(alertText()).toContain("저부하 자동 재개 트리거의 RAM 저부하 기준(%) 값은 1~100 사이로 입력해 주세요.");
-  expect(alertText()).toContain("저부하 자동 재개 트리거의 저부하 지속 시간(초) 값은 0~3600 사이의 정수로 입력해 주세요.");
+  expect(alertText()).toContain("저부하 자동 재개 트리거의 연속 지속 시간(초) 값은 0~3600 사이의 정수로 입력해 주세요.");
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
 
   typeIntoSync(inputIn(low, "RAM 저부하 기준(%)"), "70");
-  typeIntoSync(inputIn(low, "저부하 지속 시간(초)"), "300");
+  typeIntoSync(inputIn(low, "연속 지속 시간(초)"), "300");
   flushSync(() => buttonByText("저장").click());
   await settle();
   expect(alertText()).toBe("저부하 자동 재개 트리거의 CPU 저부하 기준(%) 값은 1~100 사이로 입력해 주세요.");
@@ -488,10 +491,10 @@ it("저부하 범위 오류를 클라이언트와 서버 422 경로로 안내하
 
   flushSync(() => buttonByText("기본값 복원").click());
   expect(switchIn(section("기본 설정"), "자원 회복 알림 활성화").getAttribute("aria-checked")).toBe("true");
-  expect(switchIn(low, "저부하 트리거 활성화").getAttribute("aria-checked")).toBe("true");
+  expect(switchIn(low, "트리거 활성화").getAttribute("aria-checked")).toBe("true");
   expect(inputIn(low, "CPU 저부하 기준(%)").value).toBe("35");
   expect(inputIn(low, "RAM 저부하 기준(%)").value).toBe("70");
   expect(inputIn(low, "DISK 저부하 기준(%)").value).toBe("80");
-  expect(inputIn(low, "저부하 지속 시간(초)").value).toBe("300");
-  expect(inputIn(low, "저부하 쿨다운(분)").value).toBe("30");
+  expect(inputIn(low, "연속 지속 시간(초)").value).toBe("300");
+  expect(inputIn(low, "쿨다운(분)").value).toBe("30");
 });
