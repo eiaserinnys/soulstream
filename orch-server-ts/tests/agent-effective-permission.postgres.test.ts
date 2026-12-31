@@ -330,7 +330,8 @@ it("rereads a session row once when the first read is empty", async () => {
       VALUES ('admin@reread.test',true) RETURNING id`;
     await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${admin!.id})`;
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
-      SELECT id,'agent_profile',principal_id FROM agent_profiles WHERE agent_id='agent'`;
+      SELECT r.id,'agent_profile',p.principal_id FROM roles r, agent_profiles p
+      WHERE r.system_key='admin' AND p.agent_id='agent'`;
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id) VALUES
       ('parent','agent',${admin!.id},NULL),('child','agent',${admin!.id},'parent')`;
     let missed = false;
@@ -360,7 +361,8 @@ it("stays restricted when a lineage session is really missing", async () => {
       VALUES ('admin@missing.test',true) RETURNING id`;
     await sql`INSERT INTO agent_profiles(agent_id,name,owner_user_id) VALUES ('agent','Agent',${admin!.id})`;
     await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
-      SELECT id,'agent_profile',principal_id FROM agent_profiles WHERE agent_id='agent'`;
+      SELECT r.id,'agent_profile',p.principal_id FROM roles r, agent_profiles p
+      WHERE r.system_key='admin' AND p.agent_id='agent'`;
     await sql`INSERT INTO folders(id,name) VALUES ('A','A'),('B','B')`;
     await sql`INSERT INTO sessions(session_id,agent_id,created_by_user_id,caller_session_id) VALUES
       ('child','agent',${admin!.id},'gone')`;
