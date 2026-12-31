@@ -1139,6 +1139,75 @@ describe("Phase 2 automation REST API", () => {
     await app.close();
   });
 
+  it("simulates guard user exemption for transition attempts without exempting publish gates", async () => {
+    const { app, state } = createHarness();
+    await app.ready();
+    seedFolder(state, "folder-1");
+    seedRule(state, { ruleId: "rule-review-guard", name: "Review Guard", definition: buildRequireReviewPass() });
+    seedRule(state, { ruleId: "rule-publish-gate", name: "Publish Gate", definition: buildPublishGate() });
+    const transitionFacts = {
+      "event.toStatus": "review",
+      "card.hasUnpassedCommits": true,
+      "card.ownerAcceptedAsIs": false,
+    };
+    const simulate = (payload: Record<string, unknown>) => app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload,
+    });
+    const reviewResult = async (payload: Record<string, unknown>) => {
+      const response = await simulate(payload);
+      expect(response.statusCode).toBe(200);
+      const results = response.json().results as Array<Record<string, unknown>>;
+      return results.find((entry) => entry.ruleId === "rule-review-guard");
+    };
+
+    expect(await reviewResult({
+      folderId: "folder-1",
+      eventType: "card.transition_attempted",
+      actorKind: "user",
+      facts: transitionFacts,
+    })).toMatchObject({
+      decision: "allow",
+      guidance: null,
+      safety: { suppressReason: "user_exempt" },
+    });
+    expect(await reviewResult({
+      folderId: "folder-1",
+      eventType: "card.transition_attempted",
+      facts: { ...transitionFacts, "actor.kind": "user" },
+    })).toMatchObject({
+      decision: "allow",
+      guidance: null,
+      safety: { suppressReason: "user_exempt" },
+    });
+    expect(await reviewResult({
+      folderId: "folder-1",
+      eventType: "card.transition_attempted",
+      actorKind: "agent",
+      facts: transitionFacts,
+    })).toMatchObject({ decision: "deny", guidance: expect.stringContaining("검수") });
+
+    const publishResponse = await simulate({
+      folderId: "folder-1",
+      eventType: "publish.gate_evaluated",
+      actorKind: "user",
+      facts: {
+        "card.publishReviewVerdict": "fail",
+        "card.hasStandingPublishApproval": false,
+        "event.overrideKind": null,
+      },
+    });
+    expect(publishResponse.statusCode).toBe(200);
+    const publishResults = publishResponse.json().results as Array<Record<string, unknown>>;
+    expect(publishResults.find((entry) => entry.ruleId === "rule-publish-gate")).toMatchObject({
+      decision: "deny",
+      guidance: expect.stringContaining("게시"),
+    });
+    await app.close();
+  });
+
   it("builds the folder process view with default and custom stages", async () => {
     const { app, state } = createHarness();
     await app.ready();

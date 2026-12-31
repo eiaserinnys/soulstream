@@ -155,6 +155,32 @@ export async function executeAutomationRun(input: {
   }
 }
 
+async function recordLibrarianRunTx(
+  tx: Sql,
+  rule: RuleRow | undefined,
+  run: RunRow,
+  result: "started" | "unknown" | "failed",
+  nowMs: number,
+): Promise<void> {
+  if (!rule || rule.preset_id !== "librarian@1") return;
+  const [existing] = await tx<{ value: { regular_at?: string; extra_at?: string } }[]>`
+    SELECT value FROM system_settings WHERE setting_key='librarian_run' FOR UPDATE`;
+  const previous = existing?.value ?? {};
+  const at = new Date(nowMs).toISOString();
+  const regular = run.trigger_id === "regular";
+  const next = {
+    ...previous,
+    last_run_at: at,
+    last_result: result,
+    reason: null,
+    regular_at: regular ? at : previous.regular_at,
+    extra_at: regular ? previous.extra_at : at,
+  };
+  await tx`INSERT INTO system_settings(setting_key,value,updated_by)
+    VALUES ('librarian_run',${tx.json(next as never)},'system')
+    ON CONFLICT(setting_key) DO UPDATE SET value=EXCLUDED.value,version=system_settings.version+1,updated_at=now()`;
+}
+
 async function completeIntervention(
   prepared: PreparedIntervention,
   input: { sql: Sql; run: RunRow; now: () => number; sendIntervention?: InterventionSender },
@@ -178,10 +204,12 @@ async function completeIntervention(
       if (rule && rule.consecutive_failures > 0) {
         await repo.updateRule(tx, rule.rule_id, rule.version, { consecutiveFailures: 0, lastError: null });
       }
+      await recordLibrarianRunTx(tx, rule, run, "started", input.now());
     });
     return;
   }
-  const message = response && interventionResponseUnknown(response)
+  const unknown = Boolean(response && interventionResponseUnknown(response));
+  const message = unknown
     ? "Session intervention delivery verdict unknown"
     : "Session intervention delivery failed";
   const executeAfter = new Date(input.now() + interventionBackoffMs(run.attempts));
@@ -199,5 +227,6 @@ async function completeIntervention(
     } else {
       await repo.updateRule(tx, rule.rule_id, rule.version, { consecutiveFailures: failures, lastError: message });
     }
+    await recordLibrarianRunTx(tx, rule, run, unknown ? "unknown" : "failed", input.now());
   });
 }

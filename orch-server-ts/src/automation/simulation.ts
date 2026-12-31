@@ -126,7 +126,13 @@ function simulateRule(
   rule: SimulationRule,
   eventType: string,
   baseFacts: Record<string, unknown>,
-  options: { killSwitchActive: boolean; hop: number; maxHop: number; requireTriggerMatch: boolean },
+  options: {
+    killSwitchActive: boolean;
+    hop: number;
+    maxHop: number;
+    requireTriggerMatch: boolean;
+    actorKind?: string;
+  },
 ) {
   const triggers = listDefinitionTriggers(rule.definition);
   const trigger = triggers.find((candidate) => triggerMatchesEvent(candidate, eventType)) ?? null;
@@ -139,12 +145,18 @@ function simulateRule(
   const action = rule.definition.then[0];
   const plane = rule.plane;
   const guardProtected = plane === "guard";
+  const userExempt = plane === "guard"
+    && eventType === "card.transition_attempted"
+    && options.actorKind === "user";
   let decision: SimulationDecision;
   let suppressReason: string | null = null;
   if (!rule.enabled) {
     decision = "disabled";
   } else if (rule.healthState === "tripped") {
     decision = "tripped";
+  } else if (userExempt) {
+    decision = "allow";
+    suppressReason = "user_exempt";
   } else if (!matched) {
     decision = "no_match";
   } else if (plane === "guard") {
@@ -178,7 +190,7 @@ function simulateRule(
       suppressReason,
     },
     plannedAction: action,
-    guidance: action.type === "deny" ? action.guidance : null,
+    guidance: action.type === "deny" && !userExempt ? action.guidance : null,
   };
 }
 
@@ -198,8 +210,14 @@ export async function simulateAutomationEvent(
     const derived = await cardSimulationFacts(sql, body.cardId, body.actorKind);
     baseFacts = { ...derived, ...baseFacts };
   }
+  if (body.actorKind !== undefined && baseFacts["actor.kind"] === undefined) {
+    baseFacts["actor.kind"] = body.actorKind;
+  }
+  const actorKind = typeof baseFacts["actor.kind"] === "string"
+    ? baseFacts["actor.kind"] as string
+    : body.actorKind;
 
-  const options = { killSwitchActive: killActive, hop, maxHop, requireTriggerMatch: true };
+  const options = { killSwitchActive: killActive, hop, maxHop, requireTriggerMatch: true, actorKind };
   let results: Array<Record<string, unknown> | null>;
   if (body.definition !== undefined) {
     const parsed = validateRuleDefinition(body.definition);

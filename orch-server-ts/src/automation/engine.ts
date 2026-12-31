@@ -188,7 +188,6 @@ export class AutomationEngine {
     if (event.event_type === "automation.run_suppressed") return;
     if (RESET_EVENTS.has(event.event_type)) {
       await resetCardStateTx(tx, event);
-      return;
     }
     const rules = await this.activeRulesForEvent(tx, event);
     if (rules.length === 0) return;

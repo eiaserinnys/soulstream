@@ -232,8 +232,27 @@ export async function evaluateLibrarianSchedule(
   };
 }
 
+async function hasActiveLiveLibrarianRule(sql: LivePostgresSql): Promise<boolean> {
+  try {
+    const [row] = await sql<{ active: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM automation_rules r
+        JOIN automation_revisions rev ON rev.revision_id=r.active_revision_id
+        WHERE r.plane='automation' AND r.enabled=TRUE AND r.archived_at IS NULL
+          AND r.health_state='healthy' AND r.preset_id='librarian@1'
+          AND r.active_revision_id IS NOT NULL
+          AND COALESCE(rev.definition->>'mode', 'live')='live'
+      ) AS active`;
+    return row?.active === true;
+  } catch (error) {
+    if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "42P01") return false;
+    throw error;
+  }
+}
+
 export async function tickLibrarian(options: LibrarianOptions, now = Date.now()) {
   const sql = await options.sql();
+  if (await hasActiveLiveLibrarianRule(sql)) return;
   const evaluation = await evaluateLibrarianSchedule(sql, options, now);
   if (evaluation.phase === "skip") return;
   const { settings, version, runVersion, target } = evaluation;
