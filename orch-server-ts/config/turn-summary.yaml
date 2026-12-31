@@ -34,7 +34,7 @@ story_completed_fold_max_summaries: 40
 story_completion_grace_ms: 1800000
 story_completion_min_summaries: 5
 story_completion_sweep_interval_ms: 60000
-story_narrative_max_chars: 1500
+story_narrative_max_chars: 2000
 story_timeout_ms: 90000
 fallback_timeout_ms: 90000
 story_fold_failure_cooldown_ms: 900000

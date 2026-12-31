@@ -24,6 +24,7 @@ import {
   parseSessionStoryOutput,
   type SessionStoryOutput,
 } from "./session_story_output.js";
+import { condenseSessionStory } from "./session_story_condense.js";
 export { markerOrderStats } from "./session_story_output.js";
 
 const STORY_OUTPUT_SCHEMA = {
@@ -319,17 +320,26 @@ export class SessionStoryFoldService {
       this.setFailureCooldown(input.sessionId, input.config);
       return null;
     }
+    const condensed = await condenseSessionStory({
+      generator: this.deps.generator,
+      output: generated.output,
+      config: input.config,
+      sessionId: input.sessionId,
+      foldKind: input.foldKind,
+      logger: this.deps.logger,
+    });
+    const narrative = condensed.narrative;
     const lastSummary = input.summaries[input.summaries.length - 1];
     if (lastSummary === undefined) return null;
     observeOutputShape(
-      generated.output,
+      { narrative, highlight: generated.output.highlight },
       input.config,
       input.sessionId,
       this.deps.logger,
     );
     const stored = await input.store({
       sessionId: input.sessionId,
-      narrative: generated.output.narrative,
+      narrative,
       highlight: generated.output.highlight,
       narrativeThroughEventId: lastSummary.eventId,
       expectedVersion: input.expectedVersion,
@@ -346,7 +356,8 @@ export class SessionStoryFoldService {
       return null;
     }
     this.failureCooldownUntil.delete(input.sessionId);
-    const markerStats = markerOrderStats(generated.output.narrative);
+    const markerStats = markerOrderStats(narrative);
+    const usage = sumUsage(generated.usage, condensed.usage);
     this.deps.logger.info?.(
       {
         sessionId: input.sessionId,
@@ -356,20 +367,24 @@ export class SessionStoryFoldService {
         timeoutMs: input.config.storyTimeoutMs,
         model: generated.model,
         latencyMs: Math.max(0, this.nowMs() - input.startedAt),
-        modelLatencyMs: generated.latencyMs,
+        modelLatencyMs: generated.latencyMs + condensed.latencyMs,
         attempts: generated.attempts,
-        usage: generated.usage,
-        inputTokens: generated.usage?.input_tokens,
-        outputTokens: generated.usage?.output_tokens,
+        usage,
+        inputTokens: usage?.input_tokens,
+        outputTokens: usage?.output_tokens,
         markerCount: markerStats.markerCount,
         markerInversionPairs: markerStats.inversionPairs,
         foldedTurnCount: input.summaries.length,
         narrativeThroughEventId: lastSummary.eventId,
         foldCount: input.foldCount + 1,
+        narrativeChars: Array.from(narrative).length,
+        ...(condensed.condensedFromChars === undefined
+          ? {}
+          : { condensedFromChars: condensed.condensedFromChars }),
       },
       "Session story fold stored",
     );
-    return generated.output.narrative;
+    return narrative;
   }
 
   private async generateStructuredStory(

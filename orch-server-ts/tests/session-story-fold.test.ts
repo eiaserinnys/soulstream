@@ -87,7 +87,7 @@ describe("SessionStoryFoldService", () => {
 
       const [prompt, config] = generator.generate.mock.calls[0]!;
       expect(config.timeoutMs).toBe(90_000);
-      expect(prompt).toContain(`${CONFIG.storyInstruction}\nnarrative는 공백 포함 1500자 이내로 쓴다. 넘칠 것 같으면 오래된 턴을 더 줄여 쓴다.\n\n[기존 줄거리]`);
+      expect(prompt).toContain(`${CONFIG.storyInstruction}\nnarrative는 공백 포함 ${CONFIG.storyNarrativeMaxChars}자 안팎까지 쓴다. 넘칠 것 같으면 오래된 턴의 이미 끝난 경과부터 더 줄인다. 글자 수는 저장할 때 코드가 재어 넘치면 따로 줄이므로 직접 세지 않는다.\n그 대신 내용을 점검한다. 쓰기 전에 기존 줄거리와 새 턴 요약에서 앞으로도 지켜야 하는 조건, 금지 사항, 사용자의 결정, 아직 확정되지 않았거나 끝나지 않은 일을 골라 두고, 다 쓴 뒤 빠지거나 뜻이 바뀐 것이 없는지 한 번 확인한다.\n기존 줄거리에 적힌 일의 상태가 새 턴 요약에서 달라졌으면 옛 상태와 틀린 것으로 드러난 추정을 지우고 지금 상태 하나로 고쳐 쓴다. 결정의 번복 이력은 남긴다. 제안, 추정, 확인을 기다리는 일은 확정된 것처럼 쓰지 않고, 원문에 없는 원인이나 순서로 잇지 않는다.\n\n[기존 줄거리]`);
       expect(info).toHaveBeenCalledWith(expect.objectContaining({
         foldKind: kind, summaryCount: kind === "completed_chunk" ? 40 : 5,
         promptChars: Array.from(prompt).length, timeoutMs: 90_000,
