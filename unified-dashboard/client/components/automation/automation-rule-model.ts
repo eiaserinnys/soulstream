@@ -141,8 +141,8 @@ export function nodeResourceTriggerFor(
   const cooldown = cooldownSeconds !== undefined ? { cooldownSeconds } : {};
   if (condition === "low_load") {
     return {
-      id, type: "node_resource", condition, cpuMaxUsagePercent: 30, memoryMaxUsagePercent: 50,
-      diskMaxUsagePercent: 80, sustainedSeconds: 600, ...cooldown,
+      id, type: "node_resource", condition, cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70,
+      diskMaxUsagePercent: 80, sustainedSeconds: 300, ...cooldown,
     };
   }
   if (condition === "recovered") {
