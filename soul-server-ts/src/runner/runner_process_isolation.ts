@@ -1,3 +1,4 @@
+import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { join } from "node:path";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -190,7 +191,7 @@ export async function applyRestrictedRunnerIsolation(
     && base.claudeAccountPool?.enabled === true;
   return {
     ...base,
-    resolvedMcpServers: [...prepared.plan.sanitizedServers],
+    resolvedMcpServers: prepared.plan.sanitizedServers.filter(server => !context.task.summaryRun || isSoulstreamInternalMcpServer(server)),
     claudeAccountPool: keepClaudeAccountPool ? base.claudeAccountPool : undefined,
     childProcessEnv: buildRestrictedRunnerChildEnv({
       baseEnv: base.childProcessEnv ?? {},

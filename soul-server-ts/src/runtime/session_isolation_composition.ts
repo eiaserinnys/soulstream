@@ -1,3 +1,4 @@
+import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { defaultIsolationToolchainProbe, isolationUserNamespaceFailures } from "../runner/session_isolation_preflight.js";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -232,7 +233,8 @@ async function prepareRunnerIsolation(
     uid,
     policy: loaded.policy,
     policyDigest: executionPolicyDigest(loaded.digest, decision),
-    resolvedServers: deps.mcpConfigService.resolveMcpProfile(request.agent, decision.reason === "effective-permission")?.mcp_servers ?? [],
+    resolvedServers: (deps.mcpConfigService.resolveMcpProfile(request.agent, decision.reason === "effective-permission")?.mcp_servers ?? [])
+      .filter(server => !request.task.summaryRun || isSoulstreamInternalMcpServer(server)),
     actualInternalMcpUrl,
     ownedWorktrees: worktrees.owned,
     attachedWorktrees: worktrees.attached,

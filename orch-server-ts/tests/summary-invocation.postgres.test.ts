@@ -1,7 +1,9 @@
 import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { SessionMutationRepository } from "../src/control_plane/repositories/session_mutation_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
-import { requireTurn } from "../src/session/turn_access.js";
+import { normalizeBoardAccess, type BoardAccess } from "../src/board/board_access.js";
+import { evaluateFolders } from "../src/board/folder_policy.js";
+import { createTurnAccess, requireTurn } from "../src/session/turn_access.js";
 import Fastify, { type FastifyRequest } from "fastify";
 import { expect, it, vi } from "vitest";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
@@ -66,6 +68,19 @@ it("filters links against the invoking person's live permissions and protects au
       await expect(guard.requireSessionAccess({ sessionId, request: request("GET") })).rejects.toMatchObject({ statusCode: 403 });
       await expect(guard.requireSessionAccess({ sessionId, request: request("GET"), verifiedAccess: { restricted: false } })).resolves.toBeUndefined();
       await expect(guard.requireSessionAccess({ sessionId, request: request("POST"), verifiedAccess: { restricted: false } })).rejects.toMatchObject({ statusCode: 403 });
+      const readPosition = { ...request("PUT"), routeOptions: { url: "/api/sessions/:session_id/read-position" } } as FastifyRequest;
+      const ownerAccess = { restricted: true, policy: evaluateFolders(owner!.id, [], []) };
+      await expect(guard.requireSessionAccess({ sessionId, request: readPosition, verifiedAccess: ownerAccess })).resolves.toBeUndefined();
+      await expect(guard.requireSessionAccess({ sessionId, request: readPosition })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(guard.requireSessionAccess({ sessionId, request: readPosition, verifiedAccess: { restricted: false } })).resolves.toBeUndefined();
+      const interruptRequest = { method: "POST", headers: {}, routeOptions: { url: "/api/sessions/:session_id/interrupt" } } as FastifyRequest;
+      const interrupt = (access: BoardAccess) => createTurnAccess({
+        auth: { configuredToken: "fixture", environment: "production", nodeCredentials: null }, read: async () => reads,
+        access: { ...guard, resolveAccess: async () => normalizeBoardAccess(access) },
+      })(interruptRequest, sessionId, true);
+      await expect(interrupt(ownerAccess)).resolves.toMatchObject({ access: ownerAccess });
+      await expect(interrupt({ restricted: false })).resolves.toMatchObject({ access: { restricted: false } });
+      await expect(interrupt({ restricted: true })).rejects.toMatchObject({ statusCode: 403 });
       const list = await reads.listSessionsSummary({
         limit: 20, offset: 0, allowedFolderIds: [""], summaryViewerId: caller!.id,
       });
@@ -102,6 +117,20 @@ it("filters links against the invoking person's live permissions and protects au
     expect(await invoke("summary-agent", "Invalid output", actor, "mcp")).toEqual({
       status: 422, error: "Summary result validation failed",
     });
+    const rejected = createSummaryInvocation({ sql, profileUse: profiles, run: async () => ({
+      status: "failed", raw: null, creationRejected: true,
+    }) });
+    await expect(rejected("summary-agent", "Rejected launch", { sessionId: callingSession }, "mcp")).resolves.toMatchObject({ status: 422 });
+    const ambiguous = createSummaryInvocation({ sql, profileUse: profiles, run: async () => { throw new Error("ack unavailable"); } });
+    await expect(ambiguous("summary-agent", "Unconfirmed launch", { sessionId: callingSession }, "mcp")).resolves.toMatchObject({ status: 422 });
+    const failures = await sql`SELECT e.invoker_chain, EXISTS (
+      SELECT 1 FROM steering_launch_invokers WHERE launch_id = 'summary:' || i.id::text
+    ) AS reserved FROM summary_invocations i JOIN audit_entries e ON (e.id, e.occurred_at) = (i.audit_entry_id, i.audit_occurred_at)
+      WHERE i.request_text IN ('Rejected launch', 'Unconfirmed launch') ORDER BY e.id`;
+    expect(failures).toEqual([
+      { invoker_chain: [expect.objectContaining({ sessionId: callingSession })], reserved: false },
+      { invoker_chain: [expect.objectContaining({ sessionId: callingSession })], reserved: true },
+    ]);
     await sql`UPDATE users SET disabled = true WHERE id = ${owner!.id}`;
     expect(await invoke("summary-agent", "Disabled", actor, "web")).toMatchObject({ status: 403 });
     await sql`UPDATE users SET disabled = false WHERE id = ${owner!.id}`;
@@ -117,7 +146,7 @@ it("filters links against the invoking person's live permissions and protects au
       FROM audit_entries e LEFT JOIN summary_invocations i
         ON (i.audit_entry_id, i.audit_occurred_at) = (e.id, e.occurred_at)
       WHERE action = 'summary.invoke' ORDER BY e.id`;
-    expect(audit.map(row => row.result)).toEqual(["allowed", "allowed", "failed", "failed", "failed", "failed", "failed"]);
+    expect(audit.map(row => row.result)).toEqual(["allowed", "allowed", "failed", "failed", "failed", "failed", "failed", "failed", "failed"]);
     expect(audit[1]?.caller_user_id).toBeNull();
     expect(audit[2]?.raw_result).toBe("Raw confidential prose");
     const raw = (id: string) => app.inject({
@@ -127,6 +156,10 @@ it("filters links against the invoking person's live permissions and protects au
     expect((await raw(caller!.id)).statusCode).toBe(404);
     expect((await raw(admin!.id)).json().raw_result).toBe("Raw confidential prose");
     expect((await raw(owner!.id)).json().raw_result).toBe("Raw confidential prose");
+    expect(await sql`SELECT result, item_kind, item_id FROM audit_entries WHERE action = 'summary.result.read' ORDER BY id`).toEqual(
+      ["refused", "allowed", "allowed"].map(result => ({ result, item_kind: "summary_invocation", item_id: audit[2]?.id })),
+    );
+    await expect(waitForSummaryTerminal(sql, "absent-session", 5, 0)).resolves.toEqual({ status: "failed", raw: null });
 
     await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
       VALUES (${role!.id}, 'user', ${caller!.id})`;
@@ -146,6 +179,7 @@ it("filters links against the invoking person's live permissions and protects au
     await started;
     expect(await queued).toEqual({ status: 504, error: "Summary response timed out" });
     expect(await sql`SELECT id FROM summary_invocations WHERE id = ${lateSessionId}`).toHaveLength(0);
+    await expect(waitForSummaryTerminal(sql, lateSessionId, 5, 0)).resolves.toEqual({ status: "failed", raw: null });
     const output = JSON.stringify({ available: true, link: { kind: "folder", id: "secret-folder" } });
     await sql`UPDATE sessions SET status = 'completed', last_assistant_text = ${output} WHERE session_id = ${lateSessionId}`;
     await vi.waitFor(async () => {

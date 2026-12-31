@@ -348,7 +348,7 @@ export async function executeCreateSessionRoute(
         throw error;
       }
       if (isErrorAck(result)) {
-        return sendCreateAckError(result);
+        return { ...sendCreateAckError(result), creationRejected: true };
       }
       const agentSessionId = payload.agentSessionId;
       if (

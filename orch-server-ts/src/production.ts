@@ -1469,7 +1469,12 @@ export async function createLiveProductionApplication(
         caller_info: { source: "system", email: launch.ownerEmail },
       }, app.log,
         launch.sessionId, launch.actor, undefined, home?.id);
-      if (started.status !== 201) return { status: "failed", raw: null };
+      if (started.status !== 201) {
+        const error = started.body.error as { created?: boolean; agentSessionId?: string } | undefined;
+        const creationRejected = started.creationRejected === true || error?.created === false ||
+          (started.status >= 400 && started.status < 500 && error?.agentSessionId === undefined);
+        return { status: "failed", raw: null, creationRejected };
+      }
       return waitForSummaryTerminal(productionSql, launch.sessionId);
     },
   });

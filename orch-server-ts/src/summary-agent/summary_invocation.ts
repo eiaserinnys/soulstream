@@ -21,12 +21,14 @@ type Launch = {
   prompt: string;
 };
 
+type Execution = { status: "completed" | "failed"; raw: string | null; creationRejected?: boolean };
+
 type Options = {
   sql: SqlClient;
   profileUse: Pick<ProfileUseAccess, "resolve">;
   responseTimeoutMs?: number;
   onSettlementError?: (error: unknown) => void;
-  run: (launch: Launch) => Promise<{ status: "completed" | "failed"; raw: string | null }>;
+  run: (launch: Launch) => Promise<Execution>;
 };
 
 export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutMs = 120_000, onSettlementError = console.error }: Options) {
@@ -38,6 +40,7 @@ export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutM
     const identity = await profileUse.resolve(actor);
     audit.userId = identity.userId;
     audit.agentSessionId = identity.agentSessionId;
+    audit.invokerChain = identity.invokerChain;
     const reject = async (reason: string) => {
       await recordChange(sql as unknown as PostgresQuerySql, { ...audit, reason });
       return { status: 403 as const, error: "Summary agent unavailable" };
@@ -69,18 +72,19 @@ export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutM
       let raw: string | null = null;
       let result: Awaited<ReturnType<typeof filterSummaryResult>> = null;
       let reason = "summary_execution_failed";
+      let creationRejected = false;
       try {
         const execution = await run({
           sessionId, agentId, ownerEmail: profile.email, actor,
           prompt: "Return only a JSON object matching this result form: " + JSON.stringify(form) + "\n\nRequest:\n" + request,
         });
         raw = execution.raw;
+        creationRejected = execution.creationRejected === true;
         if (execution.status === "completed") {
           reason = "summary_validation_failed";
           let output: unknown;
           try { output = JSON.parse(raw ?? ""); } catch { /* Non-JSON output fails validation. */ }
           const permission = "sessionId" in actor ? await resolveAgentEffectivePermission(sql, actor.sessionId) : null;
-          if (permission) audit.invokerChain = permission.invokerChain;
           if (identity.userId || permission?.access.policy) {
             result = await filterSummaryResult(sql as unknown as PostgresQuerySql,
               identity.userId ?? permission?.access.policy, form, output);
@@ -103,7 +107,7 @@ export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutM
         )`;
         await tx`DELETE FROM steering_launch_invokers
           WHERE launch_kind = 'session' AND launch_id = ${summaryLaunchPrefix + sessionId}
-          AND EXISTS (SELECT 1 FROM sessions WHERE session_id = ${sessionId} AND summary_run)`;
+          AND (${creationRejected} OR EXISTS (SELECT 1 FROM sessions WHERE session_id = ${sessionId} AND summary_run))`;
       });
       return result === null
         ? { status: 422 as const, error: reason === "summary_validation_failed" ? "Summary result validation failed" : "Summary execution failed" }
@@ -122,14 +126,18 @@ export function createSummaryInvocation({ sql, profileUse, run, responseTimeoutM
   };
 }
 
-export async function waitForSummaryTerminal(sql: SqlClient, sessionId: string, pollMs = 500): ReturnType<Options["run"]> {
+export async function waitForSummaryTerminal(sql: SqlClient, sessionId: string, pollMs = 500, maxWaitMs = 30 * 60_000): ReturnType<Options["run"]> {
+  const deadline = performance.now() + maxWaitMs;
   for (;;) {
     const [row] = await sql<{ status: string; last_assistant_text: string | null }[]>`
       SELECT status, last_assistant_text FROM sessions WHERE session_id = ${sessionId} AND summary_run
     `;
-    if (row && isTerminalSessionStatus(row.status)) return {
+    if (!row) return { status: "failed", raw: null };
+    if (isTerminalSessionStatus(row.status)) return {
       status: row.status === "completed" ? "completed" : "failed", raw: row.last_assistant_text,
     };
-    await wait(pollMs, undefined, { ref: false });
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return { status: "failed", raw: row.last_assistant_text };
+    await wait(Math.min(pollMs, remaining), undefined, { ref: false });
   }
 }

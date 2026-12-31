@@ -65,13 +65,16 @@ export function createTurnAccess(options: {
       request: email ? SERVICE_CALLER : request,
       accessEmail: email ?? null,
     });
-    if (interrupt && access.restricted) {
+    if (interrupt) {
       const target = await reads.getSession(targetId, true);
       const policy = folderPolicy(access);
-      if (
-        !target || target.summary_run === true ||
-        !policy?.allows(target.folder_id, policy.userId === (target.access_user_id ?? target.created_by_user_id) ? "use" : "edit")
-      )
+      if (target?.summary_run) {
+        if (callerId || (access.restricted && (!target.agent_owner_user_id || policy?.userId !== target.agent_owner_user_id))) denied();
+        return { access, email, callerId };
+      }
+      if (access.restricted && (
+        !target || !policy?.allows(target.folder_id, policy.userId === (target.access_user_id ?? target.created_by_user_id) ? "use" : "edit")
+      ))
         denied();
     } else await requireTurn(access, reads, targetId, callerId, allowEditor);
     return { access, email, callerId };

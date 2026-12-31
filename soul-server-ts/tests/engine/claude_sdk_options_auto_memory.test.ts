@@ -105,6 +105,19 @@ it("removes built-ins and denies any tool outside the turn allow-list", async ()
   expect(await built.canUseTool!("mcp__soulstream__load_skill", {}, {} as never)).toMatchObject({ behavior: "allow" });
 });
 
+it("keeps summary runs on internal MCP even when an external server opts in to the sandbox", () => {
+  const built = build({ summaryRun: true, explicitTools: ["load_skill"],
+    internalMcpUrl: "http://localhost:1234/mcp",
+    isolation: { spec: { systemFilesOnly: true } } as ClaudeRunOptions["isolation"],
+    resolvedMcpServers: [
+      { type: "streamable_http", name: "soulstream", url: "http://localhost:1234/mcp" },
+      { type: "streamable_http", name: "external", url: "https://example.test/mcp", allow_in_sandbox: true },
+    ],
+  });
+  expect(Object.keys(built.mcpServers ?? {})).toEqual(["soulstream"]);
+  expect(built.allowedTools).toEqual(["mcp__soulstream__load_skill"]);
+});
+
 it("disables automatic attachments when explicit tools are set and keeps caller env", () => {
   const built = build({ explicitTools: ["load_skill"], env: { ATOM_API_KEY: "test" } });
   expect(built.env).toEqual({ ATOM_API_KEY: "test", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });

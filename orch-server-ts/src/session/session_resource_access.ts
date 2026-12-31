@@ -128,7 +128,9 @@ export function createSessionResourceAccessProvider(
       );
       const session = await options.repository.getSessionAccessRecord(input.sessionId);
       if (session?.summaryRun) {
-        const write = !["GET", "HEAD"].includes((input.request as FastifyRequest).method);
+        const request = input.request as FastifyRequest;
+        const readPosition = request.method === "PUT" && request.routeOptions?.url === "/api/sessions/:session_id/read-position";
+        const write = !readPosition && !["GET", "HEAD"].includes(request.method);
         if (write || !canReadSummarySession(access, session)) {
           throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Session access denied", 403);
         }

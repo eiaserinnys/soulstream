@@ -50,12 +50,12 @@ function csvCell(value: unknown): string {
 }
 
 export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, access }: AuditRouteOptions) {
-  async function recordRead(request: FastifyRequest, action: string, result: "allowed" | "failed" | "refused", userId: string | null) {
+  async function recordRead(request: FastifyRequest, action: string, result: "allowed" | "failed" | "refused", userId: string | null, itemId?: string) {
     return sql.begin(async tx => {
       await tx`SELECT ensure_audit_entries_partition(now())`;
       const [row] = await tx<{ id: string }[]>`
-        INSERT INTO audit_entries (entry_type, action, result, channel, user_id, item_kind, request_id)
-        VALUES (${result === "refused" ? "refused" : "read"}, ${action}, ${result}, 'web', ${userId}, 'audit_log', ${request.id})
+        INSERT INTO audit_entries (entry_type, action, result, channel, user_id, item_kind, item_id, request_id)
+        VALUES (${result === "refused" ? "refused" : "read"}, ${action}, ${result}, 'web', ${userId}, ${action === "summary.result.read" ? "summary_invocation" : "audit_log"}, ${itemId ?? null}, ${request.id})
         RETURNING id::text AS id
       `;
       if (!row) throw new Error("Audit entry was not recorded");
@@ -70,7 +70,10 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, 
       && Object.hasOwn(auditRouteAuthRequirements, `GET ${route}`)) {
       reply.header("Cache-Control", "no-store");
       try {
-        await recordRead(request, route?.endsWith(".csv") ? "audit.export" : "audit.read", "refused", null);
+        const summary = route === "/api/audit/summary-invocations/:invocationId";
+        const id = summary ? z.guid().safeParse((request.params as { invocationId?: string })?.invocationId) : null;
+        await recordRead(request, summary ? "summary.result.read" : route?.endsWith(".csv") ? "audit.export" : "audit.read",
+          "refused", null, id?.success ? id.data : undefined);
       } catch (error) {
         request.log.error({ err: error }, "Audit log access refusal could not be recorded");
       }
@@ -90,8 +93,11 @@ export function registerAuditRoutes(app: FastifyInstance, { sql, resolvePerson, 
       WHERE id = ${id.data}::uuid
         AND (agent_owner_user_id = ${person.id}::uuid OR ${person.isAdmin})
     `;
-    if (!row) return reply.code(404).send({ detail: "Summary invocation not found" });
-    await recordRead(request, "summary.result.read", "allowed", person.id);
+    if (!row) {
+      await recordRead(request, "summary.result.read", "refused", person.id, id.data);
+      return reply.code(404).send({ detail: "Summary invocation not found" });
+    }
+    await recordRead(request, "summary.result.read", "allowed", person.id, id.data);
     return reply.send(row);
   });
 

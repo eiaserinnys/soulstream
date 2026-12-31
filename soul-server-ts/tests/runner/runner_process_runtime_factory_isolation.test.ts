@@ -195,6 +195,19 @@ function makeFactory(options: {
 }
 
 describe("runner process factory restricted wiring", () => {
+  it("keeps only internal MCP sources for a summary runner after isolation preparation", async () => {
+    const prepared = makePrepared();
+    const internal = { type: "streamable_http" as const, name: "soulstream", url: "http://localhost:4308/mcp" };
+    const external = { type: "streamable_http" as const, name: "external", url: "https://example.test/mcp", allow_in_sandbox: true };
+    const prepare = vi.fn(async () => ({ ...prepared,
+      plan: { ...prepared.plan, sanitizedServers: [internal, external] },
+    }));
+    const { runtime, spawn } = makeFactory({
+      task: makeTask({ summaryRun: true, explicitTools: ["load_skill"] }), isolationHost: { prepare },
+    });
+    await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow("captured isolation spawn input");
+    expect(spawn.mock.calls[0]?.[0].resolvedMcpServers).toEqual([internal]);
+  });
   it("prepares once and replaces env, MCP servers and pool for a restricted turn", async () => {
     const prepared = makePrepared();
     // prepare가 실제로 mount한 집합. task.worktreeId 하나만 기록하면 안 된다.
