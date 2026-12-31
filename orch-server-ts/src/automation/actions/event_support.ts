@@ -1,4 +1,4 @@
-import type { EventRow, Sql, StateRow } from "../types.js";
+import { listDefinitionTriggers, type EventRow, type RuleDefinition, type Sql, type StateRow } from "../types.js";
 import { buildCardSubjectKey, normalizeUnitKey, parseCardSubjectKey } from "../subject.js";
 import { listCardHeads, listReviewVerdicts, readCardAutomationExtras } from "../verdicts.js";
 import { buildGuardFacts, selectGuardHead } from "../guard_engine.js";
@@ -133,8 +133,24 @@ export async function resetCardStateTx(tx: Sql, event: EventRow): Promise<void> 
       FOR UPDATE OF s`;
   } else if (event.event_type === "card.review_passed") {
     const subjectKey = buildCardSubjectKey(cardId, unitKey);
-    rows = await tx<StateRow[]>`
+    const candidates = await tx<StateRow[]>`
       SELECT * FROM automation_state WHERE subject_key=${subjectKey} FOR UPDATE`;
+    const ruleIds = [...new Set(candidates.map((row) => row.rule_id))];
+    const definitions = new Map<string, RuleDefinition | null>();
+    if (ruleIds.length > 0) {
+      const ruleRows = await tx<{ rule_id: string; definition: RuleDefinition | null }[]>`
+        SELECT r.rule_id, rev.definition FROM automation_rules r
+        LEFT JOIN automation_revisions rev ON rev.revision_id=r.active_revision_id
+        WHERE r.rule_id = ANY(${tx.array(ruleIds)}::text[])`;
+      for (const row of ruleRows) definitions.set(row.rule_id, row.definition ?? null);
+    }
+    rows = candidates.filter((row) => {
+      const definition = definitions.get(row.rule_id);
+      return !definition
+        || !listDefinitionTriggers(definition).some(
+          (trigger) => trigger.type !== "interval" && trigger.event === "card.review_passed",
+        );
+    });
   } else {
     rows = await tx<StateRow[]>`
       SELECT * FROM automation_state

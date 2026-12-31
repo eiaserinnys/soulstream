@@ -72,13 +72,23 @@ export function buildLibrarianShadowResultRef(input: {
     extraAt: input.evaluation.extraAt,
     hasPendingReply: input.evaluation.hasPendingReply,
   };
-  const pairs: [string, unknown, unknown][] = [
-    ["triggerId", input.automationDecision.triggerId, legacyDecision.triggerKind],
-    ["wouldFire", input.automationDecision.wouldFire, legacyDecision.wouldFire],
-    ["reason", input.automationDecision.reason, legacyDecision.reason],
-    ["targetSessionId", input.automationDecision.targetSessionId, legacyDecision.sessionId],
-    ["nextRunAt", input.automationDecision.nextRunAt, legacyDecision.nextRunAt],
-  ];
+  const unconfigured = !input.automationDecision.wouldFire
+    && !legacyDecision.wouldFire
+    && legacyDecision.sessionId === null
+    && legacyDecision.reason === "not_configured"
+    && input.automationDecision.targetSessionId === null;
+  const pairs: [string, unknown, unknown][] = unconfigured
+    ? [
+      ["wouldFire", input.automationDecision.wouldFire, legacyDecision.wouldFire],
+      ["targetSessionId", input.automationDecision.targetSessionId, legacyDecision.sessionId],
+    ]
+    : [
+      ["triggerId", input.automationDecision.triggerId, legacyDecision.triggerKind],
+      ["wouldFire", input.automationDecision.wouldFire, legacyDecision.wouldFire],
+      ["reason", input.automationDecision.reason, legacyDecision.reason],
+      ["targetSessionId", input.automationDecision.targetSessionId, legacyDecision.sessionId],
+      ["nextRunAt", input.automationDecision.nextRunAt, legacyDecision.nextRunAt],
+    ];
   const mismatchFields = pairs.filter(([, left, right]) => left !== right).map(([key]) => key);
   return {
     mode: "shadow",

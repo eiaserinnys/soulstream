@@ -14,6 +14,7 @@ import {
   tickLibrarian,
   type LibrarianOptions,
 } from "../../src/librarian/librarian.js";
+import { listShadowComparisons } from "../../src/automation/run_service.js";
 
 const FOLDER = "sched-folder";
 const TRIAGE = "triage-agent";
@@ -512,6 +513,66 @@ describe("automation scheduler, coalescing and librarian shadow", () => {
     expect(sendIntervention).not.toHaveBeenCalled();
     expect(await h.sql`SELECT 1 FROM session_deliveries`).toHaveLength(0);
     expect(await h.sql`SELECT 1 FROM system_settings WHERE setting_key='librarian_run'`).toHaveLength(0);
+  });
+
+  it("suppresses tickLibrarian while a live librarian@1 rule is active and records librarian_run", async () => {
+    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES ('librarian',${h.sql.json({ session_id: "pas", interval_days: 30, card_limit: 50 })},'admin')`;
+    const { ruleId } = await createRule(buildLibrarian({ mode: "live", intervalDays: 30, cardLimit: 50 }), {
+      scopeKind: "system",
+      presetId: "librarian@1",
+      presetVersion: 1,
+    });
+    currentNow = T0;
+    await tickLibrarian(librarianOptions, T0);
+    expect(librarianSend).not.toHaveBeenCalled();
+    expect(await h.sql`SELECT 1 FROM system_settings WHERE setting_key='librarian_run'`).toHaveLength(0);
+
+    await makeEngine().tick();
+    const runs = await ruleRuns(ruleId);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ state: "completed" });
+    expect(sendIntervention).toHaveBeenCalledTimes(1);
+    expect(sendIntervention.mock.calls[0]![0]).toMatchObject({ agentSessionId: "pas" });
+    const [librarianRun] = await h.sql<{ value: Record<string, unknown> }[]>`
+      SELECT value FROM system_settings WHERE setting_key='librarian_run'`;
+    expect(librarianRun?.value).toMatchObject({
+      last_run_at: new Date(T0).toISOString(),
+      regular_at: new Date(T0).toISOString(),
+      last_result: "started",
+      reason: null,
+    });
+  });
+
+  it("matches librarian@1 shadow comparisons when the librarian is not configured", async () => {
+    const { ruleId } = await createRule(buildLibrarian({ mode: "shadow", intervalDays: 30, cardLimit: 50 }), {
+      scopeKind: "system",
+      presetId: "librarian@1",
+      presetVersion: 1,
+    });
+    currentNow = T0;
+    await makeEngine().tick();
+    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES ('librarian',${h.sql.json({ session_id: null, interval_days: 30, card_limit: 50 })},'admin')`;
+    currentNow = T0 + 30 * 86400000;
+    await makeEngine().tick();
+
+    const runs = await ruleRuns(ruleId);
+    expect(runs).toHaveLength(2);
+    for (const run of runs) {
+      expect(run).toMatchObject({ state: "suppressed", suppress_reason: "shadow" });
+      expect(run.result_ref).toMatchObject({
+        mode: "shadow",
+        presetId: "librarian@1",
+        matched: true,
+        mismatchFields: [],
+      });
+    }
+    const summary = await listShadowComparisons(
+      { sql: h.sql as never, identity: { email: "admin@example.test" }, channel: "system" },
+      { ruleId },
+    );
+    expect(summary.summary).toMatchObject({ total: 2, matched: 2, mismatched: 0 });
   });
 
   it("records non-librarian shadow runs without executing side effects", async () => {

@@ -7,7 +7,7 @@ import * as repo from "../../src/automation/repository.js";
 import { emitAutomationEventTx } from "../../src/automation/outbox.js";
 import { upsertCardHead, listReviewVerdicts } from "../../src/automation/verdicts.js";
 import { AutomationEngine } from "../../src/automation/engine.js";
-import { buildThreeFailures } from "../../src/automation/presets.js";
+import { buildSpawnPublishCard, buildThreeFailures } from "../../src/automation/presets.js";
 import type { RuleDefinition, Sql } from "../../src/automation/types.js";
 
 const FOLDER = "folder-review";
@@ -347,6 +347,64 @@ describe("review loop, intervene_session and persistent turn hop isolation", () 
       { subject_key: `${sourceId}:u1`, generation: "2", attempts: [] },
       { subject_key: `${sourceId}:u2`, generation: "1", attempts: [] },
     ]);
+  });
+
+  it("resets review counter state and fires card.review_passed preset rules", async () => {
+    await seedFolder({
+      automationBindings: { triage: TRIAGE, advisor: ADVISOR, repoPusher: "pusher-agent" },
+    });
+    await insertSessions(["worker-session", "reviewer-session"]);
+    const { ruleId: reviewRuleId } = await createRule({
+      plane: "automation",
+      trigger: { id: "review", type: "event", event: "card.review_rejected" },
+      when: { fact: "review.consecutiveFailsSincePass", op: "eq", value: 99 },
+      then: [{
+        type: "intervene_session",
+        terminal: false,
+        targetBinding: "card.assignee_session",
+        messageTemplate: "x",
+        deliveryIntent: "durable_next_turn",
+      }],
+      cooldownSeconds: 0,
+      maxPerDay: 100,
+    });
+    const { ruleId: publishRuleId } = await createRule(buildSpawnPublishCard(), {
+      presetId: "spawn-publish-card@1",
+      presetVersion: 1,
+    });
+    const sourceId = await createSystemCard(FOLDER, "통과 원본");
+    await h.sql`UPDATE cards SET status='review', assignee_kind='session', assignee_session_id='worker-session',
+      version=version+1 WHERE id=${sourceId}`;
+    await upsertCardHead(h.sql as unknown as Sql, { cardId: sourceId, unitKey: "u1", headSha: "head-u1" });
+    const subjectKey = `${sourceId}:u1`;
+    await h.sql`INSERT INTO automation_state(rule_id,trigger_id,subject_key,generation,attempts,data)
+      VALUES (${reviewRuleId},'review',${subjectKey},1,'[{"at":1,"key":"r:1"}]'::jsonb,'{}'::jsonb),
+             (${publishRuleId},'review_passed',${subjectKey},1,'[]'::jsonb,'{}'::jsonb)`;
+
+    const reviewId = await createLinkedReviewCard(sourceId, "통과 검수");
+    await closeReviewCard(reviewId, "pass");
+
+    await makeEngine().tick();
+    const [reviewState] = await h.sql<{ generation: string; attempts: unknown[] }[]>`
+      SELECT generation,attempts FROM automation_state
+      WHERE rule_id=${reviewRuleId} AND subject_key=${subjectKey}`;
+    expect(reviewState).toMatchObject({ generation: "2", attempts: [] });
+    const [publishState] = await h.sql<{ generation: string; attempts: unknown[] }[]>`
+      SELECT generation,attempts FROM automation_state
+      WHERE rule_id=${publishRuleId} AND subject_key=${subjectKey}`;
+    expect(publishState).toMatchObject({ generation: "1", attempts: [] });
+    const runs = await ruleRuns(publishRuleId);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ state: "completed" });
+    const publishCardId = String(runs[0]!.result_ref?.cardId);
+    expect(publishCardId).not.toBe("undefined");
+    const [publishCard] = await h.sql<{ assignee_agent_id: string; folder_id: string }[]>`
+      SELECT assignee_agent_id,folder_id FROM cards WHERE id=${publishCardId}`;
+    expect(publishCard).toMatchObject({ assignee_agent_id: "pusher-agent", folder_id: FOLDER });
+    const links = await h.sql<{ link_type: string; to_card_id: string }[]>`
+      SELECT link_type,to_card_id FROM card_links WHERE from_card_id=${publishCardId}`;
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toEqual({ link_type: "escalation", to_card_id: sourceId });
   });
 
   it("keeps review loop state when running to review resets only the card.work_failed threshold", async () => {
