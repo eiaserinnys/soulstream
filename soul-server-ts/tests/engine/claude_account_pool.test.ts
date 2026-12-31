@@ -153,6 +153,11 @@ describe("Claude account pool without a model", () => {
       })()).rejects.toThrow();
       if (!reset) expect(events).not.toContainEqual(expect.objectContaining({ resets_at: expect.anything() }));
       expect(events).toContainEqual(expect.objectContaining({ error_code: code, ...(reset ? { resets_at: reset } : {}) }));
+      if (switching) {
+        expect(events).not.toContainEqual(expect.objectContaining({ account_input_not_sent: true }));
+      } else {
+        expect(events).toContainEqual(expect.objectContaining({ account_input_not_sent: true }));
+      }
     }
     await expect(engine().compact("backend", params)).rejects.toMatchObject({ reason, error_code: code, resets_at: reset });
   });

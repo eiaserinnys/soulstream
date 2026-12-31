@@ -64,6 +64,12 @@ const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Prom
   if (path.endsWith('/requests')) {
     return requestsFail ? Response.json({ detail: 'raw server detail' }, { status: 503 }) : Response.json({ items: requestItems });
   }
+  if (path.endsWith('/requests/replay')) {
+    const { request_id } = JSON.parse(String(init?.body));
+    requestItems = requestItems.map(item => item.request_id === request_id
+      ? makeRequest({ request_id }) : item);
+    return Response.json({ request_id }, { status: 202 });
+  }
   if (path.startsWith('/api/webhooks/inbound/') && method === 'DELETE') {
     if (inboundStatus !== 200) return Response.json({ detail: 'raw server detail' }, { status: inboundStatus });
     const id = decodeURIComponent(path.split('/').pop()!);
@@ -257,11 +263,18 @@ it('shows request states, refreshes and revokes from the detail dialog', async (
     makeRequest({ request_id: 'running', status: 'processing', session: { state: 'running' } }),
     makeRequest({ request_id: 'stopped', status: 'processing', session: { state: 'stopped' } }),
     makeRequest({ request_id: 'completed', status: 'completed' }),
-    makeRequest({ request_id: 'failed', status: 'failed', session: { state: 'error' } }),
+    makeRequest({ request_id: 'failed-request', status: 'failed', session: { state: 'error' }, last_error: 'Execution admission failed', can_replay: true }),
   ];
   await render();
   await clickRow('수집 웹훅');
   for (const text of ['접수됨', '처리 중', '마감 없이 멈춤', '완료', '전달 실패']) expect(document.body.textContent).toContain(text);
+  expect(document.body.textContent).toContain('failed-request');
+  expect(document.body.textContent).toContain('Execution admission failed');
+  const failedRow = [...document.querySelectorAll('.webhooks-records .owned-agents-block')]
+    .find(row => row.textContent?.includes('failed-request'));
+  await act(async () => failedRow!.querySelector<HTMLButtonElement>('button')!.click());
+  expect(calls('/api/webhooks/inbound/inbound-one/requests/replay', 'POST')).toHaveLength(1);
+  expect(document.body.textContent).not.toContain('Execution admission failed');
   expect(document.body.textContent).toContain('https://example.test/api/webhooks/inbound/one');
   const reads = calls('/api/webhooks/inbound/inbound-one/requests').length;
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"][data-open] [aria-label="새로 고침"]')!.click());

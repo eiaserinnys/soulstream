@@ -276,12 +276,23 @@ export class AutoResumeTransition {
             { err: error, sessionId: task.agentSessionId, transitionRevision },
             "execution admission failed after the running transition; restoring the previous terminal",
           );
-          await this.compensateRunningTransition(
-            task,
-            terminalSnapshot,
-            transitionRevision,
-            registrationId,
-          );
+          try {
+            await this.compensateRunningTransition(
+              task,
+              terminalSnapshot,
+              transitionRevision,
+              registrationId,
+              activation,
+            );
+          } finally {
+            if (task.executionActivation === activation) {
+              task.executionActivation = undefined;
+              // The running projection already applied. If restoring the
+              // terminal failed, let the next delivery evaluate ownership
+              // instead of waiting on this rejected startup forever.
+              if (task.status === "initializing") task.status = "running";
+            }
+          }
         });
       }
       await options.afterRunningTransition?.();
@@ -327,13 +338,13 @@ export class AutoResumeTransition {
       onResume(task, activation);
       return { autoResumed: true };
     } catch (error) {
+      await activation.reject(error);
       if (task.executionActivation === activation) {
         task.executionActivation = undefined;
-      }
-      await activation.reject(error);
-      if (task.status === "initializing") {
-        task.status = originalStatus;
-        task.terminalEventId = originalTerminalEventId;
+        if (task.status === "initializing") {
+          task.status = originalStatus;
+          task.terminalEventId = originalTerminalEventId;
+        }
       }
       try {
         await activation.promise;
@@ -433,6 +444,7 @@ export class AutoResumeTransition {
     snapshot: TerminalResumeSnapshot,
     transitionRevision: number,
     registrationId: string | null,
+    activation: ExecutionActivation,
   ): Promise<void> {
     const persistence = this.deps.persistence;
     if (!persistence) {
@@ -479,6 +491,9 @@ export class AutoResumeTransition {
       );
     }
     if (!application.applied) {
+      if (task.executionActivation === activation) {
+        applyCanonicalSessionProjection(task, application.canonicalSession);
+      }
       // 이 시도를 그만둔다. 다시 올릴 보정은 없다.
       throw new NodeResponseRejectedError(
         await this.settle(
@@ -490,12 +505,12 @@ export class AutoResumeTransition {
         `running transition compensation rejected for ${task.agentSessionId}`,
       );
     }
+    if (task.executionActivation !== activation) return;
     applyCanonicalSessionProjection(task, application.canonicalSession);
     task.result = snapshot.result;
     task.error = snapshot.error;
     task.pendingTerminationHint = snapshot.pendingTerminationHint;
     task.pendingTerminationDetail = snapshot.pendingTerminationDetail;
-    if (task.executionActivation) task.executionActivation = undefined;
   }
 
 }

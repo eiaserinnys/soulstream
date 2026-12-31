@@ -39,9 +39,12 @@ function makeHarness(
   interventions: InterventionMessage[] = [],
   onExplicitProofConsumed = vi.fn(),
 ) {
-  const recorder = makeDeliveryRecorder({
-    recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
-  });
+  const recorder = {
+    ...makeDeliveryRecorder({
+      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
+    }),
+    deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true),
+  };
   const consumption = new TaskDeliveryConsumption(
     recorder,
     { warn: vi.fn() } as unknown as Logger,
@@ -56,6 +59,37 @@ function makeHarness(
     onExplicitProofConsumed,
   };
 }
+
+it.each([true, false])("defers a Claude webhook only with pre-model proof (%s)", async (inputNotSent) => {
+  const intervention: InterventionMessage = {
+    text: "webhook notice",
+    user: "",
+    source: "external",
+    callerInfo: { source: "external", transport: "webhook" },
+    deliveryIntent: "human_live_steer",
+    deliveryId: "webhook-1",
+    deliveryAttemptToken: "attempt-1",
+  };
+  const { recorder, receipt } = makeHarness([intervention]);
+  const task = makeTask();
+  await receipt.observe(task, {
+    type: "error",
+    fatal: true,
+    error_code: "claude_rate_limit_stop_failure",
+    message: "account limited",
+    account_input_not_sent: inputNotSent,
+    timestamp: 1,
+  } as SSEEventPayload);
+  await receipt.settleEndedTurn(task);
+  if (inputNotSent) {
+    expect(recorder.deferWebhookBeforeTurn)
+      .toHaveBeenCalledExactlyOnceWith(intervention, "account limited", "before_model");
+    expect(recorder.recordConsumed).not.toHaveBeenCalled();
+  } else {
+    expect(recorder.deferWebhookBeforeTurn).not.toHaveBeenCalled();
+    expect(recorder.recordConsumed).toHaveBeenCalledOnce();
+  }
+});
 
 async function observeTaskOutput(
   receipt: TaskDeliveryTurnReceipt,

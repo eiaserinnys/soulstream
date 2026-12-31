@@ -93,7 +93,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--mode', choices=['after'], default='after')
     parser.add_argument('--serve', action='store_true')
-    parser.add_argument('--phase', choices=['wide', 'narrow', 'states', 'details-wide', 'details-narrow', 'keyboard-wide', 'keyboard-narrow', 'rules-wide', 'rules-narrow'], required=True)
+    parser.add_argument('--phase', choices=['wide', 'narrow', 'states', 'details-wide', 'details-narrow', 'keyboard-wide', 'keyboard-narrow', 'rules-wide', 'rules-narrow', 'replay-wide', 'replay-narrow'], required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     inputs = [Path(__file__), Path(__file__).with_name('webhooks_keyboard.py'), Path(__file__).with_name('webhooks_shared.py'),
@@ -462,7 +462,7 @@ def main():
                 expect_dialog_type(f'inbound-detail-type-{width}', value=True, meta=True)
                 detail_geom = page.evaluate("""() => { const d = [...document.querySelectorAll('[role=dialog][data-open]')].pop();
                   const rect = el => el?.getBoundingClientRect();
-                  const headRow = d.querySelector('.webhooks-records-head')?.parentElement;
+                  const headRow = d.querySelector('.owned-agents-row > .webhooks-records-head')?.parentElement;
                   const refresh = headRow?.querySelector('button');
                   const title = d.querySelector('.webhooks-record-title');
                   const meta = title?.parentElement?.querySelector('.owned-agents-meta');
@@ -890,6 +890,22 @@ def main():
                     overflow('inbound-detail-long-360')
                     close_detail()
 
+            if args.phase.startswith('replay-'):
+                width = 1440 if args.phase == 'replay-wide' else 360
+                open_tab(width)
+                open_row('n8n 메일 요약')
+                failed_row = dialog().locator('.owned-agents-block').filter(
+                    has_text='Execution admission failed and running transition compensation failed.',
+                )
+                retry = failed_row.get_by_role('button', name='다시 보내기', exact=True)
+                retry.scroll_into_view_if_needed()
+                shot(f'inbound-replay-{width}')
+                overflow(f'inbound-replay-{width}')
+                retry.click()
+                failed_row.wait_for(state='hidden')
+                wait_focus("() => document.activeElement?.getAttribute('aria-label') === '새로 고침'")
+                expect_focus(f'inbound-replay-focus-{width}', label='새로 고침')
+
             if args.phase.startswith('keyboard-'):
                 module = load_module('webhooks_keyboard', 'webhooks_keyboard.py')
                 width = 1440 if args.phase == 'keyboard-wide' else 360
@@ -924,7 +940,7 @@ def main():
     combined = {'mode': args.mode, 'fingerprint': fingerprint, 'result': 'pass' if complete and all(part['result'] == 'pass' for part in parts) else 'fail',
                 'check_count': sum(part.get('check_count', 0) for part in parts if part.get('fingerprint') == fingerprint), 'complete': complete, 'phases': parts}
     (args.output / 'report.json').write_text(json.dumps(combined, ensure_ascii=False, indent=2), encoding='utf-8')
-    overall = report['result'] if args.phase.startswith('rules-') else combined['result']
+    overall = report['result'] if args.phase.startswith(('rules-', 'replay-')) else combined['result']
     print(json.dumps({'result': overall, 'problems': problems}, ensure_ascii=False))
     return 1 if overall != 'pass' else 0
 

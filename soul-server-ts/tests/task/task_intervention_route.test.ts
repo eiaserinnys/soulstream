@@ -1528,6 +1528,42 @@ describe("TaskInterventionRoute.addIntervention", () => {
     expect(sessionNotificationPublisher.publish).not.toHaveBeenCalled();
   });
 
+  it("retries a durable delivery after rejected startup compensation", async () => {
+    const deliveryId = "91919191-9191-4919-8919-919191919192";
+    const admission = admitted(deliveryId, "human_live_steer");
+    const gate = makeDeliveryGate({ ...admission, row: { ...admission.row, source: "external" } });
+    const task = makeTask({ status: "completed", runner: undefined, terminalEventId: 7 });
+    const persistence = makeEventPersistenceTestDouble();
+    persistence.enqueueTerminalTransitionAndWaitForApplication.mockRejectedValueOnce(
+      new Error("termination marker differed"),
+    );
+    const { route } = makeSubject([task], gate, {
+      autoResumeTransition: new AutoResumeTransition({
+        logger: pino({ level: "silent" }),
+        persistence: persistence.persistence,
+      }),
+    });
+    const request = {
+      agentSessionId: task.agentSessionId,
+      text: "retry after startup recovery",
+      user: "agent",
+      deliveryId,
+      deliveryIntent: "human_live_steer" as const,
+      completionId: `message:${deliveryId}`,
+      relationKey: `delivery:${deliveryId}`,
+      source: "external",
+    };
+    await expect(route.addIntervention(request, () => {
+      throw new ExecutionAdmissionInFlightError(task.agentSessionId);
+    })).resolves.toMatchObject({ queued: true });
+
+    await expect(route.addIntervention(request, (_task, activation) => {
+      activation?.resolve();
+    })).resolves.toMatchObject({ autoResumed: true });
+    expect(task.interventionQueue.filter(message => message.deliveryId === deliveryId))
+      .toHaveLength(1);
+  });
+
   it("keeps a staged delivery queued when the deferred execution admission rejects", async () => {
     const deliveryId = "91919191-9191-4919-8919-919191919191";
     const admissionError = new Error("execution generation record rejected");

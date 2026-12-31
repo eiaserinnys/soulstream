@@ -87,6 +87,8 @@ export interface ExternalRequestStatus {
 
 /** A request of one webhook as the owner's management screen lists it. */
 export type ExternalRequestRecentItem = ExternalRequestStatus & {
+  last_error?: string;
+  can_replay?: true;
   /** Receipt creation time (ISO): when the request was admitted. */
   received_at: string;
 };
@@ -160,6 +162,8 @@ interface ExternalRequestStatusRow {
 
 interface ExternalRequestRecentRow extends ExternalRequestStatusRow {
   created_at: Date | string;
+  last_error: string | null;
+  can_replay: boolean | null;
 }
 
 interface ExternalGrantRecentSummaryRow {
@@ -397,6 +401,8 @@ export class ExternalInputService {
         receipt.filtered,
         delivery.state AS delivery_state,
         delivery.aggregate_state AS delivery_aggregate_state,
+        delivery.last_error,
+        (${unacceptedDeadLetter(this.options.sql)}) AS can_replay,
         target.status AS session_status,
         target.termination_event_id,
         COALESCE((
@@ -419,10 +425,33 @@ export class ExternalInputService {
       ORDER BY receipt.created_at DESC, receipt.request_id DESC
       LIMIT ${limit}
     `;
-    return rows.map((row) => ({
-      ...externalRequestStatus(row),
-      received_at: isoDateString(row.created_at),
-    }));
+    return rows.map((row) => {
+      const status = externalRequestStatus(row);
+      return {
+        ...status,
+        received_at: isoDateString(row.created_at),
+        ...(status.status === "failed" && row.can_replay ? { can_replay: true as const } : {}),
+        ...((status.status === "failed" || status.status === "accepted") && row.last_error
+          ? { last_error: row.last_error }
+          : {}),
+      };
+    });
+  }
+
+  async replayUnacceptedWebhook(grantId: string, requestId: string): Promise<boolean> {
+    const sql = this.options.sql;
+    const rows = await sql<{ delivery_id: string }[]>`
+      UPDATE session_deliveries AS delivery
+      SET state = 'pending', aggregate_state = 'pending', attempt_count = 0,
+          next_attempt_at = NOW(), updated_at = NOW(),
+          last_error = NULL, dead_letter_reason = NULL, dead_lettered_at = NULL
+      FROM external_input_receipts AS receipt
+      WHERE receipt.grant_id = ${grantId}::uuid AND receipt.request_id = ${requestId}
+        AND receipt.filtered = FALSE AND delivery.delivery_id = receipt.delivery_id
+        AND ${unacceptedDeadLetter(sql)}
+      RETURNING delivery.delivery_id
+    `;
+    return rows.length === 1;
   }
 
   /**
@@ -609,6 +638,25 @@ function externalInterventionBody(
     created_at: createdAt,
     context_items: [externalSenderContextItem(grant, requestId, materialBody)],
   };
+}
+
+/** Any local acceptance or runner evidence requires reconciliation before replay. */
+function unacceptedDeadLetter(sql: ExternalInputServiceOptions["sql"]) {
+  return sql`
+    delivery.state = 'uncertain' AND delivery.aggregate_state = 'dead_letter'
+    AND delivery.attempt_token IS NULL
+    AND delivery.target_receipt_id IS NULL AND delivery.queued_at IS NULL
+    AND delivery.dispatching_at IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM session_delivery_attempts AS attempt
+      WHERE attempt.delivery_id = delivery.delivery_id
+        AND (attempt.outcome = 'accepted' OR attempt.target_receipt_id IS NOT NULL)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM external_replies AS reply
+      WHERE reply.grant_id = receipt.grant_id AND reply.request_id = receipt.request_id
+    )
+  `;
 }
 
 function externalRequestStatus(

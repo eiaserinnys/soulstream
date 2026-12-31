@@ -31,6 +31,7 @@ interface DeliveryReceipt {
   recorded: boolean;
   consumed: boolean;
   consumedTurnId?: string;
+  accountWaitReason?: string;
   recording?: Promise<void>;
 }
 
@@ -102,6 +103,16 @@ export class TaskDeliveryTurnReceipt {
   async observe(task: Task, event: SSEEventPayload): Promise<void> {
     await this.observeExplicitBackgroundResult(task, event);
     const payload = event as Record<string, unknown>;
+    const stoppedBeforeModel = event.type === "error" && payload.account_input_not_sent === true;
+    if (stoppedBeforeModel && this.observedTurnId === undefined) {
+      for (const receipt of this.receipts) {
+        if (!receipt.activeDelivery && receipt.intervention.source === "external"
+          && receipt.intervention.callerInfo?.transport === "webhook") {
+          receipt.accountWaitReason = typeof payload.message === "string"
+            ? payload.message : "Claude account unavailable";
+        }
+      }
+    }
     const isUsageLimitFatalError = event.type === "error" &&
       payload.fatal === true &&
       isUsageLimitStopErrorCode(payload.error_code);
@@ -117,6 +128,7 @@ export class TaskDeliveryTurnReceipt {
     const resultReceipt = readClaudeResultReceiptMetadata(event);
     if (resultReceipt) this.exactResultInputUuids.add(resultReceipt.inputUuid);
     for (const receipt of this.receipts) {
+      if (stoppedBeforeModel && receipt.accountWaitReason !== undefined) continue;
       if (isRuntimeFollowup(receipt.intervention)) {
         const hasExactInputReceipt = resultReceipt &&
           receipt.intervention.deliveryId &&
@@ -236,6 +248,13 @@ export class TaskDeliveryTurnReceipt {
         continue;
       }
       if (queuedForNextTurn(task, receipt.intervention)) continue;
+      if (receipt.accountWaitReason && !receipt.recordAttempted &&
+        await this.consumption.deferWebhookBeforeTurn(
+          task, receipt.intervention, receipt.accountWaitReason, "before_model",
+        )) {
+        receipt.carried = true;
+        continue;
+      }
       await this.consumption.recordAdmissionFailure(
         task,
         receipt.intervention,

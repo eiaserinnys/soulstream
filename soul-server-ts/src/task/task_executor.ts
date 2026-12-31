@@ -379,7 +379,7 @@ export interface TaskExecutorOptions {
     | "recordConsumptionFailure"
     | "recordAdmissionFailure"
     | "recordRuntimeFollowupRelationConsumed"
-  >;
+  > & Partial<Pick<TaskDeliveryLedgerGate, "deferWebhookBeforeTurn">>;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
   runnerProcessFactory?: RunnerProcessRuntimeFactory;
   transientEventLogAggregator?: TransientEventLogAggregator;
@@ -1239,6 +1239,11 @@ export class TaskExecutor {
   ): Promise<void> {
     if (await this.abandonRejectedAttempt(task, activation, error, runner)) return;
     let exhaustedTurnAccess = false;
+    const admission = activation?.admissionMessage;
+    if (error instanceof TurnAccessUnavailableError && admission &&
+      await this.deliveryConsumption?.deferWebhookBeforeTurn(task, admission, error.message, "before_runner")) {
+      removeInterventionMessage(task, admission);
+    }
     if (error instanceof TurnAccessUnavailableError && task.interventionQueue.length > 0) {
       const count = (this.turnAccessFailures.get(task)?.count ?? 0) + 1;
       this.turnAccessFailures.set(task, { count });

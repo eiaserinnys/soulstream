@@ -42,6 +42,9 @@ export interface DeliveryRetryOrDeadLetterInput {
    * the age ceiling can end it.
    */
   spendsAttempt?: boolean;
+  /** Retryable dispatch failures before a webhook was handed to a runner. */
+  keepUnstartedWebhooks?: boolean;
+  provenBeforeModel?: boolean;
   maxAttempts?: number;
   maxAgeMs?: number;
 }
@@ -73,17 +76,25 @@ export function deliveryRetryOrDeadLetterSet(
       )`
     : sql`(${input.retryDelayMs}::double precision * INTERVAL '1 millisecond')`;
   const tooOld = sql`created_at <= NOW() - (${maxAgeMs}::double precision * INTERVAL '1 millisecond')`;
-  const exhausted = spendsAttempt
+  const budgetExhausted = spendsAttempt
     ? sql`(attempt_count + 1 >= ${maxAttempts} OR ${tooOld})`
     : sql`(${tooOld})`;
+  const waiting = input.keepUnstartedWebhooks ? sql`
+    (source = 'external'
+      AND payload #>> '{caller_info,transport}' IS NOT DISTINCT FROM 'webhook'
+      AND target_receipt_id IS NULL
+      AND (dispatching_at IS NULL OR ${input.provenBeforeModel === true}))
+  ` : sql`FALSE`;
+  const exhausted = sql`(NOT (${waiting}) AND ${budgetExhausted})`;
   return sql`
-    attempt_count = attempt_count + ${spendsAttempt ? 1 : 0},
+    attempt_count = attempt_count + CASE WHEN ${waiting} THEN 0 ELSE ${spendsAttempt ? 1 : 0} END,
     state = CASE WHEN ${exhausted} THEN 'uncertain' ELSE ${input.retryState} END,
     aggregate_state = CASE WHEN ${exhausted} THEN 'dead_letter' ELSE 'pending' END,
     attempt_token = NULL,
     attempt_expires_at = NULL,
     next_attempt_at = CASE
       WHEN ${exhausted} THEN next_attempt_at
+      WHEN ${waiting} THEN NOW() + GREATEST(${retryDelay}, INTERVAL '60 seconds')
       ELSE NOW() + ${retryDelay}
     END,
     last_error = ${reason},

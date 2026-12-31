@@ -1494,6 +1494,7 @@ export async function createLiveProductionApplication(
       inboundWebhookRoutes: {
         currentEmail: providers.adminUsersRoutes.provider.currentEmail,
         ...inboundWebhookManagement,
+        replayRequests: inboundWebhookManagement.requests,
       },
     }),
     ...(externalAccessGrants === undefined

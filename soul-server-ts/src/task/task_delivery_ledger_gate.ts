@@ -475,6 +475,20 @@ export class TaskDeliveryLedgerGate {
     );
   }
 
+  async deferWebhookBeforeTurn(
+    message: InterventionMessage,
+    reason: string,
+    phase: "before_runner" | "before_model",
+  ): Promise<boolean> {
+    if (!this.enabled || message.source !== "external"
+      || message.callerInfo?.transport !== "webhook"
+      || !message.deliveryId || !message.deliveryAttemptToken) return false;
+    const row = await this.requireRepository().retryDeliveryAttempt(
+      message.deliveryId, message.deliveryAttemptToken, reason, 60_000, phase,
+    );
+    return row?.state === "pending";
+  }
+
   /**
    * Closes a delivery whose execution admission failed before any turn started.
    *

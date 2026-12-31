@@ -9,10 +9,12 @@
  * durable point and the ledger recovery owns any later retry.
  */
 import Fastify from "fastify";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import { replayPendingImmediateDeliveriesForNode } from "../src/production.js";
 import { ConversationHistory } from "../src/conversation/conversation_history.js";
 import { ExternalAccessGrantRepository } from
   "../src/external_access/external_access_grant_repository.js";
@@ -243,6 +245,98 @@ describe("inbound admission answers before the session delivery", () => {
       SELECT delivery_id, state FROM session_deliveries
     `;
   }
+
+  it("keeps a webhook through prolonged startup failure and consumes it once", async () => {
+    await db.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+    const repository = new SessionDeliveryRepository(sql);
+    const handle = vi.fn(async (deliveryId: string) => {
+      await repository.markConsumed(deliveryId, "event:1");
+    });
+    const dispatch = vi.fn<ExternalInputDispatch>(async (target, body) => {
+      const claimed = await repository.claimAttemptForTarget(
+        String(body.delivery_id), target, "duplicate-dispatch", 15_000,
+      );
+      if (claimed) await handle(claimed.delivery_id);
+      return { status: 200 };
+    }).mockRejectedValueOnce(new Error("startup unavailable"));
+    const input = service(dispatch);
+    const app = hookApp(input);
+    const grant = await issueKey();
+    try {
+      expect((await postKey(app, grant, "delayed", "notice")).statusCode).toBe(202);
+      await input.settleDispatches();
+      const [receipt] = await receipts();
+      const deliveryId = receipt!.delivery_id;
+      await repository.claimAttemptForTarget(deliveryId, TARGET_SESSION, "first-start", 15_000);
+      await repository.beginDispatch(deliveryId, "first-start");
+      await repository.markQueued(deliveryId, "first-start");
+      await repository.markRunnerHandoff([deliveryId]);
+      await expect(repository.retryDeliveryAttempt(
+        deliveryId, "first-start", "account cannot start a turn", 60_000, "before_runner",
+      )).resolves.toBeNull();
+      await expect(repository.retryDeliveryAttempt(
+        deliveryId, "first-start", "account cannot start a turn", 60_000, "before_model",
+      )).resolves.toMatchObject({ state: "pending", queued_at: null, dispatching_at: null });
+      let runnable = false;
+      const route = vi.fn().mockResolvedValue({
+        command: { commandType: "intervene", requestId: "delayed" },
+      });
+      const send = vi.fn(async () => {
+        if (!runnable) return { status: "error", message: "account cannot start a turn" };
+        await handle(receipt!.delivery_id);
+        return { status: "ok" };
+      });
+      const recover = () => replayPendingImmediateDeliveriesForNode({
+        nodeId: "node-1",
+        connectionId: "conn-1",
+        attemptTokenPrefix: "maintenance",
+        deliveries: repository,
+        sessionRouter: { routeExistingSessionPendingCommand: route } as never,
+        sessionBridge: { sendPendingCommand: send } as never,
+        warn: () => {},
+      });
+
+      for (let attempt = 0; attempt < 18; attempt++) {
+        await db.sql`
+          UPDATE session_deliveries
+          SET next_attempt_at = NOW(), created_at = NOW() - INTERVAL '2 days'
+          WHERE delivery_id = ${receipt!.delivery_id}
+        `;
+        await recover();
+        await expect(repository.get(receipt!.delivery_id)).resolves.toMatchObject({
+          state: "pending",
+          attempt_count: 0,
+          last_error: expect.stringContaining("account cannot start a turn"),
+        });
+      }
+      expect(send).toHaveBeenCalledTimes(18);
+      expect(handle).not.toHaveBeenCalled();
+      await db.sql`
+        UPDATE session_deliveries SET next_attempt_at = NOW()
+        WHERE delivery_id = ${receipt!.delivery_id}
+      `;
+      runnable = true;
+      await recover();
+      expect((await postKey(app, grant, "delayed", "notice")).json()).toMatchObject({
+        request_id: "delayed",
+      });
+      await input.settleDispatches();
+      await recover();
+      expect(await receipts()).toEqual([receipt]);
+      expect(dispatch).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenCalledTimes(19);
+      expect(handle).toHaveBeenCalledExactlyOnceWith(receipt!.delivery_id);
+      expect(route).toHaveBeenCalledWith(expect.objectContaining({
+        delivery_id: receipt!.delivery_id,
+      }));
+      await expect(repository.get(receipt!.delivery_id)).resolves.toMatchObject({
+        state: "consumed",
+      });
+    } finally {
+      await input.settleDispatches();
+      await app.close();
+    }
+  });
 
   it("answers /api/hooks key mode with 202 before the dispatch settles", async () => {
     const held = heldDispatch();

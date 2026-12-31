@@ -349,8 +349,9 @@ export class SessionDeliveryHostClient {
   deferPending(deliveryId: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
     return this.call("defer_pending", [deliveryId, error, retryDelayMs]);
   }
-  retryDeliveryAttempt(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
-    return this.call("retry_delivery_attempt", [deliveryId, attemptToken, error, retryDelayMs]);
+  retryDeliveryAttempt(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number, webhookFailure?: "before_runner" | "before_model"): Promise<DeliveryRow | null> {
+    const args = [deliveryId, attemptToken, error, retryDelayMs];
+    return this.call("retry_delivery_attempt", webhookFailure ? [...args, webhookFailure] : args);
   }
   markPendingSuperseded(deliveryId: string, supersededTerminalRevision: string): Promise<DeliveryRow | null> {
     return this.call("mark_pending_superseded", [deliveryId, supersededTerminalRevision]);

@@ -244,6 +244,7 @@ export class SessionDeliveryRepository {
           reason: error,
           retryState: "pending",
           retryDelayMs,
+          keepUnstartedWebhooks: true,
         })}
         WHERE delivery_id = ${deliveryId}
           AND state = 'pending'
@@ -265,6 +266,7 @@ export class SessionDeliveryRepository {
     attemptToken: string,
     error: string,
     retryDelayMs: number,
+    webhookFailure?: "before_runner" | "before_model",
   ): Promise<SessionDeliveryRow | null> {
     return await withDeliveryTransaction(this.sql, async (transaction) => {
       const rows = await transaction<SessionDeliveryRow[]>`
@@ -273,10 +275,20 @@ export class SessionDeliveryRepository {
           reason: error,
           retryState: "pending",
           retryDelayMs,
-        })}
+          keepUnstartedWebhooks: true,
+          provenBeforeModel: webhookFailure === "before_model",
+        })},
+        queued_at = CASE WHEN ${webhookFailure !== undefined} THEN NULL ELSE queued_at END,
+        dispatching_at = CASE WHEN ${webhookFailure === "before_model"} THEN NULL ELSE dispatching_at END
         WHERE delivery_id = ${deliveryId}
           AND attempt_token = ${attemptToken}
           AND state IN ('claimed', 'dispatching', 'queued')
+          AND (${webhookFailure === undefined} OR (
+            state = 'queued' AND source = 'external'
+            AND payload #>> '{caller_info,transport}' = 'webhook'
+            AND target_receipt_id IS NULL
+            AND (dispatching_at IS NULL OR ${webhookFailure === "before_model"})
+          ))
         RETURNING *
       `;
       const row = rows[0];
@@ -338,6 +350,7 @@ export class SessionDeliveryRepository {
           reason: "delivery attempt expired",
           retryState: "pending",
           preserveExistingError: true,
+          keepUnstartedWebhooks: true,
         })}
         FROM candidate
         WHERE delivery.delivery_id = candidate.delivery_id

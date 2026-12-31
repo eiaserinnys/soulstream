@@ -96,7 +96,7 @@ class ClaudePoolError extends Error {
   readonly reason: NonNullable<ClaudeAccountSelectionExhausted["reason"]>;
   readonly terminal: Extract<ClaudeClientEvent, { type: "error" }>;
 
-  constructor(pool: ClaudeAccountSelectionExhausted, rateLimitType?: string) {
+  constructor(pool: ClaudeAccountSelectionExhausted, rateLimitType?: string, readonly inputNotSent = false) {
     const errorCode = pool.reason === "needs_relogin" ? CLAUDE_RELOGIN_ERROR_CODE
       : pool.reason === "account_unavailable" || pool.reason === "no_permitted_account" ? CLAUDE_UNAVAILABLE_ERROR_CODE : undefined;
     const terminal = errorCode
@@ -480,7 +480,7 @@ export class ClaudeEngineAdapter
         });
         if (isAccountPoolExhausted(initialSelection)) {
           if (controller.signal.aborted || this.closed) return;
-          throw new ClaudePoolError(initialSelection);
+          throw new ClaudePoolError(initialSelection, undefined, sameTurnState === null);
         }
         selectedAccount = initialSelection;
         if (controller.signal.aborted || this.closed) return;
@@ -873,7 +873,11 @@ export class ClaudeEngineAdapter
       }
       if (err instanceof ClaudePoolError) {
         for (const payload of mapClaudeClientEvent(err.terminal)) {
-          await emitPayload(channel, { ...payload, account_reason: err.reason } as SSEEventPayload);
+          await emitPayload(channel, {
+            ...payload,
+            account_reason: err.reason,
+            ...(err.inputNotSent ? { account_input_not_sent: true } : {}),
+          } as SSEEventPayload);
         }
       } else if (!(err instanceof ClaudeClientFatalEventError)) {
         this.logger.warn({ err }, "Claude client stream error");

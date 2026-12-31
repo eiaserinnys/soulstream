@@ -169,6 +169,23 @@ export async function listInboundWebhookRequests(
   return success({ items: await management.requests.listRecentRequests(grant.id, limit) });
 }
 
+export async function replayInboundWebhookRequest(
+  management: InboundWebhookManagement,
+  requests: Pick<ExternalInputService, "replayUnacceptedWebhook">,
+  ownerEmail: string,
+  grantId: string,
+  requestId: string,
+) {
+  const grant = await management.grants.findOwned(ownerEmail, grantId, "inbound_webhook");
+  if (!grant || !(await targetSessionReachable(management, ownerEmail, grant.target_session_id))) {
+    return failure("not_found");
+  }
+  if (!await requests.replayUnacceptedWebhook(grant.id, requestId)) {
+    return { ok: false as const, code: "replay_unavailable" as const };
+  }
+  return success({ request_id: requestId });
+}
+
 export async function revokeInboundWebhook(
   management: InboundWebhookManagement,
   ownerEmail: string,

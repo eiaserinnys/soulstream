@@ -57,6 +57,8 @@ export type InboundSessionState = 'running' | 'idle' | 'error' | 'stopped';
 
 export interface InboundRequest {
   request_id: string;
+  last_error?: string;
+  can_replay?: true;
   status: InboundRequestStatus;
   session: { state: InboundSessionState };
   received_at: string;
@@ -152,6 +154,8 @@ export function createWebhooksApi(request: typeof fetch = fetch) {
     listInboundRequests: (id: string, limit = 20) =>
       call<{ items: InboundRequest[] }>(`/api/webhooks/inbound/${encodeURIComponent(id)}/requests?limit=${limit}`, 'GET')
         .then(result => result.items),
+    replayInboundRequest: (id: string, requestId: string) =>
+      call<{ request_id: string }>(`/api/webhooks/inbound/${encodeURIComponent(id)}/requests/replay`, 'POST', { request_id: requestId }),
     revokeInbound: (id: string) => call<InboundWebhook>(`/api/webhooks/inbound/${encodeURIComponent(id)}`, 'DELETE'),
     listOutbound: () => call<{ subscriptions: OutboundSubscription[] }>(outbound, 'GET').then(result => result.subscriptions),
     createOutbound: (input: OutboundWebhookCreate) => call<OutboundWebhookCreated>(outbound, 'POST', input),
