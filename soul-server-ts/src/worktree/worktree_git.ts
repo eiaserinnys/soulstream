@@ -289,7 +289,6 @@ export class WorktreeGit {
 
   async moveToTrash(input: {
     repoId: string; path: string; worktreeId: string;
-    managedPaths: Array<{ path: string; target: string }>;
   }): Promise<string> {
     const path = realpathSync(input.path);
     this.assertPathInsideProjectsRoot(path);
@@ -298,28 +297,7 @@ export class WorktreeGit {
       throw new WorktreeGitError("WORKTREE_IDENTITY_CHANGED", `Expected worktree ${input.worktreeId}, found ${admin?.identity || "unmanaged"}`);
     }
     const destination = await newTrashPath(this.projectsRoot);
-    const links: Array<{ path: string; target: string }> = [];
-    for (const managed of input.managedPaths) {
-      const managedPath = safeManagedPath(path, managed.path);
-      if (!existsSync(managedPath)) continue;
-      if (!lstatSync(managedPath).isSymbolicLink()) throw new WorktreeGitError("MANAGED_PATH_CHANGED", managed.path);
-      const target = realpathSync(managedPath);
-      if (target !== realpathSync(managed.target)) throw new WorktreeGitError("MANAGED_PATH_CHANGED", managed.path);
-      links.push({ path: managedPath, target });
-    }
-    for (const link of links) rmSync(link.path, { force: true });
-    try {
-      await fs.rename(path, destination);
-    } catch (error) {
-      try {
-        for (const link of links) {
-          if (!existsSync(link.path)) symlinkSync(link.target, link.path, process.platform === "win32" ? "junction" : "dir");
-        }
-      } catch (restoreError) {
-        throw new WorktreeGitError("MANAGED_LINK_RESTORE_FAILED", `Rename failed and shared dependency links could not be restored: ${String(restoreError)}`, error);
-      }
-      throw error;
-    }
+    await fs.rename(path, destination);
     return destination;
   }
 
@@ -604,6 +582,27 @@ export class WorktreeGit {
     }
   }
 
+  async registeredWorktree(input: {
+    repoId: string;
+    path: string;
+  }): Promise<{ head: string; branch?: string } | undefined> {
+    const repo = this.resolveRepository(input.repoId);
+    return await this.rawRegistration(repo, this.canonicalInputPath(input.path));
+  }
+
+  async assertCommitPreserved(input: {
+    repoId: string;
+    sha: string;
+    branch: string;
+  }): Promise<void> {
+    const repo = this.resolveRepository(input.repoId);
+    if (await this.isCommitPreserved(input.repoId, repo, input.sha, input.branch)) return;
+    throw new WorktreeGitError(
+      "UNPRESERVED_COMMITS",
+      `Branch "${input.branch}" has commits that are not preserved on the remote or another ref; push or merge the branch before removing the worktree or deleting it`,
+    );
+  }
+
   async removalHead(input: {
     repoId: string;
     path: string;
@@ -665,12 +664,7 @@ export class WorktreeGit {
     if (current !== input.expectedSha) {
       throw new WorktreeGitError("REF_REUSED", `${current ?? "missing"} != ${input.expectedSha}`);
     }
-    if (!await this.isCommitPreserved(input.repoId, repo, input.expectedSha, input.branch)) {
-      throw new WorktreeGitError(
-        "UNPRESERVED_COMMITS",
-        `Branch "${input.branch}" has commits that are not preserved on the remote or another ref; refusing to delete it`,
-      );
-    }
+    await this.assertCommitPreserved({ repoId: input.repoId, sha: input.expectedSha, branch: input.branch });
     const checkedOut = (await this.list(input.repoId)).some(
       (entry) => entry.branch === input.branch,
     );

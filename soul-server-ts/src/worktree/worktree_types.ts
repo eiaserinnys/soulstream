@@ -90,6 +90,7 @@ export interface WorktreeHost {
   beginRemove(input: WorktreeRemovalActor & {
     worktreeId: string;
     expectedSha: string | null;
+    branch?: string;
   }): Promise<WorktreeRecord>;
   restoreReady(input: WorktreeRemovalActor & {
     worktreeId: string;

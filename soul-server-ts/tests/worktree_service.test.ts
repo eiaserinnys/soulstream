@@ -88,6 +88,14 @@ async function submoduleFixture() {
   return { ...setup, created, path, submodule: join(path, "themes", "PaperMod") };
 }
 
+function addOrigin(repo: string, projectsRoot: string) {
+  const origin = join(projectsRoot, "remote.git");
+  git(projectsRoot, "init", "--bare", "-b", "main", origin);
+  git(repo, "remote", "add", "origin", origin);
+  git(repo, "push", "origin", "main");
+  git(repo, "remote", "set-head", "origin", "main");
+}
+
 function configurePnpmRepo(
   repo: string,
   uiManifest: Record<string, unknown> = { name: "ui", devDependencies: { vitest: "*" } },
@@ -178,6 +186,116 @@ describe("WorktreeService", () => {
     expect(lstatSync(join(path, "node_modules")).isSymbolicLink()).toBe(true);
     expect(readFileSync(join(path, "node_modules", "content"), "utf8")).toBe("shared");
     expect(restore).toHaveBeenCalledOnce();
+  });
+
+  it("removes a clean worktree whose shared dependency link became a real directory", async () => {
+    const { service, repo, host } = fixture();
+    const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "shared-real-dir", mode: "new" });
+    const path = String(created.path), id = String(created.worktreeId);
+    const target = join(repo, "node_modules");
+    mkdirSync(target);
+    writeFileSync(join(target, "shared.txt"), "base dependency\n");
+    const link = join(path, "node_modules");
+    symlinkSync(target, link, "dir");
+    host.records.set(id, { ...host.records.get(id)!, managedPaths: [{ path: "node_modules", target }] });
+    rmSync(link);
+    mkdirSync(link);
+    writeFileSync(join(link, "installed.txt"), "pnpm install\n");
+
+    await expect(service.remove({ actorSessionId: "owner", worktreeId: id })).resolves.toMatchObject({ removed: true });
+    expect(existsSync(path)).toBe(false);
+    expect(host.records.get(id)?.state).toBe("removed");
+    expect(readFileSync(join(target, "shared.txt"), "utf8")).toBe("base dependency\n");
+  });
+
+  it("removes a clean worktree switched to another branch preserved on the remote", async () => {
+    const { projectsRoot, repo, service, host } = fixture();
+    addOrigin(repo, projectsRoot);
+    const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "feature/switched-from", mode: "new" });
+    const path = String(created.path), id = String(created.worktreeId);
+    git(path, "checkout", "-b", "feature/switched-to");
+    writeFileSync(join(path, "switched.txt"), "switched\n");
+    git(path, "add", "switched.txt");
+    git(path, "commit", "-m", "switched branch commit");
+    git(path, "push", "origin", "feature/switched-to");
+
+    await expect(service.remove({ actorSessionId: "owner", worktreeId: id }))
+      .resolves.toMatchObject({ removed: true, branch: "feature/switched-to" });
+    expect(existsSync(path)).toBe(false);
+    expect(host.records.get(id)).toMatchObject({ state: "removed", branch: "feature/switched-to" });
+    expect(git(repo, "rev-parse", "--verify", "refs/heads/feature/switched-from")).toBeTruthy();
+    expect(git(repo, "rev-parse", "--verify", "refs/heads/feature/switched-to")).toBeTruthy();
+  });
+
+  it("rejects a switched worktree that is dirty, unpreserved, or detached", async () => {
+    for (const outcome of ["dirty", "unpreserved", "detached"] as const) {
+      const { projectsRoot, repo, service, host } = fixture();
+      addOrigin(repo, projectsRoot);
+      const created = await service.create({ actorSessionId: "owner", repoId: "demo", branch: `feature/switch-${outcome}-from`, mode: "new" });
+      const path = String(created.path), id = String(created.worktreeId);
+      let content = "README.md";
+      if (outcome === "dirty") {
+        git(path, "checkout", "-b", "feature/switch-dirty-to");
+        content = "dirty.txt";
+        writeFileSync(join(path, content), "preserve\n");
+      } else if (outcome === "unpreserved") {
+        git(path, "checkout", "-b", "feature/switch-unpreserved-to");
+        content = "local.txt";
+        writeFileSync(join(path, content), "local\n");
+        git(path, "add", content);
+        git(path, "commit", "-m", "local only commit");
+      } else {
+        git(path, "checkout", "--detach", "HEAD");
+      }
+
+      await expect(service.remove({ actorSessionId: "owner", worktreeId: id })).rejects.toMatchObject({
+        code: outcome === "dirty" ? "WORKTREE_DIRTY" : outcome === "unpreserved" ? "UNPRESERVED_COMMITS" : "WORKTREE_BRANCH_MISMATCH",
+      });
+      expect(existsSync(path)).toBe(true);
+      expect(existsSync(join(path, content))).toBe(true);
+      expect(host.records.get(id)?.state).toBe("ready");
+    }
+  });
+
+  it("sweeps a switched worktree with a closed linked card and protects open card numbers in either name", async () => {
+    const { projectsRoot, repo, host, service } = fixture();
+    addOrigin(repo, projectsRoot);
+    const now = Date.now() + 10 * 24 * 60 * 60_000;
+    const old = new Date(now - 4 * 60 * 60_000).toISOString();
+    const created = new Map<string, { path: string; id: string }>();
+    for (const [kind, branch] of [
+      ["closed", "feat/card3611-closed"],
+      ["open_registered", "feat/card3621-registered"],
+      ["open_switched", "feat/switched-plain"],
+    ] as const) {
+      const createdWorktree = await service.create({ actorSessionId: "owner", repoId: "demo", branch, mode: "new" });
+      created.set(kind, { path: String(createdWorktree.path), id: String(createdWorktree.worktreeId) });
+    }
+    const closed = created.get("closed")!;
+    git(closed.path, "checkout", "-b", "feat/switched-clean");
+    writeFileSync(join(closed.path, "work.txt"), "work\n");
+    git(closed.path, "add", "work.txt");
+    git(closed.path, "commit", "-m", "switched work");
+    git(closed.path, "push", "origin", "feat/switched-clean");
+    host.records.set(closed.id, { ...host.records.get(closed.id)!, lastSessionActivityAt: old, linkedCardsClosed: true, hasOpenLinkedCard: false });
+    const openRegistered = created.get("open_registered")!;
+    git(openRegistered.path, "checkout", "-b", "feat/switched-plain-a");
+    host.cardStatuses.set(3621, "running");
+    host.records.set(openRegistered.id, { ...host.records.get(openRegistered.id)!, lastSessionActivityAt: old, linkedCardsClosed: false, hasOpenLinkedCard: false });
+    const openSwitched = created.get("open_switched")!;
+    git(openSwitched.path, "checkout", "-b", "feat/card3631-switched");
+    host.cardStatuses.set(3631, "running");
+    host.records.set(openSwitched.id, { ...host.records.get(openSwitched.id)!, lastSessionActivityAt: old, linkedCardsClosed: false, hasOpenLinkedCard: false });
+
+    const result = await service.sweep({ now });
+
+    expect(result, JSON.stringify(result.errors)).toMatchObject({ removed: 1, not_finished: 2, failed: 0 });
+    expect(existsSync(closed.path)).toBe(false);
+    expect(host.records.get(closed.id)).toMatchObject({ state: "removed", branch: "feat/switched-clean" });
+    for (const kept of [openRegistered, openSwitched]) {
+      expect(existsSync(kept.path)).toBe(true);
+      expect(host.records.get(kept.id)?.state).toBe("ready");
+    }
   });
 
   it.each([false, true])("handles a registered partial worktree with untracked files=%s", async (untracked) => {
@@ -2093,6 +2211,7 @@ class MemoryWorktreeHost implements WorktreeHost {
     return this.update(input.worktreeId, {
       state: "removing",
       branchDeleteExpectedSha: current?.branchDeleteExpectedSha ?? input.expectedSha,
+      ...(input.branch !== undefined ? { branch: input.branch } : {}),
     });
   }
   async restoreReady(input: Parameters<WorktreeHost["restoreReady"]>[0]) {
