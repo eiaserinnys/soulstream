@@ -84,22 +84,38 @@ test("recording CPU per request is below 1% of a Fastify JSON request", async ()
   const payload = Array.from({ length: 100 }, (_, id) => ({ id, title: "card", active: true }));
   app.get("/cards", async () => payload);
   for (let i = 0; i < 300; i++) await app.inject("/cards");
+  // process.cpuUsage() counts every thread in the process, including other vitest workers; threadCpuUsage() is this thread alone.
   const cpu = () => {
-    const { user, system } = process.cpuUsage();
+    const { user, system } = process.threadCpuUsage();
     return user + system;
   };
-  const start = cpu();
-  for (let i = 0; i < 3000; i++) await app.inject("/cards");
-  const baseline = (cpu() - start) / 3000;
-  await app.close();
   vi.stubEnv("SOUL_PROFILE_DIR", dir);
-  const profile = startProfile("runner")!;
-  const begin = cpu();
-  for (let i = 0; i < 100_000; i++) profile.record("GET", "/cards", i % 40);
-  profile.stop();
-  const percent = (cpu() - begin) / 100_000 / baseline * 100;
-  console.log({ baselineUs: baseline, recordingPercent: percent });
-  expect(percent).toBeLessThan(1);
+  const rounds: { baselineUs: number; recordingPercent: number; flushMs: number }[] = [];
+  for (let round = 0; round < 5; round++) {
+    const start = cpu();
+    for (let i = 0; i < 600; i++) await app.inject("/cards");
+    const baseline = (cpu() - start) / 600;
+    const profile = startProfile("runner")!;
+    const begin = cpu();
+    for (let i = 0; i < 100_000; i++) profile.record("GET", "/cards", i % 40);
+    const recording = cpu() - begin;
+    // stop() flushes on a 60s timer and reads /proc/self/smaps_rollup, whose cost grows with process RSS, so it is measured apart from per-record cost.
+    const flushing = cpu();
+    profile.stop();
+    const flushMs = (cpu() - flushing) / 1000;
+    rounds.push({ baselineUs: baseline, recordingPercent: recording / 100_000 / baseline * 100, flushMs });
+  }
+  await app.close();
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)]!;
+  };
+  const baselineUs = median(rounds.map((round) => round.baselineUs));
+  const recordingPercent = median(rounds.map((round) => round.recordingPercent));
+  const flushMs = median(rounds.map((round) => round.flushMs));
+  console.log({ baselineUs, recordingPercent, flushMs, rounds });
+  expect(recordingPercent).toBeLessThan(1);
+  expect(flushMs).toBeLessThan(600);
 });
 
 test("PG query shapes distinguish SELECTs without leaking comments or constants", async () => {
