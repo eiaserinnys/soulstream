@@ -155,6 +155,17 @@ describe("AntigravityEventMapper", () => {
     expect(mapper.terminal({ code: scenario === "bad-exit" ? 3 : 0, signal: null }, false))
       .toMatchObject([{ type: "error", fatal: true, message: "current failure" }]);
   });
+  it.each([
+    ['conversation "lost" not found', "antigravity_conversation_missing"],
+    ['model "lost" not found', undefined],
+  ])("classifies a fatal result: %s", (error, code) => {
+    const mapper = new AntigravityEventMapper("turn");
+    mapper.accept({ event: "result", result: { status: "ERROR", error } });
+    const [event] = mapper.terminal({ code: 1, signal: null }, false);
+    expect(event).toMatchObject({ type: "error", fatal: true });
+    expect(event?.type === "error" && event.error_code).toBe(code);
+  });
+
   it("suppresses expected SIGINT only, carries no success terminal, and gives a short registry failure", () => {
     const mapper = new AntigravityEventMapper("turn");
     mapper.accept({ event: "result", result: { status: "ERROR", error: "interrupted" } });

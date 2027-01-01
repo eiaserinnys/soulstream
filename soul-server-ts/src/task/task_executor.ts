@@ -83,7 +83,7 @@ import type { CompletionNotifier } from "./completion_notifier.js";
 import { TaskExecutorFinalizer } from "./task_executor_finalizer.js";
 import { TaskEngineFailureRecovery } from "./task_engine_failure_recovery.js";
 import { TaskEngineEventPublisher } from "./task_engine_event_publisher.js";
-import { prepareAntigravityResume } from "./antigravity_default_conversation.js";
+import { ANTIGRAVITY_MISSING_REASON, prepareAntigravityResume, queueAntigravityRollover } from "./antigravity_default_conversation.js";
 import type { TransientEventLogAggregator } from "./transient_event_log_aggregator.js";
 import { TaskEngineTurnRunner } from "./task_engine_turn_runner.js";
 import { TaskInitialMessagePublisher } from "./task_initial_message_publisher.js";
@@ -410,7 +410,7 @@ function staleRegistrationMark(verdict: NodeResponseVerdict): { staleRegistratio
 }
 
 export class TaskExecutor {
-  private readonly codexWriterReplay = new WeakMap<Task, readonly InterventionMessage[]>();
+  private readonly generationReplay = new WeakMap<Task, { reason: string; inputs: readonly InterventionMessage[] }>();
   /** 턴 출력을 읽는 중인 task가 엔진 치명 오류로 그 읽기를 오류로 끝내는 길. */
   private readonly fatalEngineErrorFailers = new WeakMap<
     Task,
@@ -929,21 +929,27 @@ export class TaskExecutor {
     }
   }
 
-  private async recoverPersistentCodexWriter(
+  private async recoverFailedTurn(
     task: Task,
-    replay: readonly InterventionMessage[],
+    reason: string,
+    inputs: readonly InterventionMessage[],
   ): Promise<void> {
-    const runtime = this.options.persistentDecisionRuntime;
-    if (!runtime || task.status !== "error" || task.terminalEventId === undefined) return;
+    if (task.status !== "error" || task.terminalEventId === undefined) return;
 
     try {
-      await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
-        reasoningEffort: task.reasoningEffort,
-        reason: CODEX_WRITER_ROLLOVER_REASON,
-      });
-      task.interventionQueue.unshift(...replay);
+      if (task.persistent === true) {
+        const runtime = this.options.persistentDecisionRuntime;
+        if (!runtime) return;
+        await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
+          reasoningEffort: task.reasoningEffort,
+          reason,
+        });
+      } else {
+        queueAntigravityRollover(task, reason);
+      }
+      task.interventionQueue.unshift(...inputs);
     } catch (error) {
-      this.warnTask(task, error, "Codex writer lock rollover request failed");
+      this.warnTask(task, error, "Turn rollover request failed");
     }
   }
 
@@ -2477,21 +2483,23 @@ export class TaskExecutor {
             task.claudeBackendRolloverCycleFrom = undefined;
             task.claudeBackendRolloverAttempts = 0;
           }
-          const codexWriterLocked = runner.engine.backendId === "codex"
-            && terminalEvent?.type === "error"
-            && "error_code" in terminalEvent
-            && terminalEvent.error_code === "codex_active_writer";
+          const code = terminalEvent?.type === "error" && "error_code" in terminalEvent
+            ? terminalEvent.error_code : undefined;
+          const rolloverReason = runner.engine.backendId === "codex" && code === "codex_active_writer"
+            ? "auto:codex_active_writer"
+            : runner.engine.backendId === "antigravity" && code === "antigravity_conversation_missing"
+              ? ANTIGRAVITY_MISSING_REASON : undefined;
           const disposition = await this.engineFailureRecovery.recoverFromExecuteFailure(
             task,
             err,
             currentTurnInterventions,
-            { allowAcceptedSuccessor: !codexWriterLocked },
+            { allowAcceptedSuccessor: !rolloverReason },
           );
-          if (codexWriterLocked && task.persistent === true
-            && task.activeGenerationRollover?.reason !== CODEX_WRITER_ROLLOVER_REASON
-            && task.persistentGeneration?.pending?.reason !== CODEX_WRITER_ROLLOVER_REASON
+          if (rolloverReason && (task.persistent === true || rolloverReason === ANTIGRAVITY_MISSING_REASON)
+            && task.activeGenerationRollover?.reason !== rolloverReason
+            && task.persistentGeneration?.pending?.reason !== rolloverReason
             && task.status === "error") {
-            this.codexWriterReplay.set(task, currentTurnInterventions.length
+            const inputs = currentTurnInterventions.length
               ? currentTurnInterventions
               : [{
                   text: turnInput.originalPrompt ?? task.prompt,
@@ -2500,7 +2508,8 @@ export class TaskExecutor {
                   attachmentIds: task.attachmentIds,
                   attachmentPaths: task.attachmentPaths,
                   attachmentBindings: task.attachmentBindings,
-                }]);
+                }];
+            this.generationReplay.set(task, { reason: rolloverReason, inputs });
           }
           const transition = disposition === "continue_with_accepted_successor"
             ? resolveTurnLoopTransition(task) : undefined;
@@ -3308,15 +3317,14 @@ export class TaskExecutor {
   ): Promise<void> {
     // 일반 세션의 다음 모델 pending은 terminal 저장보다 먼저 내구 기록되어야
     // 재개 뒤 첫 실행이 새 세대로 시작한다. 저장에 실패하면 기존 종료로 둔다.
-    const fallbackPrepared = await this.prepareSessionModelFallback(task);
-    const writerReplay = this.codexWriterReplay.get(task);
-    this.codexWriterReplay.delete(task);
+    const replay = this.generationReplay.get(task);
+    const fallbackPrepared = !replay && await this.prepareSessionModelFallback(task);
+    this.generationReplay.delete(task);
     await this.executorFinalizer.finalize(
       task,
-      writerReplay
+      replay
         ? async () => {
-            // Requeue before settlement so the replay owns the original delivery.
-            await this.recoverPersistentCodexWriter(task, writerReplay);
+            await this.recoverFailedTurn(task, replay.reason, replay.inputs);
             await settleEndedTurnDeliveries?.();
           }
         : settleEndedTurnDeliveries,
@@ -3451,7 +3459,6 @@ function definedFields<T extends object, K extends keyof T>(
   return picked;
 }
 
-const CODEX_WRITER_ROLLOVER_REASON = "auto:codex_active_writer";
 
 function generationRolloverRequest(
   modelPreset: string,

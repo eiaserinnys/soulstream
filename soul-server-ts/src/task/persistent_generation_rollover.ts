@@ -14,7 +14,7 @@ import { effectiveTaskBackend } from "./task_model_preset.js";
 import { isRuntimeFollowup, sortInterventionsByPriority } from "./task_intervention_queue.js";
 import { buildModelBackendMetadataEntry, buildPersistentGenerationMetadataEntry } from "./task_metadata.js";
 import { resolveGenerationState } from "./persistent_generation_state.js";
-import { ANTIGRAVITY_LEGACY_RESUME } from "./antigravity_default_conversation.js";
+import { ANTIGRAVITY_LEGACY_RESUME, ANTIGRAVITY_MISSING_REASON } from "./antigravity_default_conversation.js";
 
 import type {
   ActiveGenerationRollover,
@@ -55,6 +55,8 @@ export function beginGenerationRolloverIfPending(
 ): ActiveGenerationRollover | undefined {
   const pending = task.persistentGeneration?.pending;
   if (!pending) return undefined;
+  const antigravityResume = pending.reason === ANTIGRAVITY_LEGACY_RESUME
+    || pending.reason === ANTIGRAVITY_MISSING_REASON;
   if (!task.codexThreadId && !pending.applyingFrom) {
     pending.applyingFrom = "cross_node_handoff";
     pending.previousModelPreset ??= task.modelPreset ?? null;
@@ -65,7 +67,7 @@ export function beginGenerationRolloverIfPending(
   if (pending.applyingFrom === undefined) {
     const firstIntervention = sortInterventionsByPriority(task.interventionQueue)[0];
     if (
-      !(task.persistent === true || readModelPresetFallbackPolicy(task.metadata) !== null || pending.reason === ANTIGRAVITY_LEGACY_RESUME)
+      !(task.persistent === true || readModelPresetFallbackPolicy(task.metadata) !== null || antigravityResume)
       || (task.runnerRetainedForDetachedWork === true && pending.reason !== SESSION_MODEL_FALLBACK_REASON)
       || task.interventionQueue.length === 0
       || (firstIntervention !== undefined && isRuntimeFollowup(firstIntervention))
@@ -117,7 +119,7 @@ export function beginGenerationRolloverIfPending(
     }
   }
 
-  if (pending.reason === ANTIGRAVITY_LEGACY_RESUME && !pending.targetModelPreset) {
+  if (antigravityResume && !pending.targetModelPreset) {
     task.modelPresetBackend = effectiveTaskBackend(task, agent);
     return active;
   }
