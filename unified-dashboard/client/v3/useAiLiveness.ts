@@ -23,7 +23,7 @@ const noCards: AiLivenessInput["cards"] = [];
 
 export function useAiLiveness(email: string | null | undefined, isAdmin: boolean, cards = noCards) {
   const scopeKey = `${window.location.origin}|${email ?? "anonymous"}`;
-  const { summary, loadState } = useUsageSummary({
+  const { summary, loadState, evaluatedAtMs } = useUsageSummary({
     enabled: email !== undefined,
     nodeId: null,
     scopeKey,
@@ -58,6 +58,7 @@ export function useAiLiveness(email: string | null | undefined, isAdmin: boolean
     };
   }, [lookup]);
   useEffect(() => {
+    if (loadState !== "ready") return;
     const signal = lookup.controller?.signal;
     for (const nodeId of targetedNodes) {
       if (lookup.requestedNodes.has(nodeId)) continue;
@@ -69,10 +70,12 @@ export function useAiLiveness(email: string | null | undefined, isAdmin: boolean
           reevaluate(value => value + 1);
         })
         .catch(error => {
-          if (!signal?.aborted) console.warn("Could not resolve AI liveness presets", error);
+          if (signal?.aborted) return;
+          lookup.requestedNodes.delete(nodeId);
+          console.warn("Could not resolve AI liveness presets", error);
         });
     }
-  }, [targetedNodes, lookup]);
+  }, [targetedNodes, lookup, evaluatedAtMs, loadState]);
 
   const liveness = email !== undefined && summary && loadState !== "connectionError" && connection !== "connecting" ? deriveAiLiveness({
     summary,

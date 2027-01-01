@@ -107,6 +107,7 @@ describe("useUsageSummary", () => {
   });
 
   it("retains usage on disconnect and clears it on scope changes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Offline")));
     await render(initial);
     const [connection] = UsageStreamFixture.connections;
     await act(async () => connection.snapshot(usage));
@@ -127,5 +128,20 @@ describe("useUsageSummary", () => {
     await act(async () => retry.click());
     await act(async () => UsageStreamFixture.connections.at(-1)!.snapshot(usage));
     expect(currentState().textContent).toContain("claude=73");
+  });
+
+  it("clears cached usage and stops reconnecting when auth expires", async () => {
+    const request = vi.fn(async () => Response.json({ authenticated: false }));
+    vi.stubGlobal("fetch", request);
+    await render(initial);
+    const [connection] = UsageStreamFixture.connections;
+    await act(async () => connection.snapshot(usage));
+    expect(currentState().textContent).toContain("claude=73");
+    await act(async () => connection.onerror?.());
+    expect(request).toHaveBeenCalledWith("/api/auth/status", expect.anything());
+    expect(currentState().textContent).toBe("none:");
+    expect(currentState().dataset.loadState).toBe("idle");
+    await advance(30_000);
+    expect(UsageStreamFixture.connections).toHaveLength(1);
   });
 });

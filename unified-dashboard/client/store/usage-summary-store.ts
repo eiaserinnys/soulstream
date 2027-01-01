@@ -19,12 +19,14 @@ interface UsageSubscription {
   users: number;
   attempts: number;
   source?: EventSource;
+  authCheck?: AbortController;
   timer?: ReturnType<typeof setTimeout>;
 }
 
 let active: UsageSubscription | undefined;
 
 function disconnect(subscription: UsageSubscription) {
+  subscription.authCheck?.abort();
   subscription.source?.close();
   subscription.source = undefined;
   clearTimeout(subscription.timer);
@@ -37,6 +39,7 @@ function connect(subscription: UsageSubscription) {
   source.addEventListener("usage_summary", (event: MessageEvent<string>) => {
     if (!isCurrent()) return;
     const summary: UsageSummarySnapshot = JSON.parse(event.data);
+    subscription.authCheck?.abort();
     subscription.attempts = 0;
     useUsageSummaryStore.setState((state) => ({
       lastSuccess: retainEqualValue(state.lastSuccess, summary),
@@ -56,6 +59,19 @@ function connect(subscription: UsageSubscription) {
     requestOrchestratorCheck();
     const delay = Math.min(1000 * 2 ** subscription.attempts++, 30_000);
     subscription.timer = setTimeout(() => connect(subscription), delay);
+    const authCheck = new AbortController();
+    subscription.authCheck = authCheck;
+    void fetch("/api/auth/status", { credentials: "same-origin", signal: authCheck.signal })
+      .then(async response => {
+        const expired = response.status === 401
+          || (response.ok && (await response.json()).authenticated === false);
+        if (!expired || authCheck.signal.aborted) return;
+        disconnect(subscription);
+        useUsageSummaryStore.setState({ ...emptyUsageState, scopeKey: subscription.scopeKey });
+      })
+      .catch(() => {
+        // An unavailable auth endpoint leaves the connection error and retry in place.
+      });
   };
 }
 

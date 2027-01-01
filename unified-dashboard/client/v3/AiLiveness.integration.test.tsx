@@ -96,3 +96,35 @@ it.each([true, false])("recovers the cockpit and Settings warning together (admi
     await view.dispose();
   }
 });
+
+it("counts a queued card after its node preset lookup recovers", async () => {
+  enableReactAct();
+  vi.stubGlobal("EventSource", UsageStreamFixture);
+  UsageStreamFixture.connections = [];
+  useOrchestratorStore.setState({ nodes, connectionStatus: "connected" });
+  const request = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ model_presets: [{ id: "custom-preset", backend: "claude" }] }));
+  vi.stubGlobal("fetch", request);
+  const view = createDomView();
+  const cards = [queuedCard];
+  function Probe() {
+    const ai = useAiLiveness("viewer@example.org", true, cards);
+    return ai && <AiLivenessPill status={ai} canManage onOpenSettings={vi.fn()} />;
+  }
+  try {
+    await view.render(<Probe />);
+    const [stream] = UsageStreamFixture.connections;
+    const summary = snapshot("needs_relogin");
+    await act(async () => stream.snapshot(summary));
+    const pill = () => view.container.querySelector<HTMLButtonElement>('button[data-ai-state="not_authenticated"]');
+    expect(pill()?.title).toBe("");
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => stream.snapshot({ ...summary, generatedAt: "2026-12-30T00:01:00Z" }));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(pill()?.title).not.toBe("");
+    expect(pill()?.textContent).toContain("1");
+  } finally {
+    await view.dispose();
+  }
+});
