@@ -323,33 +323,39 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
-  it.each(["webhook only", "mixed"] as const)("assigns one fallback owner for a %s refusal", async (input) => {
+  it.each(["webhook only", "mixed", "no fallback", "schedule failure"] as const)("assigns one fallback owner for a %s refusal", async (input) => {
     stubAdvertisedPresets();
-    const task = makeTask();
+    const task = makeTask(input === "no fallback" ? "codex-6.1-quebec" : undefined);
     const human: InterventionMessage = {
       text: "user request", user: "Alice", source: "user_message", callerInfo: { source: "browser" },
       deliveryId: "human-1", deliveryIntent: "human_live_steer",
     };
-    if (input === "mixed") task.interventionQueue.push(human);
+    if (input !== "webhook only") task.interventionQueue.push(human);
     task.interventionQueue.push({
       text: "webhook notice", user: "", source: "external",
       callerInfo: { source: "external", transport: "webhook" },
       deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
     });
     const harness = makeHarness(task, true);
+    if (input === "schedule failure") harness.scheduleResumeAfterLimit.mockRejectedValueOnce(new Error("schedule unavailable"));
     await run(harness, task);
-    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("claude-sigma");
+    expect(task.persistentGeneration?.pending?.targetModelPreset)
+      .toBe(input === "no fallback" || input === "schedule failure" ? undefined : "claude-sigma");
     if (input === "mixed") {
       expect(harness.delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
       expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId))
         .toEqual(["human-1", "refused-webhook"]);
       expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
-    } else {
+    } else if (input === "webhook only") {
       expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
       expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
       expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    } else {
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human]);
+      expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledTimes(input === "no fallback" ? 0 : 1);
     }
-    expect(harness.notify).not.toHaveBeenCalled();
+    expect(harness.notify).toHaveBeenCalledTimes(input === "no fallback" || input === "schedule failure" ? 1 : 0);
   });
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
     const task = makeTask("codex-6.1-quebec");

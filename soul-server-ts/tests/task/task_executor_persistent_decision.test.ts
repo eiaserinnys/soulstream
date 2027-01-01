@@ -20,6 +20,7 @@ import { buildInterventionSentEvent } from "../../src/task/task_intervention_eve
 import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
 import type { EngineFactory } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
@@ -1085,14 +1086,22 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
   });
 
-  it.each(["switch", "wait", "login"] as const)("preserves the mixed-turn outcome on %s", async (outcome) => {
+  it.each(["switch", "wait", "unknown reset", "schedule failure", "rollover failure", "login"] as const)("preserves the mixed-turn outcome on %s", async (outcome) => {
     const task = makeTask();
-    if (outcome === "wait") {
+    if (outcome === "wait" || outcome === "unknown reset") {
       task.metadata = [{ type: "persistent_settings", value: {
         default_model: { model_preset: "claude-sigma", reasoning_effort: "high" }, fallback_models: [],
       } }];
     }
     const runtime = makeRuntime(task, []);
+    const schedule = makeResumeScheduleRuntime(runtime.persistenceDouble.persistence);
+    if (outcome === "schedule failure") {
+      runtime.scheduleService.scheduleResumeAfterLimit.mockRejectedValueOnce(new Error("schedule unavailable"));
+    } else if (outcome === "rollover failure") {
+      vi.spyOn(runtime.persistentSessions, "requestGenerationRollover").mockRejectedValueOnce(new Error("rollover unavailable"));
+    } else {
+      runtime.scheduleService.scheduleResumeAfterLimit.mockImplementation((...args) => schedule.service.scheduleResumeAfterLimit(...args));
+    }
     rememberProviderUsageObservation("claude", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const human: InterventionMessage = {
@@ -1106,7 +1115,14 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.interventionQueue.push(human, notice);
     const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
     const resetAt = new Date(Date.now() + 3_600_000).toISOString();
-    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* () {
+    const prompts: string[] = [];
+    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* ({ prompt }) {
+      prompts.push(prompt);
+      if (prompts.length > 1) {
+        yield { type: "session", session_id: "native-old" } as SSEEventPayload;
+        yield firstCallComplete(1_000, 0);
+        return;
+      }
       yield {
         type: "error", error_code: outcome === "login" ? "claude_accounts_need_relogin" : "claude_rate_limit_stop_failure",
         message: "refused", fatal: true, account_input_not_sent: true, timestamp: 1,
@@ -1128,14 +1144,36 @@ describe("TaskExecutor persistent decision wiring", () => {
       const [, ended] = runtime.persistenceDouble.enqueueTerminalTransitionAndWaitForApplication.mock.calls.at(-1)!;
       expect(ended).not.toHaveProperty("waiting_for_webhook_retry");
     } else {
-      expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
-      expect(task.persistentGeneration?.pending?.targetModelPreset)
-        .toBe(outcome === "switch" ? "codex-6.1-quebec" : undefined);
+      expect(runtime.scheduleService.scheduleResumeAfterLimit)
+        .toHaveBeenCalledTimes(outcome === "unknown reset" || outcome === "rollover failure" ? 0 : 1);
       if (outcome === "wait") {
         expect(runtime.scheduleService.scheduleResumeAfterLimit.mock.calls[0]?.[2]).toEqual(new Date(resetAt));
       }
-      expect(delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human, notice]);
-      expect(delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
+      expect(delivery.recordConsumed.mock.calls.map(([message]) => message))
+        .toEqual(outcome === "switch" ? [human, notice] : [human]);
+      if (outcome === "switch") {
+        expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
+        expect(delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
+      } else {
+        expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
+      }
+      if (outcome === "wait") {
+        const checkpointGeneration = task.persistentGeneration?.number;
+        prepareTaskForAutoResume(task, { text: schedule.getSchedule()!.prompt, user: "Scheduler" }, "initializing");
+        await runTurn(executor, task);
+        expect(task.persistentGeneration?.number).toBe(checkpointGeneration);
+        expect(prompts[1]).not.toContain(notice.text);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId]);
+
+        // Exercise what the next ledger dispatch hands to the executor.
+        const [retry] = delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+        prepareTaskForAutoResume(task, retry, "initializing");
+        await runTurn(executor, task);
+        expect(prompts.slice(1).filter(prompt => prompt.includes(notice.text))).toHaveLength(1);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId, notice.deliveryId]);
+      }
     }
   });
 
