@@ -37,9 +37,16 @@ export function registerAdminSettingsRoutes(
     const expire = () => {
       void retention.expire().catch(error => app.log.error({ err: error }, "Audit expiry failed"));
     };
-    const timer = setInterval(expire, 24 * 60 * 60 * 1000);
-    app.addHook("onReady", async () => {
+    const prepare = () => {
+      void retention.prepare().catch(error => app.log.error({ err: error }, "Audit partition preparation failed"));
+    };
+    const maintain = () => {
       expire();
+      prepare();
+    };
+    const timer = setInterval(maintain, 24 * 60 * 60 * 1000);
+    app.addHook("onReady", async () => {
+      maintain();
     });
     timer.unref();
     app.addHook("onClose", async () => clearInterval(timer));

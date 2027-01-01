@@ -1073,7 +1073,7 @@ export async function createLiveProductionApplication(
     providers = createLiveOrchestratorProviderBundle({
       mcpConfigChanged: () => mcpCentralSync?.notifyConfigChanged(),
       accountViewer,
-      notifyAuditFailure: email => pushNotifier.notifyAuditFailure(email),
+      notifyAuditFailure: (email, failure) => pushNotifier.notifyAuditFailure(email, failure),
       dependencies,
       runtimeServices,
       modelCatalog: persistentDefaults,
