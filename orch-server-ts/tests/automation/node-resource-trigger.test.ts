@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { NodeResourceAutomationEvaluator } from "../../src/automation/node_resource_evaluator.js";
+import type { Sql } from "../../src/automation/types.js";
 
 import { allPresets, validateRuleDefinition } from "../../src/automation/catalog.js";
 import { parsePreset, presetDefinition } from "../../src/automation/proposal_service.js";
@@ -108,5 +110,73 @@ describe("node resource presets", () => {
       ...recovered,
       trigger: { ...(recovered.trigger as Record<string, unknown>), metric: "cpu" },
     }).success).toBe(false);
+  });
+});
+
+describe("low-load candidate notifications", () => {
+  async function notifiedNode() {
+    let now = 0;
+    const definition = presetDefinition(parsePreset("node-resource-low-load@1"));
+    const sql = Object.assign(async () => [{ rule_id: "rule-a", definition }], {
+      json: JSON.stringify,
+    }) as unknown as Sql;
+    const wake = vi.fn();
+    let cards = [1];
+    const evaluator = new NodeResourceAutomationEvaluator({
+      sql,
+      wake,
+      nowMs: () => now,
+      listResumableCards: () => ({
+        onHoldCount: 0,
+        queuedCount: cards.length,
+        candidates: cards.map(number => ({
+          id: `card-${number}`, number, title: "작업", status: "queued" as const, folderName: "예제",
+        })),
+      }),
+    });
+    async function sample(cpu = 10, seconds = 60) {
+      now += seconds * 1000;
+      await evaluator.evaluateHeartbeat("node-a", {
+        collectedAt: new Date(now).toISOString(),
+        cpu: { usagePercent: cpu, cores: 4, loadAvg1m: 0.5 },
+        memory: { usagePercent: 20, usedBytes: 2, availableBytes: 8, totalBytes: 10 },
+        disk: { path: "/", usagePercent: 30, usedBytes: 3, availableBytes: 7, totalBytes: 10 },
+        diskQueue: null,
+      });
+    }
+    async function cooldown() {
+      for (let i = 0; i < 30; i++) await sample();
+    }
+    for (let i = 0; i <= 5; i++) await sample();
+    expect(wake).toHaveBeenCalledTimes(1);
+    wake.mockClear();
+    return { sample, cooldown, wake, setCards: (next: number[]) => { cards = next; } };
+  }
+
+  it("only sends changed candidates after a busy sample", async () => {
+    const node = await notifiedNode();
+    await node.sample(95);
+    await node.cooldown();
+    expect(node.wake).not.toHaveBeenCalled();
+    node.setCards([2]);
+    await node.sample();
+    expect(node.wake).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers candidates across a heartbeat gap", async () => {
+    const node = await notifiedNode();
+    await node.sample(10, 61);
+    await node.cooldown();
+    expect(node.wake).not.toHaveBeenCalled();
+  });
+
+  it("sends returning candidates after an empty lookup", async () => {
+    const node = await notifiedNode();
+    node.setCards([]);
+    await node.cooldown();
+    expect(node.wake).not.toHaveBeenCalled();
+    node.setCards([1]);
+    await node.sample();
+    expect(node.wake).toHaveBeenCalledTimes(1);
   });
 });

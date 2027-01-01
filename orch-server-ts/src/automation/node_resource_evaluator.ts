@@ -43,7 +43,6 @@ type ThresholdState = {
 type LowLoadState = {
   sustainedStartMs: number;
   lastSampleAtMs: number;
-  lastNotifiedSignature: string | null;
 };
 
 type NodeResourceEvaluatorOptions = {
@@ -76,6 +75,7 @@ export class NodeResourceAutomationEvaluator {
   private readonly cacheTtlMs: number;
   private readonly states = new Map<string, ThresholdState>();
   private readonly lowLoadStates = new Map<string, LowLoadState>();
+  private readonly lastLowLoadSignatures = new Map<string, string>();
   private readonly lastFiredAtMs = new Map<string, number>();
   private readonly inFlightLowLoad = new Set<string>();
   private readonly seenRuleGenerations = new Map<string, number>();
@@ -161,6 +161,7 @@ export class NodeResourceAutomationEvaluator {
       this.states.clear();
       this.lowLoadStates.clear();
       this.lastFiredAtMs.clear();
+      this.lastLowLoadSignatures.clear();
       this.seenRuleGenerations.clear();
       this.seenCascadeGeneration = cascadeGeneration;
     }
@@ -181,14 +182,10 @@ export class NodeResourceAutomationEvaluator {
   }
 
   private clearRuleState(ruleId: string): void {
-    for (const key of [...this.states.keys()]) {
-      if (key.split("\u0000")[1] === ruleId) this.states.delete(key);
-    }
-    for (const key of [...this.lowLoadStates.keys()]) {
-      if (key.split("\u0000")[1] === ruleId) this.lowLoadStates.delete(key);
-    }
-    for (const key of [...this.lastFiredAtMs.keys()]) {
-      if (key.split("\u0000")[1] === ruleId) this.lastFiredAtMs.delete(key);
+    for (const map of [this.states, this.lowLoadStates, this.lastFiredAtMs, this.lastLowLoadSignatures]) {
+      for (const key of map.keys()) {
+        if (key.split("\u0000")[1] === ruleId) map.delete(key);
+      }
     }
   }
 
@@ -197,14 +194,10 @@ export class NodeResourceAutomationEvaluator {
       const parts = key.split("\u0000");
       return parts.length === 3 && activeTriggers.has(`${parts[1]}\u0000${parts[2]}`);
     };
-    for (const key of [...this.states.keys()]) {
-      if (!active(key)) this.states.delete(key);
-    }
-    for (const key of [...this.lowLoadStates.keys()]) {
-      if (!active(key)) this.lowLoadStates.delete(key);
-    }
-    for (const key of [...this.lastFiredAtMs.keys()]) {
-      if (!active(key)) this.lastFiredAtMs.delete(key);
+    for (const map of [this.states, this.lowLoadStates, this.lastFiredAtMs, this.lastLowLoadSignatures]) {
+      for (const key of map.keys()) {
+        if (!active(key)) map.delete(key);
+      }
     }
   }
 
@@ -391,7 +384,7 @@ export class NodeResourceAutomationEvaluator {
       return;
     }
     if (!state) {
-      state = { sustainedStartMs: now, lastSampleAtMs: now, lastNotifiedSignature: null };
+      state = { sustainedStartMs: now, lastSampleAtMs: now };
       this.lowLoadStates.set(key, state);
     } else {
       state.lastSampleAtMs = now;
@@ -410,11 +403,14 @@ export class NodeResourceAutomationEvaluator {
         return;
       }
       if (this.lowLoadStates.get(key) !== state) return;
-      if (summary.onHoldCount + summary.queuedCount <= 0) return;
+      if (summary.onHoldCount + summary.queuedCount <= 0) {
+        this.lastLowLoadSignatures.delete(key);
+        return;
+      }
       const signature = resumableSignature(summary);
-      if (state.lastNotifiedSignature === signature) return;
+      if (this.lastLowLoadSignatures.get(key) === signature) return;
       this.lastFiredAtMs.set(key, now);
-      state.lastNotifiedSignature = signature;
+      this.lastLowLoadSignatures.set(key, signature);
       const actualSustainedSeconds = Math.max(0, Math.round((now - state.sustainedStartMs) / 1000));
       const resourcesSummary = formatResourcesSummary(resources);
       const payload = this.basePayload(cached, {
