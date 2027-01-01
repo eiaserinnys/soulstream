@@ -111,7 +111,7 @@ describe("task model preset runtime", () => {
     expect(effectiveTaskBackend(task, claude)).toBe("claude");
     expect(task.modelPresetEnv).toEqual(kimiPreset.env);
   });
-  it("restores backend and env from a persisted preset while preserving the persisted model", () => {
+  it("adopts the catalog model when the persisted preset is still present under the same id", () => {
     const task = makeTask({
       modelPreset: "kimi-victor",
       model: "persisted-kimi-model",
@@ -123,7 +123,7 @@ describe("task model preset runtime", () => {
     expect(resolve).toHaveBeenCalledWith("kimi-victor");
     expect(task).toMatchObject({
       modelPreset: "kimi-victor",
-      model: "persisted-kimi-model",
+      model: kimiPreset.model,
       modelPresetBackend: "claude",
       modelPresetEnv: kimiPreset.env,
     });

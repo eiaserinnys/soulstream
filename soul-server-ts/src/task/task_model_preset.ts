@@ -119,11 +119,13 @@ function resolveRequiredPreset(
 }
 
 /**
- * Rebuilds non-persisted preset runtime state for hydrated sessions.
+ * Rebuilds preset runtime state for hydrated sessions.
  *
- * The resolved model stored with the session is authoritative across catalog
- * changes. The runtime backend and env are reloaded from the node-local catalog;
- * only the backend is also recorded, never the env.
+ * A stored preset that still resolves under the same id adopts the catalog
+ * model, replacing the stored one. An alias keeps the stored model unless it
+ * matches `retired_model`; sessions without a preset and removed presets keep
+ * the stored model. The backend and env are reloaded from the node-local
+ * catalog; only the backend is also recorded, never the env.
  */
 export function applyModelPresetRuntime(
   task: Task,
@@ -143,12 +145,16 @@ export function applyModelPresetRuntime(
   if (!preset) return "not_selected";
 
   const storedPresetId = normalizeOptionalString(task.modelPreset);
-  const aliases = storedPresetId ? modelCatalog?.snapshot().preset_aliases : undefined;
-  const retiredModel = storedPresetId && isRetiredPresetId(aliases, storedPresetId)
-    ? aliases?.find((alias) => alias.id === storedPresetId)?.retired_model
-    : undefined;
-  if (retiredModel !== undefined && task.model === retiredModel) {
+  if (storedPresetId === preset.id) {
     task.model = preset.model;
+  } else {
+    const aliases = storedPresetId ? modelCatalog?.snapshot().preset_aliases : undefined;
+    const retiredModel = storedPresetId && isRetiredPresetId(aliases, storedPresetId)
+      ? aliases?.find((alias) => alias.id === storedPresetId)?.retired_model
+      : undefined;
+    if (retiredModel !== undefined && task.model === retiredModel) {
+      task.model = preset.model;
+    }
   }
   task.modelPreset = preset.id;
   task.model ??= preset.model;
