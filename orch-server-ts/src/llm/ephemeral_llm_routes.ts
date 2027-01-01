@@ -19,6 +19,7 @@ import {
   type ClaudeEphemeralExecutor,
   type ClaudeReasoningEffort,
 } from "./claude_ephemeral_executor.js";
+import { EPHEMERAL_LLM_BACKENDS, type EphemeralLlmBackend } from "./ephemeral_model.js";
 
 export const EPHEMERAL_LLM_EXTERNAL_CONCURRENCY_LIMIT = 1;
 export const EPHEMERAL_LLM_MAX_TIMEOUT_MS = 120_000;
@@ -31,7 +32,7 @@ export type EphemeralLlmRouteOptions = {
   readonly antigravityGenerator?: Pick<AntigravityEphemeralExecutor, "generate">;
   readonly antigravityEnabled?: () => boolean;
   readonly claudeGenerator?: Pick<ClaudeEphemeralExecutor, "generate">;
-  readonly resolveClaudeModel?: (model: string) => string;
+  readonly resolveModel?: (backend: EphemeralLlmBackend, model: string) => string;
 };
 
 export const ephemeralLlmRouteAuthRequirements = {
@@ -39,7 +40,7 @@ export const ephemeralLlmRouteAuthRequirements = {
 } as const;
 
 const requestSchema = z.object({
-  backend: z.enum(["codex", "antigravity", "claude"]).default("codex"),
+  backend: z.enum(EPHEMERAL_LLM_BACKENDS).default("codex"),
   prompt: z.string().trim().min(1),
   model: z.string().trim().min(1),
   reasoning_effort: z.enum(CODEX_REASONING_EFFORTS).default("medium"),
@@ -89,10 +90,14 @@ export function registerEphemeralLlmRoutes(
         parsed.error.message,
       );
     }
+    let resolvedModel = parsed.data.model;
     try {
+      if (options.resolveModel) {
+        resolvedModel = options.resolveModel(parsed.data.backend, parsed.data.model);
+      }
       const params = {
         prompt: parsed.data.prompt,
-        model: parsed.data.model,
+        model: resolvedModel,
         reasoningEffort: parsed.data.reasoning_effort,
         timeoutMs: parsed.data.timeout_ms,
         maxAttempts: parsed.data.max_attempts,
@@ -106,8 +111,6 @@ export function registerEphemeralLlmRoutes(
         if (!options.claudeGenerator) {
           return errorReply(reply, 503, "CLAUDE_UNAVAILABLE", "Claude generator is unavailable");
         }
-        const resolvedModel = options.resolveClaudeModel
-          ? options.resolveClaudeModel(parsed.data.model) : parsed.data.model;
         result = await options.claudeGenerator.generate({
           prompt: parsed.data.prompt,
           model: resolvedModel,
@@ -142,6 +145,7 @@ export function registerEphemeralLlmRoutes(
             code: error.code,
             purpose: parsed.data.purpose,
             model: parsed.data.model,
+            resolvedModel,
             attempts: error.metrics.attempts,
             latencyMs: error.metrics.latencyMs,
           },

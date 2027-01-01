@@ -175,7 +175,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
           ? new Set(sessions.filter(session => session.projectId === null).map(session => session.sessionId))
           : undefined,
         attribution: input.viewer && input.day === null
-          ? await usageOptions(transaction, input.viewer, period.recordedAtFrom, period.recordedAtBefore) : undefined,
+          ? await usageOptions(transaction, input.viewer, period.recordedAtFrom, period.recordedAtBefore, summaryViewer(input.access)) : undefined,
         query: input.query,
         asOf: input.asOf,
         range: period.range,

@@ -6,8 +6,24 @@ export const ModelPresetAliasSchema = z.object({
   id: z.string().trim().min(1, "preset alias id required"),
   target: z.string().trim().min(1, "preset alias target required"),
   label: z.string().trim().min(1, "preset alias label required"),
+  /** The model name this alias used to run; its presence marks the alias as retired. */
+  retired_model: z.string().trim().min(1).optional(),
 });
 export type ModelPresetAlias = z.infer<typeof ModelPresetAliasSchema>;
+
+type PresetAliasIdentity = { readonly id?: unknown; readonly retired_model?: unknown };
+
+/** Whether `presetId` names a retired alias: an alias that carries `retired_model`. */
+export function isRetiredPresetId(
+  aliases: readonly PresetAliasIdentity[] | undefined,
+  presetId: string,
+): boolean {
+  return aliases?.some((alias) =>
+    alias.id === presetId
+    && typeof alias.retired_model === "string"
+    && alias.retired_model.trim().length > 0
+  ) ?? false;
+}
 
 type PresetIdentity = Pick<ModelPreset, "id">;
 

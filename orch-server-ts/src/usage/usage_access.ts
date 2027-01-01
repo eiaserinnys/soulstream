@@ -42,7 +42,7 @@ export function usagePredicate(sql: EventIngressSqlFragment, query: UsageFilters
     }`;
 }
 
-export async function usageOptions(sql: FolderContentQuerySql, viewer: UsageViewer, from: string, before: string) {
+export async function usageOptions(sql: FolderContentQuerySql, viewer: UsageViewer, from: string, before: string, summaryViewerId?: string) {
   const rows = await sql<
     {
       payer: string;
@@ -59,6 +59,10 @@ export async function usageOptions(sql: FolderContentQuerySql, viewer: UsageView
           THEN 'personal account' ELSE f.account_id END AS account
       FROM session_statistics_facts f
       WHERE f.fact_kind='usage' AND f.recorded_at >= ${from} AND f.recorded_at < ${before}
+        ${summaryViewerId === undefined ? sql`` : sql`AND NOT EXISTS (
+          SELECT 1 FROM sessions s WHERE s.session_id = f.session_id AND s.summary_run
+            AND s.agent_owner_user_id::text IS DISTINCT FROM ${summaryViewerId}
+        )`}
         ${viewer.all ? sql`` : sql`AND f.payer_kind='user' AND f.payer_id=${viewer.id}`}
     )
     SELECT p.*, a.email AS account_label, COALESCE(NULLIF(u.display_name,''),u.email) AS name, g.id AS gid, g.name AS group_name

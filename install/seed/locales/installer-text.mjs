@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { requireKnownLanguage } from './languages.mjs';
 
+export const NODE_RESOURCE_AUTOMATION_PRESETS = [
+  'node-resource-cpu-alert@1',
+  'node-resource-memory-alert@1',
+  'node-resource-disk-alert@1',
+  'node-resource-recovered@1',
+  'node-resource-low-load@1',
+];
+
 const FINISH_KEYS = [
   'installed', 'soulstream', 'atom', 'atomApiOnly', 'password', 'pas', 'notes', 'login', 'presetsConfirmed',
-  'presetsPending', 'presetAttempt', 'presetStateConfirmed', 'presetStatePending', 'defaultAgentFailed', 'dailyReviewFailed', 'remove',
+  'presetsPending', 'presetAttempt', 'presetStateConfirmed', 'presetStatePending', 'defaultAgentFailed', 'dailyReviewFailed',
+  'nodeResourceAutomationFailed', 'remove',
 ];
 
 export function fillText(template, values) {
@@ -24,20 +33,25 @@ export function readInstallerText(lang, { required = true } = {}) {
     throw error;
   }
   const text = JSON.parse(raw);
+  const nodeResourceAutomations = Object.fromEntries(
+    NODE_RESOURCE_AUTOMATION_PRESETS.map((preset) => [preset, text?.nodeResourceAutomations?.[preset]]),
+  );
   const fields = [
     text?.dailyReview?.name,
     text?.dailyReview?.prompt,
     text?.workspaceFolder,
     text?.codingAgentsPath,
+    ...Object.values(nodeResourceAutomations),
     ...FINISH_KEYS.map((key) => text?.finish?.[key]),
   ];
   if (fields.some((value) => typeof value !== 'string' || !value.trim())) {
-    throw new Error(`${lang}/installer.json: expected non-empty dailyReview.name, dailyReview.prompt, workspaceFolder, codingAgentsPath and the finish sentences (${FINISH_KEYS.join(', ')}).`);
+    throw new Error(`${lang}/installer.json: expected non-empty dailyReview.name, dailyReview.prompt, workspaceFolder, codingAgentsPath, node resource automation names (${NODE_RESOURCE_AUTOMATION_PRESETS.join(', ')}) and the finish sentences (${FINISH_KEYS.join(', ')}).`);
   }
   return {
     dailyReview: { name: text.dailyReview.name, prompt: text.dailyReview.prompt },
     workspaceFolder: text.workspaceFolder,
     codingAgentsPath: text.codingAgentsPath,
+    nodeResourceAutomations,
     finish: Object.fromEntries(FINISH_KEYS.map((key) => [key, text.finish[key]])),
   };
 }

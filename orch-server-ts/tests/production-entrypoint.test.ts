@@ -147,8 +147,8 @@ describe("production orchestrator entrypoint", () => {
     // composition, through the shared resolver.
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
-    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches, the node resource alert settings cache, the node credential store and the runtime config seed load during composition.
-    // The audit retention job also resolves SQL once at startup.
+    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches the node credential store and the runtime config seed load during composition.
+    // Audit expiry and next-month partition preparation each resolve SQL once at startup.
     expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(18);
     const rewrites = schemaQuery.mock.calls.filter(([strings]) => strings.join(" ").includes("UPDATE oauth_entities"));
     expect(rewrites).toHaveLength(4);
@@ -163,8 +163,8 @@ describe("production orchestrator entrypoint", () => {
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries");
     });
-    await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(6));
-    expect(schemaQuery).toHaveBeenCalledTimes(13 + rewrites.length + cleanup.length + auditExpiryCalls().length);
+    await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(8));
+    expect(schemaQuery).toHaveBeenCalledTimes(12 + rewrites.length + cleanup.length + auditExpiryCalls().length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",

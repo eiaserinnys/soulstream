@@ -73,7 +73,8 @@ export type NodeAgentProfileRouteOptions = {
     node: (id: string) => Promise<unknown>;
     viewer: (id: string, nodeId: string) => Promise<Viewer>;
   };
-  modelPresetProvider?: Pick<ModelPresetAvailabilityService, "listForNode">;
+  modelPresetProvider?: Pick<ModelPresetAvailabilityService, "listForNode"> &
+    Partial<Pick<ModelPresetAvailabilityService, "isRetiredPreset">>;
   /** 한도 표시가 남은 노드의 사용량 표본을 refresh=1 질의에서 다시 읽는다. */
   usageSample?: Pick<UsageSummaryService, "getSummary"> &
     Partial<Pick<UsageSummaryService, "refreshNode">>;
@@ -201,9 +202,11 @@ export async function executeNodeAgentProfileRoute(
     await options.portraits?.ready();
     return { status: 200, body: { agents: Object.entries(profiles).filter(([id]) => canUseProfile?.(id) ?? true).map(([id, profile]) => projectAgentProfile(options.portraits, id, profile)) } };
   }
-  const presets = viewer
-    ? options.modelPresetProvider?.listForNode(nodeId, viewer)
-    : options.modelPresetProvider?.listForNode(nodeId);
+  const provider = options.modelPresetProvider;
+  if (!provider) return { status: 404, body: { detail: `Node ${nodeId} not connected` } };
+  const listed = viewer ? provider.listForNode(nodeId, viewer) : provider.listForNode(nodeId);
+  const isRetired = provider.isRetiredPreset?.bind(provider);
+  const presets = listed?.filter((preset) => !isRetired?.(preset.id));
   return !presets ? { status: 404, body: { detail: `Node ${nodeId} not connected` } }
     : { status: 200, body: { model_presets: presets } };
 }

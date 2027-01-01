@@ -5,9 +5,12 @@ import { ModelCatalogSchema } from "@soulstream/model-catalog";
 import { resolveCardTarget } from "../src/cards/card_target_resolution.js";
 import type { CardRow } from "../src/cards/control_plane/card_types.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import { ConversationCatalog } from "../src/conversation/conversation_catalog.js";
 import { ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
+import { executeNodeAgentProfileRoute } from "../src/node/node_agent_profile_routes.js";
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import { SessionCommandRouter } from "../src/session/session_command_router.js";
+import { SummarySettings } from "../src/settings/summary_settings.js";
 
 const catalog = ModelCatalogSchema.parse({
   schema_version: 1,
@@ -62,7 +65,7 @@ describe("family-name presets in the orchestrator", () => {
     const { availability } = setup();
     const result = await executeMcpTool({ cluster: { sessions: { router: { waitForNode: vi.fn(async () => {}) } }, nodeAgentProfiles: {
       provider: { listAgentProfiles: vi.fn(async () => ({})) },
-      modelPresetProvider: { listForNode: (nodeId: string) => availability.listForNode(nodeId) },
+      modelPresetProvider: { listForNode: (nodeId: string) => availability.listForNode(nodeId), isRetiredPreset: () => false },
     } } } as never, "list_node_model_presets", { node_id: "node-a", preset_ids: ["codex-quebec"] },
     { principal: "internal", callerSessionId: "caller", nodeId: "node-a" } as never);
 
@@ -89,5 +92,67 @@ describe("family-name presets in the orchestrator", () => {
     const card = { id: "card-1", node_id: "node-a", assignee_agent_id: "agent-q", model_preset: "codex-quebec" } as CardRow;
     const target = resolveCardTarget({ router, availability, defaultExecutionNodeId: () => "node-a", warn: vi.fn() }, card);
     expect(target).toMatchObject({ nodeId: "node-a", agentId: "agent-q", modelPreset: "codex-6.1-quebec", available: true });
+  });
+
+  it("omits retired alias names from chooser lists while still resolving them by name", async () => {
+    const retiredCatalog = ModelCatalogSchema.parse({
+      ...catalog,
+      preset_aliases: [
+        ...(catalog.preset_aliases ?? []),
+        { id: "old-sol", target: "codex-6.1-quebec", label: "Old Sol", retired_model: "gpt-old-sol" },
+      ],
+    });
+    const registry = new InMemoryNodeRegistry();
+    registry.registerNode({
+      type: "node_register",
+      node_id: "node-a",
+      agents: [{ id: "agent-q", backend: "claude" }],
+      supported_backends: ["claude", "codex"],
+      model_presets: [
+        { id: "old-sol", alias_of: "codex-6.1-quebec", label: "Old Sol", backend: "codex", model: "model-q1", available: true, usage_provider: "codex" },
+        { id: "codex-quebec", alias_of: "codex-6.1-quebec", label: "Quebec", backend: "codex", model: "model-q1", available: true, usage_provider: "codex" },
+        { id: "codex-6.1-quebec", label: "Quebec 6.1", backend: "codex", model: "model-q1", available: true, usage_provider: "codex" },
+        { id: "claude-6.1-sigma", label: "Sigma 6.1", backend: "claude", model: "model-s1", available: true, usage_provider: "claude" },
+      ],
+    });
+    const availability = new ModelPresetAvailabilityService(registry, {
+      getSummary: () => ({ generatedAt: "", collectedAt: null, nodes: [] }),
+      getLimitRejection: () => null,
+      getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
+    }, { snapshot: () => retiredCatalog });
+
+    const route = await executeNodeAgentProfileRoute({
+      provider: {
+        listAgentProfiles: async () => ({}),
+        getUserPortrait: async () => ({ status: "missing" }),
+        previewAgentContext: async () => ({}),
+      },
+      modelPresetProvider: availability,
+    }, "model-presets", "node-a");
+    expect(route.status).toBe(200);
+    const routeIds = (route.body as { model_presets: { id: string }[] }).model_presets.map((preset) => preset.id);
+    expect(routeIds).toContain("codex-quebec");
+    expect(routeIds).not.toContain("old-sol");
+
+    const conversation = new ConversationCatalog({
+      defaultNodeId: "node-a",
+      modelCatalog: { snapshot: () => retiredCatalog },
+      listNodes: () => [{ nodeId: "node-a", connected: true }],
+      listKnownForNode: (nodeId, viewer) => availability.listKnownForNode(nodeId, viewer),
+      listAgentProfiles: async () => ({ "agent-q": { name: "Q" } }),
+    });
+    const modelIds = (await conversation.models("agent-q")).models.map((model) => model.id);
+    expect(modelIds).toContain("codex-quebec");
+    expect(modelIds).not.toContain("old-sol");
+
+    expect(availability.resolveStaticForNode("node-a", "old-sol")).toMatchObject({
+      id: "old-sol",
+      alias_of: "codex-6.1-quebec",
+    });
+
+    const summary = new SummarySettings(async () => ({} as never), { snapshot: () => retiredCatalog }, () => {});
+    const { selectable_preset_ids } = await summary.get();
+    expect(selectable_preset_ids).toContain("codex-quebec");
+    expect(selectable_preset_ids).not.toContain("old-sol");
   });
 });

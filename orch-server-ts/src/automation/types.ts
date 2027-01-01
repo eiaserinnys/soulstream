@@ -16,6 +16,9 @@ export const events = {
   "card.transition_attempted": { lineage: "inherit" },
   "card.owner_override_recorded": { lineage: "root" },
   "publish.gate_evaluated": { lineage: "inherit" },
+  "node.resource_threshold_exceeded": { lineage: "root" },
+  "node.resource_recovered": { lineage: "root" },
+  "node.resource_low_load": { lineage: "root" },
 } as const;
 export const facts = [
   "card.linkedAs",
@@ -41,6 +44,9 @@ export const facts = [
   "capability.librarian.eligible",
   "librarian.has_pending_reply",
   "trigger.id",
+  "node.id",
+  "node.metric",
+  "node.triggerReason",
 ] as const;
 const scalar = z.union([z.string(), z.boolean(), z.number(), z.null()]);
 const fact = z.enum(facts);
@@ -85,8 +91,72 @@ export const triggerSchema = z.discriminatedUnion("type", [
     anchor: z.enum(["last_regular_claim", "last_fired"]).optional(),
     misfire: z.literal("coalesce").optional(),
   }),
+  z.strictObject({
+    id: z.string().min(1),
+    type: z.literal("node_resource"),
+    condition: z.enum(["threshold_exceeded", "recovered", "low_load"]),
+    metric: z.enum(["cpu", "memory", "disk", "any"]).optional(),
+    usagePercentThreshold: z.number().min(1).max(100).optional(),
+    loadPerCoreThreshold: z.number().min(0.1).max(100).nullable().optional(),
+    minAvailableGib: z.number().min(0.1).max(10240).nullable().optional(),
+    recoveryMarginPercent: z.number().min(0).max(50).optional(),
+    cpuMaxUsagePercent: z.number().min(1).max(100).optional(),
+    memoryMaxUsagePercent: z.number().min(1).max(100).optional(),
+    diskMaxUsagePercent: z.number().min(1).max(100).optional(),
+    sustainedSeconds: z.int().min(0).max(3600),
+    cooldownSeconds: z.int().nonnegative().optional(),
+  }).superRefine((value, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (value.condition === "low_load") {
+      if (value.metric !== undefined) issue("metric", "low_load 트리거는 metric을 지정할 수 없습니다.");
+      if (value.usagePercentThreshold !== undefined) issue("usagePercentThreshold", "low_load 트리거는 usagePercentThreshold를 지정할 수 없습니다.");
+      if (value.loadPerCoreThreshold !== undefined) issue("loadPerCoreThreshold", "low_load 트리거는 loadPerCoreThreshold를 지정할 수 없습니다.");
+      if (value.minAvailableGib !== undefined) issue("minAvailableGib", "low_load 트리거는 minAvailableGib를 지정할 수 없습니다.");
+      if (value.recoveryMarginPercent !== undefined) issue("recoveryMarginPercent", "low_load 트리거는 recoveryMarginPercent를 지정할 수 없습니다.");
+      if (value.cpuMaxUsagePercent === undefined) issue("cpuMaxUsagePercent", "low_load 트리거는 cpuMaxUsagePercent가 필요합니다.");
+      if (value.memoryMaxUsagePercent === undefined) issue("memoryMaxUsagePercent", "low_load 트리거는 memoryMaxUsagePercent가 필요합니다.");
+      if (value.diskMaxUsagePercent === undefined) issue("diskMaxUsagePercent", "low_load 트리거는 diskMaxUsagePercent가 필요합니다.");
+      return;
+    }
+    if (value.cpuMaxUsagePercent !== undefined) issue("cpuMaxUsagePercent", "low_load가 아닌 트리거는 cpuMaxUsagePercent를 지정할 수 없습니다.");
+    if (value.memoryMaxUsagePercent !== undefined) issue("memoryMaxUsagePercent", "low_load가 아닌 트리거는 memoryMaxUsagePercent를 지정할 수 없습니다.");
+    if (value.diskMaxUsagePercent !== undefined) issue("diskMaxUsagePercent", "low_load가 아닌 트리거는 diskMaxUsagePercent를 지정할 수 없습니다.");
+    if (value.condition === "threshold_exceeded") {
+      if (value.metric !== "cpu" && value.metric !== "memory" && value.metric !== "disk") {
+        issue("metric", "threshold_exceeded 트리거는 cpu, memory, disk 중 하나가 필요합니다.");
+      }
+      if (value.usagePercentThreshold === undefined) issue("usagePercentThreshold", "threshold_exceeded 트리거는 usagePercentThreshold가 필요합니다.");
+    } else {
+      if (value.metric !== undefined && value.metric !== "any" && value.usagePercentThreshold === undefined) {
+        issue("usagePercentThreshold", "특정 지표 recovered 트리거는 usagePercentThreshold가 필요합니다.");
+      }
+      if ((value.metric === undefined || value.metric === "any") && value.recoveryMarginPercent !== undefined) {
+        issue("recoveryMarginPercent", "recovered 트리거는 특정 지표일 때만 recoveryMarginPercent를 지정할 수 있습니다.");
+      }
+    }
+    if (value.loadPerCoreThreshold !== undefined && value.metric !== "cpu") {
+      issue("loadPerCoreThreshold", "loadPerCoreThreshold는 cpu 지표에서만 지정할 수 있습니다.");
+    }
+    if (value.minAvailableGib !== undefined) {
+      if (value.metric === "memory" && value.minAvailableGib !== null && value.minAvailableGib > 1024) {
+        issue("minAvailableGib", "memory 지표의 minAvailableGib는 1024 이하여야 합니다.");
+      } else if (value.metric !== "memory" && value.metric !== "disk") {
+        issue("minAvailableGib", "minAvailableGib는 memory 또는 disk 지표에서만 지정할 수 있습니다.");
+      }
+    }
+  }),
 ]);
 export type Trigger = z.infer<typeof triggerSchema>;
+
+export function nodeResourceEventType(
+  condition: Extract<Trigger, { type: "node_resource" }>["condition"],
+): keyof typeof events {
+  switch (condition) {
+    case "threshold_exceeded": return "node.resource_threshold_exceeded";
+    case "recovered": return "node.resource_recovered";
+    case "low_load": return "node.resource_low_load";
+  }
+}
 export const actions = {
   create_linked_card: { terminal: false },
   intervene_session: { terminal: false },
@@ -113,7 +183,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("intervene_session"),
     terminal: z.boolean().optional(),
-    targetBinding: z.enum(["card.assignee_session", "folder.advisor", "librarian.team"]),
+    targetBinding: z.enum(["card.assignee_session", "folder.advisor", "librarian.team", "pas.node_alerts"]),
     messageTemplate: z.string().min(1),
     deliveryIntent: z.literal("durable_next_turn").optional(),
     cardLimit: positive.optional(),

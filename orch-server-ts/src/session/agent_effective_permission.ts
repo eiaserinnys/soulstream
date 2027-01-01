@@ -335,7 +335,18 @@ export async function resolveAgentEffectivePermission(
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
 
   const users = userReads(), profiles = profileReads();
-  const sessionRows = memo<SessionTerms[]>(), steering = memo<SteeringInvoker[]>();
+  // A session row that existed was once read as an empty result in production,
+  // which restricted an admin session. Read once more before treating it as gone.
+  const cachedSessionRows = memo<SessionTerms[]>();
+  const sessionRows = (id: string, read: () => Promise<SessionTerms[]>) => cachedSessionRows(id, async () => {
+    const rows = await read();
+    if (rows.length) return rows;
+    const second = await read();
+    if (!second.length) return rows;
+    console.warn(`agent_effective_permission: session ${id} read empty once, reread found its row`);
+    return second;
+  });
+  const steering = memo<SteeringInvoker[]>();
   const policies = new Map<string, FolderPolicy>();
   const visited = new Set<string>();
   const firstVisit = (step: "run" | "steering", id: string, transfer?: Transfer) => {

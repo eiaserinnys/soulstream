@@ -1,6 +1,7 @@
 import { errorResult, jsonResult } from "@soulstream/mcp-contract";
 import { summarizeTurnUsage } from "./turn_usage_summary.js";
 import { parseOffsetTimestamp } from "./session_query_values.js";
+import { summaryViewer } from "../session/session_resource_access.js";
 import { visibleSessionResults } from "./owner_access.js";
 import type { McpCallContext, McpHostOptions, McpToolHandler } from "./types.js";
 
@@ -12,9 +13,10 @@ async function usageScope(options: McpHostOptions, args: Record<string,unknown>,
   if (session?.access?.restricted || (!context.systemCaller && !viewerEmail && (context.callerSessionId || context.principal === "external"))) {
     throw new Error("Usage access denied");
   }
+  const oauthAccess = context.oauthPerson && !context.systemCaller ? await options.cards.resolveAccess() : undefined;
   return {
     ...(viewerEmail && { viewerEmail }),
-    ...(context.oauthPerson && { requireUsageViewer: (await options.cards.resolveAccess()).restricted }),
+    ...(oauthAccess && { requireUsageViewer: oauthAccess.restricted, summaryViewerId: summaryViewer(oauthAccess) }),
     ...(typeof args.payer === "string" && {payer:args.payer}),
     ...(typeof args.group === "string" && {group:args.group}),
     ...(typeof args.account === "string" && {account:args.account}),

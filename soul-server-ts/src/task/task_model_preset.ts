@@ -2,12 +2,13 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type {
   ModelCatalog,
 } from "../model_catalog.js";
-import { UnknownModelPresetError, type ModelPreset } from "@soulstream/model-catalog";
+import { isRetiredPresetId, UnknownModelPresetError, type ModelPreset } from "@soulstream/model-catalog";
 
 import type { CreateTaskParams } from "./task_creation.js";
 import type { Task } from "./task_models.js";
 
 export type ModelPresetResolver = Pick<ModelCatalog, "resolve">;
+export type ModelPresetRuntimeCatalog = Pick<ModelCatalog, "resolve" | "snapshot">;
 
 export class UntrustedExecutionPresetError extends Error {
   constructor(agentId: string, untrustedIds: string[], trustedIds: string[]) {
@@ -127,7 +128,7 @@ function resolveRequiredPreset(
 export function applyModelPresetRuntime(
   task: Task,
   agent: AgentProfile,
-  modelCatalog?: ModelPresetResolver,
+  modelCatalog?: ModelPresetRuntimeCatalog,
 ): "applied" | "not_selected" | "preset_unavailable" {
   if (task.modelPresetBackend) return "applied";
   let preset: ModelPreset | undefined;
@@ -141,6 +142,14 @@ export function applyModelPresetRuntime(
   }
   if (!preset) return "not_selected";
 
+  const storedPresetId = normalizeOptionalString(task.modelPreset);
+  const aliases = storedPresetId ? modelCatalog?.snapshot().preset_aliases : undefined;
+  const retiredModel = storedPresetId && isRetiredPresetId(aliases, storedPresetId)
+    ? aliases?.find((alias) => alias.id === storedPresetId)?.retired_model
+    : undefined;
+  if (retiredModel !== undefined && task.model === retiredModel) {
+    task.model = preset.model;
+  }
   task.modelPreset = preset.id;
   task.model ??= preset.model;
   task.modelPresetBackend = preset.backend;

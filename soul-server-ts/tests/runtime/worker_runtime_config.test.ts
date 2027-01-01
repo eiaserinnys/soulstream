@@ -649,6 +649,16 @@ describe("applyCentralWorkerRuntimeConfig and validateEffectiveWorkerEnv", () =>
     );
     expect(absentSeed.nodeConfig).not.toHaveProperty("maxConcurrentSessions");
   });
+
+  it("keeps SESSION_WORKLOAD_MEMORY_MAX from the process env on a non-portable node", () => {
+    const rawEnv = { ...bootstrapRaw, SESSION_WORKLOAD_MEMORY_MAX: "13G" };
+    const effective = applyCentralWorkerRuntimeConfig(
+      parseEnv(rawEnv, { deferNonBootstrapValidation: true }),
+      centralConfig(),
+      rawEnv,
+    );
+    expect(effective.SESSION_WORKLOAD_MEMORY_MAX).toBe("13G");
+  });
 });
 
 describe("Haniel observation direct tokens", () => {

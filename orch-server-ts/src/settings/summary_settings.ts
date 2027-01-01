@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModelPreset } from "@soulstream/model-catalog";
+import { isRetiredPresetId, type ModelPreset } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
@@ -146,7 +146,11 @@ export class SummarySettings implements SummarySettingsReader {
   }
 
   async get(): Promise<SummarySettingsResult> {
-    const selectable_preset_ids = knownModelPresetsAndAliases(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
+    const aliases = this.catalog.snapshot().preset_aliases;
+    const selectable_preset_ids = knownModelPresetsAndAliases(this.catalog)
+      .filter(isSelectableSummaryPreset)
+      .filter(preset => !isRetiredPresetId(aliases, preset.id))
+      .map(preset => preset.id);
     if (!this.cached) {
       return { value: this.current(), version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
     }

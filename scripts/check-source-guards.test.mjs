@@ -273,3 +273,11 @@ test('contract-scan-name은 도우미 모듈로 뺀 훑기도 잡는다', () => 
   violates(result, 'contract-scan-name');
   assert.equal(result.stdout.trimEnd().split('\n').length, 1);
 });
+
+test('허용하지 않은 프레임 재예약을 막는다', () => {
+  const { write, run } = fixture();
+  write('unified-dashboard/client/spin.ts', 'function spin() { requestAnimationFrame(spin); }');
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /spin.ts.*쉼/);
+});

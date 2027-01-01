@@ -230,3 +230,19 @@ export async function expireAuditPartitions(
     });
   });
 }
+
+export async function prepareAuditPartitions(
+  sql: LivePostgresSql,
+  now = new Date(),
+  lockTimeoutMs = DEFAULT_AUDIT_EXPIRE_LOCK_TIMEOUT_MS,
+): Promise<void> {
+  if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs <= 0) {
+    throw new RangeError("lockTimeoutMs must be a positive integer");
+  }
+  if (!sql.begin) throw new Error("Database transactions are required");
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  await sql.begin(async (tx) => {
+    await tx`SELECT set_config('lock_timeout', ${`${lockTimeoutMs}ms`}, true)`;
+    await tx`SELECT ensure_audit_entries_partition(${nextMonth})`;
+  });
+}

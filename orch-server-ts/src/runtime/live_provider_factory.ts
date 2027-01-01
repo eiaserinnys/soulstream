@@ -5,6 +5,7 @@ import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { createProfileUseAccess, type ProfileUseAccess } from "../session/profile_use_access.js";
 import { createAuthAudit } from "../audit/auth_audit.js";
 import { createAuditRetention } from "../audit/audit_retention.js";
+import type { AuditFailureKind } from "../push/push_notifier.js";
 import { createOidcClientRepository } from "../auth/oidc_client_repository.js";
 import { invitations } from "../auth/invitations.js";
 import { installAccess } from "../auth/install_access.js";
@@ -236,7 +237,7 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
   readonly provisionHome?: import("../folders/homes.js").HomeProvisioner;
   readonly mcpConfigChanged?: () => void;
   readonly accountViewer?: (email: string) => Promise<Viewer | null>;
-  notifyAuditFailure?: (email: string) => Promise<boolean>;
+  notifyAuditFailure?: (email: string, failure: AuditFailureKind) => Promise<boolean>;
   readonly dependencies: LiveProviderDependencies;
   readonly runtimeServices: OrchestratorRuntimeServices;
   /** Opened once by the entrypoint and shared by presets, pricing and labels. */
@@ -380,12 +381,13 @@ export function createLiveOrchestratorProviderBundle(
       signJwt,
     },
   });
-  const authAudit = dbSqlResolver ? createAuthAudit(dbSqlResolver, async () => {
-    if (!options.notifyAuditFailure) return;
+  const notifyAdminOfAuditFailure = async (failure: AuditFailureKind) => {
+    if (!dbSqlResolver || !options.notifyAuditFailure) return;
     const sql = await dbSqlResolver.resolveSql();
     const admins = await sql`SELECT email FROM users WHERE is_admin AND NOT disabled`;
-    await Promise.all(admins.map(admin => options.notifyAuditFailure!(String(admin.email))));
-  }) : undefined;
+    await Promise.all(admins.map(admin => options.notifyAuditFailure!(String(admin.email), failure)));
+  };
+  const authAudit = dbSqlResolver ? createAuthAudit(dbSqlResolver, () => notifyAdminOfAuditFailure("write")) : undefined;
   const profileUse = dbSqlResolver && authAudit
     ? createProfileUseAccess(dbSqlResolver, authAudit.recordRefusal)
     : undefined;
@@ -682,7 +684,7 @@ export function createLiveOrchestratorProviderBundle(
       provider: {
         backendSetup,
         ...(agentOwnerAccessChange ? { agentOwnerAccessChange } : {}),
-        ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver) } : {}),
+        ...(dbSqlResolver ? { auditRetention: createAuditRetention(dbSqlResolver, () => notifyAdminOfAuditFailure("prepare")) } : {}),
         ...(dbSqlResolver ? { atomConnection: {
           sql: () => dbSqlResolver.resolveSql(),
           config: async () => {

@@ -272,6 +272,82 @@ describe("NodeResourceCollector Darwin", () => {
   });
 });
 
+describe("NodeResourceCollector cgroup memory", () => {
+  const GiB = 1024 ** 3;
+
+  function linuxMemory(
+    readFileSync: (path: string) => string,
+    totalmem: number,
+  ): NodeResourceCollector {
+    return new NodeResourceCollector({
+      diskPath: "/",
+      platform: "linux",
+      cpus: () => cpu(10, 90),
+      totalmem: () => totalmem,
+      freemem: () => 1,
+      loadavg: () => [0, 0, 0],
+      readFileSync: (path) => readFileSync(path),
+      statfsSync: () => ({ blocks: 1, bsize: 1, bavail: 1 }) as never,
+      now: () => new Date(0),
+    });
+  }
+
+  it("reflects a smaller cgroup v2 limit and counts reclaimable page cache as available", () => {
+    const unit = "/sys/fs/cgroup/system.slice/sample.service";
+    const readFileSync = vi.fn((path: string) => {
+      if (path === "/proc/meminfo") return `MemAvailable: ${6 * 1024 * 1024} kB\n`;
+      if (path === "/proc/self/cgroup") return "0::/system.slice/sample.service/control\n";
+      if (path === `${unit}/workload/memory.max`) return `${4 * GiB}\n`;
+      if (path === `${unit}/workload/memory.current`) return `${3 * GiB}\n`;
+      if (path === `${unit}/workload/memory.stat`) {
+        return [
+          `anon ${2 * GiB}`,
+          `inactive_file ${512 * 1024 ** 2}`,
+          `active_file ${512 * 1024 ** 2}`,
+          `slab_reclaimable ${256 * 1024 ** 2}`,
+        ].join("\n");
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    const collector = linuxMemory(readFileSync, 8 * GiB);
+
+    expect(collector.collectSync().memory).toEqual({
+      usagePercent: 43.8,
+      usedBytes: 1.75 * GiB,
+      availableBytes: 2.25 * GiB,
+      totalBytes: 4 * GiB,
+    });
+    collector.close();
+  });
+
+  it("keeps host memory values when the cgroup limit is max or cgroup files are missing", () => {
+    const hostTotal = 1024 * 1024;
+    const hostAvailable = 512 * 1024;
+    const expected = {
+      usagePercent: 50,
+      usedBytes: hostTotal - hostAvailable,
+      availableBytes: hostAvailable,
+      totalBytes: hostTotal,
+    };
+
+    const withMax = linuxMemory((path) => {
+      if (path === "/proc/meminfo") return "MemAvailable: 512 kB\n";
+      if (path === "/proc/self/cgroup") return "0::/system.slice/sample.service/control\n";
+      if (path.endsWith("/memory.max")) return "max\n";
+      throw new Error(`unexpected path ${path}`);
+    }, hostTotal);
+    expect(withMax.collectSync().memory).toEqual(expected);
+    withMax.close();
+
+    const missing = linuxMemory((path) => {
+      if (path === "/proc/meminfo") return "MemAvailable: 512 kB\n";
+      throw new Error(`unexpected path ${path}`);
+    }, hostTotal);
+    expect(missing.collectSync().memory).toEqual(expected);
+    missing.close();
+  });
+});
+
 describe("parseDarwinAvailableMemory", () => {
   it("sums free, inactive and purgeable pages and accepts trailing dots", () => {
     expect(parseDarwinAvailableMemory(DARWIN_VM_STAT_16384)).toBe(573_440);

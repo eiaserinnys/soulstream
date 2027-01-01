@@ -79,7 +79,8 @@ function nonEmpty(value: string | null | undefined): string | undefined {
 
 /**
  * 부트스트랩 env에 중앙 DB 설정을 병합한다.
- * `central`이 있으면 부트스트랩 키만 env에서 유지하고 나머지 필드는 중앙 값을 정본으로 삼는다.
+ * `central`이 있으면 부트스트랩 키와 SESSION_WORKLOAD_MEMORY_MAX는 env에서 유지하고
+ * 나머지 필드는 중앙 값을 정본으로 삼는다.
  */
 export function applyCentralWorkerRuntimeConfig(
   bootstrapEnv: WorkerBootstrapEnv,
@@ -148,6 +149,7 @@ export function applyCentralWorkerRuntimeConfig(
     SOUL_RUNNER_LEASE_TIMEOUT_MS: String(workerDefaults.soulRunnerLeaseTimeoutMs),
     SOUL_RUNNER_REAPER_INTERVAL_MS: String(workerDefaults.soulRunnerReaperIntervalMs),
     SOUL_RUNNER_TERMINAL_RETENTION_MS: String(workerDefaults.soulRunnerTerminalRetentionMs),
+    SESSION_WORKLOAD_MEMORY_MAX: rawEnv.SESSION_WORKLOAD_MEMORY_MAX,
     AGENTS_CONFIG_PATH: node.agentsConfigPath ?? undefined,
     MODEL_CATALOG_GROUPS: node.modelCatalogGroups.join(","),
     SOULSTREAM_BACKENDS:

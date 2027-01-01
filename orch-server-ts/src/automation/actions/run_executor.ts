@@ -8,6 +8,7 @@ import {
   interventionResponseSucceeded,
   interventionResponseUnknown,
   prepareInterveneSessionTx,
+  type InterveneTargetBinding,
 } from "./intervene_session.js";
 import { emitRunSuppressedEventTx } from "../scheduler.js";
 import { readSettings } from "../settings.js";
@@ -16,7 +17,16 @@ import { executeAskQuestion } from "./ask_question.js";
 import type { InterveneNodeCommandPayload } from "../../session/session_action_command_payloads.js";
 import type { SessionActionResponse } from "../../session/session_action_command_errors.js";
 
-export type InterventionSender = (payload: InterveneNodeCommandPayload) => Promise<SessionActionResponse>;
+export type InterventionSenderContext = {
+  targetBinding: InterveneTargetBinding;
+  targetSessionId: string;
+  deliveryId: string;
+};
+
+export type InterventionSender = (
+  payload: InterveneNodeCommandPayload,
+  context: InterventionSenderContext,
+) => Promise<SessionActionResponse>;
 
 type PreparedIntervention = Extract<
   Awaited<ReturnType<typeof prepareInterveneSessionTx>>,
@@ -60,6 +70,8 @@ export async function executeAutomationRun(input: {
   cards: () => Promise<LinkedCardCreator>;
   now: () => number;
   sendIntervention?: InterventionSender;
+  warn?: (message: string) => void;
+  defaultPasAgentId?: string | null;
 }): Promise<void> {
   const { run, now } = input;
   const transaction = <T>(work: (tx: Sql) => Promise<T>): Promise<T> => {
@@ -97,9 +109,16 @@ export async function executeAutomationRun(input: {
       const action: Action = revision.definition.then[0]!;
       const context = snapshotContext(run);
       if (action.type === "intervene_session") {
-        const result = await prepareInterveneSessionTx(tx, { run, action, nowMs: now() });
+        const result = await prepareInterveneSessionTx(tx, {
+          run,
+          action,
+          nowMs: now(),
+          defaultPasAgentId: input.defaultPasAgentId,
+        });
         if (result.kind === "suppressed") {
-          await repo.updateRule(tx, rule.rule_id, rule.version, { healthState: "setup_required" });
+          if (!result.preserveRuleHealth) {
+            await repo.updateRule(tx, rule.rule_id, rule.version, { healthState: "setup_required" });
+          }
           await tx`UPDATE automation_runs SET state='suppressed', suppress_reason=${result.reason},
             finished_at=now(), updated_at=now() WHERE run_id=${run.run_id}`;
           await emitRunSuppressedEventTx(tx, {
@@ -183,19 +202,57 @@ async function recordLibrarianRunTx(
 
 async function completeIntervention(
   prepared: PreparedIntervention,
-  input: { sql: Sql; run: RunRow; now: () => number; sendIntervention?: InterventionSender },
+  input: {
+    sql: Sql;
+    run: RunRow;
+    now: () => number;
+    sendIntervention?: InterventionSender;
+    warn?: (message: string) => void;
+  },
   transaction: <T>(work: (tx: Sql) => Promise<T>) => Promise<T>,
 ): Promise<void> {
   const { run } = input;
-  let response: { status: number; body: unknown } | null = null;
-  let failed = false;
-  try {
-    if (!input.sendIntervention) failed = true;
-    else response = await input.sendIntervention(prepared.payload);
-  } catch {
-    failed = true;
+  let anySucceeded = false;
+  let anyUnknown = false;
+  let anyFailed = false;
+  const failedDeliveries: PreparedIntervention["deliveries"] = [];
+  if (!input.sendIntervention) {
+    anyFailed = true;
+    failedDeliveries.push(...prepared.deliveries);
+  } else {
+    for (const delivery of prepared.deliveries) {
+      try {
+        const response = await input.sendIntervention(delivery.payload, {
+          targetBinding: prepared.targetBinding,
+          targetSessionId: delivery.targetSessionId,
+          deliveryId: delivery.deliveryId,
+        });
+        if (interventionResponseSucceeded(response)) {
+          anySucceeded = true;
+        } else if (interventionResponseUnknown(response)) {
+          anyUnknown = true;
+          failedDeliveries.push(delivery);
+        } else {
+          anyFailed = true;
+          failedDeliveries.push(delivery);
+        }
+      } catch {
+        anyFailed = true;
+        failedDeliveries.push(delivery);
+      }
+    }
   }
-  if (!failed && response && interventionResponseSucceeded(response)) {
+  const nodeAlerts = prepared.targetBinding === "pas.node_alerts";
+  if (nodeAlerts && failedDeliveries.length > 0) {
+    for (const delivery of failedDeliveries) {
+      input.warn?.(
+        `pas.node_alerts delivery failed for session ${delivery.targetSessionId}`
+        + ` (delivery ${delivery.deliveryId}, run ${run.run_id})`,
+      );
+    }
+  }
+  const delivered = nodeAlerts ? anySucceeded : !anyFailed && !anyUnknown && anySucceeded;
+  if (delivered) {
     await transaction(async (tx) => {
       await tx`UPDATE automation_runs SET state='completed', error=NULL, finished_at=now(),
         updated_at=now() WHERE run_id=${run.run_id}`;
@@ -208,7 +265,7 @@ async function completeIntervention(
     });
     return;
   }
-  const unknown = Boolean(response && interventionResponseUnknown(response));
+  const unknown = anyUnknown && !anyFailed;
   const message = unknown
     ? "Session intervention delivery verdict unknown"
     : "Session intervention delivery failed";

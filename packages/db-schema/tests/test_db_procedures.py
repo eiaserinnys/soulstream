@@ -1456,7 +1456,7 @@ async def test_event_search_upgrade_preserves_ranked_history_on_replay(test_db):
     signature = "CREATE OR REPLACE FUNCTION event_search("
     previous = (migrations / "022_role_cutover.sql").read_text(encoding="utf-8")
     upgrade = (migrations / "067_event_search_session_keys.sql").read_text(encoding="utf-8")
-    visibility = (migrations / "072_summary_search_visibility.sql").read_text(encoding="utf-8")
+    visibility = (migrations / "073_summary_search_visibility.sql").read_text(encoding="utf-8")
     assert _function_sql(visibility, signature) == _function_sql(_schema_sql(), signature)
     # The fixture starts at the latest schema. Remove its overload before replaying 067.
     await test_db.execute(

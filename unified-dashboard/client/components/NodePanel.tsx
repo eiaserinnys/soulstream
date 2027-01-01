@@ -19,7 +19,6 @@ import { CogitoNodeHealthNote, CogitoNodeHealthRow } from "./CogitoHealthPanel";
 import { accountClockLabel } from "./claude-accounts/ProviderQuotaGrid";
 import { NodeProvidersPanel } from "./NodeProvidersPanel";
 import { NodePanelCentralCard } from "./NodePanelCentralCard";
-import { NodeResourceAlertsCard } from "./NodeResourceAlertsCard";
 import { NodeCardBody, NodeCardFrame, NodeCardHeader } from "./NodePanelFrame";
 import "./claude-accounts/claude-account-pool.css";
 
@@ -72,7 +71,6 @@ export function NodePanel({ access, request, sampleNodes }: { access?: SetupAcce
     <div data-testid="node-panel-body" className="space-y-2">
       {/* 노드 탭 맨 위의 중앙 풀 카드. 사용자가 합의한 자리다. */}
       <NodePanelCentralCard access={access} request={request ?? fetch} />
-      <NodeResourceAlertsCard access={access} request={request} />
       {nodeList.length === 0 ? (
         <div
           data-testid="node-card-list"

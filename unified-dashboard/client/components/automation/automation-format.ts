@@ -6,6 +6,8 @@ import {
   catalogRoleLabel,
   factLabel,
   editorPlaneLabel,
+  nodeResourceConditionLabel,
+  nodeResourceMetricLabel,
   predicateOperatorLabel,
   processStageLabel,
   triggerTypeLabel,
@@ -52,6 +54,7 @@ function targetBindingLabel(t: Translate, value: string): string {
   if (value === "card.assignee_session") return t("automation.editor.targetBindingAssigneeSession");
   if (value === "folder.advisor") return t("automation.editor.targetBindingFolderAdvisor");
   if (value === "librarian.team") return t("automation.editor.targetBindingLibrarianTeam");
+  if (value === "pas.node_alerts") return t("automation.editor.targetBindingNodeAlertsPas");
   return value;
 }
 
@@ -167,6 +170,12 @@ export function formatTrigger(t: Translate, value: unknown): string {
   const parts: string[] = [];
   if (typeof trigger.type === "string") parts.push(triggerTypeLabel(t, trigger.type));
   if (typeof trigger.event === "string") parts.push(catalogEventLabel(t, trigger.event));
+  if (typeof trigger.condition === "string") {
+    parts.push(t("automation.revisions.triggerCondition", { value: nodeResourceConditionLabel(t, trigger.condition) }));
+  }
+  if (typeof trigger.metric === "string") {
+    parts.push(t("automation.revisions.triggerMetric", { value: nodeResourceMetricLabel(t, trigger.metric) }));
+  }
   if (typeof trigger.id === "string" && trigger.id) parts.push(`${t("automation.editor.triggerId")}: ${trigger.id}`);
   if (typeof trigger.threshold === "number") parts.push(`${t("automation.editor.threshold")}: ${trigger.threshold}`);
   if (typeof trigger.windowDays === "number") {
@@ -174,6 +183,30 @@ export function formatTrigger(t: Translate, value: unknown): string {
   }
   if (typeof trigger.distinctBy === "string" && trigger.distinctBy) {
     parts.push(t("automation.revisions.triggerDistinctBy", { value: trigger.distinctBy }));
+  }
+  if (typeof trigger.usagePercentThreshold === "number") {
+    parts.push(t("automation.revisions.triggerUsagePercentThreshold", { value: trigger.usagePercentThreshold }));
+  }
+  if (typeof trigger.loadPerCoreThreshold === "number") {
+    parts.push(t("automation.revisions.triggerLoadPerCoreThreshold", { value: trigger.loadPerCoreThreshold }));
+  }
+  if (typeof trigger.minAvailableGib === "number") {
+    parts.push(t("automation.revisions.triggerMinAvailableGib", { value: trigger.minAvailableGib }));
+  }
+  if (typeof trigger.cpuMaxUsagePercent === "number") {
+    parts.push(t("automation.revisions.triggerCpuMaxUsagePercent", { value: trigger.cpuMaxUsagePercent }));
+  }
+  if (typeof trigger.memoryMaxUsagePercent === "number") {
+    parts.push(t("automation.revisions.triggerMemoryMaxUsagePercent", { value: trigger.memoryMaxUsagePercent }));
+  }
+  if (typeof trigger.diskMaxUsagePercent === "number") {
+    parts.push(t("automation.revisions.triggerDiskMaxUsagePercent", { value: trigger.diskMaxUsagePercent }));
+  }
+  if (typeof trigger.sustainedSeconds === "number") {
+    parts.push(t("automation.revisions.triggerSustainedSeconds", { value: trigger.sustainedSeconds }));
+  }
+  if (typeof trigger.recoveryMarginPercent === "number") {
+    parts.push(t("automation.revisions.triggerRecoveryMarginPercent", { value: trigger.recoveryMarginPercent }));
   }
   if (typeof trigger.everyDays === "number") {
     parts.push(t("automation.revisions.triggerEveryDays", { value: trigger.everyDays }));

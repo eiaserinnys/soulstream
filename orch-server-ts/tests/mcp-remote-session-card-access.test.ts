@@ -62,7 +62,7 @@ function fixture() {
       },
       nodeAgentProfiles: {
         provider: { listAgentProfiles: vi.fn(async () => ({})) },
-        modelPresetProvider: { listForNode: vi.fn(() => undefined) },
+        modelPresetProvider: { listForNode: vi.fn(() => undefined), isRetiredPreset: () => false },
       },
       readSession: vi.fn(async () => ({ folder_id: ALLOWED })),
       logger: { warn: vi.fn() },

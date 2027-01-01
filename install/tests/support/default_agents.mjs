@@ -65,3 +65,20 @@ export const dailyReviewWrite = (folderId, lang = 'ko') => ({
     nodeId: 'local', agentId: DEFINITION.daily_review_agent_id, modelPreset: null, folderId, enabled: false,
   },
 });
+
+export const NODE_RESOURCE_PRESETS = [
+  'node-resource-cpu-alert@1',
+  'node-resource-memory-alert@1',
+  'node-resource-disk-alert@1',
+  'node-resource-recovered@1',
+  'node-resource-low-load@1',
+];
+
+export const nodeResourceAutomationWrites = (lang = 'ko') => {
+  const names = readInstallerText(lang).nodeResourceAutomations;
+  return NODE_RESOURCE_PRESETS.map((preset) => ({
+    method: 'POST',
+    path: '/api/settings/automation/rules',
+    body: { name: names[preset], preset, scopeKind: 'system', enabled: true },
+  }));
+};

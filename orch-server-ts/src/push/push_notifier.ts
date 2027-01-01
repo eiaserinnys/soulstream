@@ -147,6 +147,27 @@ const RELOGIN_COPY = {
   centralBody: (email: string) => string;
 }>;
 
+export type AuditFailureKind = "write" | "prepare";
+
+const AUDIT_PREPARE_FAILURE_COPY = {
+  ko: {
+    title: "다음 달 감사 기록 준비 실패",
+    body: "다음 달 감사 기록 파티션이 준비되지 않았습니다. 이대로 달이 바뀌면 저장과 로그인이 막힐 수 있으니 서버 로그를 확인해 주세요.",
+  },
+  en: {
+    title: "Next month's audit log preparation failed",
+    body: "The audit log partition for next month was not prepared. When the month changes, saves and sign-ins may be blocked. Check the server log.",
+  },
+  ja: {
+    title: "翌月の監査記録の準備に失敗しました",
+    body: "翌月の監査記録パーティションが準備されていません。このまま月が変わると、保存とログインがブロックされるおそれがあります。サーバーログを確認してください。",
+  },
+  "zh-Hans": {
+    title: "下月审计记录准备失败",
+    body: "下月的审计记录分区尚未准备。若月份变更，保存和登录可能被阻止。请查看服务器日志。",
+  },
+} satisfies Record<PushLanguage, { title: string; body: string }>;
+
 export type CardQuestionPushInput = {
   ownerEmail: string;
   actorEmail?: string;
@@ -190,10 +211,12 @@ export class PushNotifier {
     });
   }
 
-  async notifyAuditFailure(email: string): Promise<boolean> {
+  async notifyAuditFailure(email: string, failure: AuditFailureKind): Promise<boolean> {
     if (this.closed) return false;
-    return this.trackSend(this.sendToEmail(email, () => ({ title: "Audit log write failed",
-      body: "Some audit events could not be saved. Check the server log for details." }),
+    return this.trackSend(this.sendToEmail(email, language => failure === "prepare"
+      ? AUDIT_PREPARE_FAILURE_COPY[language]
+      : { title: "Audit log write failed",
+        body: "Some audit events could not be saved. Check the server log for details." },
       { kind: "audit_write_failed" }));
   }
 

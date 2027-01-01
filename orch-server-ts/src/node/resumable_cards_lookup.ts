@@ -1,5 +1,18 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import type { ResumableCardsSummary } from "./resource_low_load_tracker.js";
+
+export type ResumableCardCandidate = {
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly status: "on_hold" | "queued";
+  readonly folderName?: string | null;
+};
+
+export type ResumableCardsSummary = {
+  readonly onHoldCount: number;
+  readonly queuedCount: number;
+  readonly candidates: readonly ResumableCardCandidate[];
+};
 
 type ResumableCardRow = {
   readonly id: string;

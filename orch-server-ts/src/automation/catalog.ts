@@ -2,9 +2,17 @@ import { listDefinitionTriggers, roles as bindingRoles, ruleDefinitionSchema, ty
 export { events, facts, actions } from "./types.js";
 export { bindingRoles };
 export const roles = ["triage", "advisor"] as const;
+export const triggers = ["event", "threshold", "interval", "node_resource"] as const;
 export const presets = ["three-failures@1", "librarian@1"] as const;
 export const phase2Presets = ["require-review-pass@1", "publish-gate@1", "spawn-publish-card@1"] as const;
-export const allPresets = [...presets, ...phase2Presets] as const;
+export const nodeResourcePresets = [
+  "node-resource-cpu-alert@1",
+  "node-resource-memory-alert@1",
+  "node-resource-disk-alert@1",
+  "node-resource-recovered@1",
+  "node-resource-low-load@1",
+] as const;
+export const allPresets = [...presets, ...phase2Presets, ...nodeResourcePresets] as const;
 const validated = ruleDefinitionSchema
   .refine(
     ({ when }) => {

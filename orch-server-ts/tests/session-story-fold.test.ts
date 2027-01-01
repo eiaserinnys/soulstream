@@ -86,8 +86,10 @@ describe("SessionStoryFoldService", () => {
       await runFold(service, kind);
 
       const [prompt, config] = generator.generate.mock.calls[0]!;
+      const summaryCount = kind === "completed_chunk" ? 40 : 5;
+      const pieceLimit = Math.min(summaryCount + 2, 20);
       expect(config.timeoutMs).toBe(90_000);
-      expect(prompt).toContain(`${CONFIG.storyInstruction}\nnarrative는 공백 포함 1500자 이내로 쓴다. 넘칠 것 같으면 오래된 턴을 더 줄여 쓴다.\n\n[기존 줄거리]`);
+      expect(prompt).toContain(`${CONFIG.storyInstruction}\nappend는 구절 ${pieceLimit}개 안팎까지 쓴다. 사용자의 결정, 정책, 금지는 이 수에 넣지 않는다. 넘칠 것 같으면 이미 끝난 일의 경과부터 뺀다. 글자 수는 코드가 재므로 세지 않는다.\n다 쓴 뒤, 새 턴 요약에서 달라졌는데 옛 상태로 남은 구절이 없는지, evidence에 나오지 않은 일을 함께 지우지 않았는지, 덧붙인 글에서 조건이나 주어가 빠지지 않았는지 한 번 확인한다.\n\n[기존 줄거리]`);
       expect(info).toHaveBeenCalledWith(expect.objectContaining({
         foldKind: kind, summaryCount: kind === "completed_chunk" ? 40 : 5,
         promptChars: Array.from(prompt).length, timeoutMs: 90_000,
@@ -180,7 +182,12 @@ describe("SessionStoryFoldService", () => {
       expect(generate).toHaveBeenCalledTimes(2);
       expect(debug).toHaveBeenCalledWith(expect.objectContaining({ reason: "failure_cooldown" }), "Session story fold skipped");
       now += CONFIG.storyFoldFailureCooldownMs;
-      generate.mockResolvedValue({ content: JSON.stringify({ narrative: "[T1] 복구.", highlight: "완료." }), model: "test", latencyMs: 1, attempts: 1 });
+      generate.mockResolvedValue({
+        content: JSON.stringify({ edits: [], append: "[T1] 복구.", highlight: "완료." }),
+        model: "test",
+        latencyMs: 1,
+        attempts: 1,
+      });
       await runFold(service, firstKind);
       await runFold(service, firstKind);
       expect(generate).toHaveBeenCalledTimes(4);
@@ -299,7 +306,8 @@ describe("SessionStoryFoldService", () => {
       .mockResolvedValueOnce({ content: "{\"narrative\":", model: "test", latencyMs: 3, attempts: 1 })
       .mockResolvedValueOnce({
         content: JSON.stringify({
-          narrative: "[T1] 복구했다.",
+          edits: [],
+          append: "[T1] 복구했다.",
           highlight: "하나. 둘. 셋. 넷. 다섯.",
         }),
         model: "test",
@@ -328,7 +336,8 @@ describe("SessionStoryFoldService", () => {
       generator: {
         generate: vi.fn().mockResolvedValue({
           content: JSON.stringify({
-            narrative: "마커가 없는 줄거리",
+            edits: [],
+            append: "마커가 없는 줄거리",
             highlight: "하나. 둘. 셋. 넷. 다섯.",
           }),
           model: "test",
@@ -636,6 +645,149 @@ describe("SessionStoryFoldService", () => {
       inversionPairs: 1,
     });
   });
+
+  it("stores the edited text joined with append and logs skipped edit reasons without calling again", async () => {
+    const summaries = [
+      summary(12, 1, "카드 #100 처리가 이제 끝났다고 보고했다", 2, 10),
+      summary(24, 2, "두 번째 요약", 13, 22),
+      summary(31, 3, "세 번째 요약", 25, 29),
+      summary(44, 4, "네 번째 요약", 35, 41),
+      summary(52, 5, "다섯 번째 요약", 46, 50),
+    ];
+    const digest: SessionStoryDigest = {
+      sessionId: "session-a",
+      narrative: "[T1] 카드 #100 대기 중. [T2] 남겨 둘 문장.",
+      highlight: "이전 하이라이트.",
+      narrativeThroughEventId: 0,
+      foldCount: 0,
+      version: 0,
+      createdAt: new Date("2026-07-31T00:00:00.000Z"),
+      updatedAt: new Date("2026-07-31T00:10:00.000Z"),
+    };
+    const repository = fakeRepository({ count: 10, summaries, digest });
+    const generate = vi.fn().mockResolvedValue({
+      content: JSON.stringify({
+        edits: [
+          {
+            evidence: "카드 #100 처리가 이제 끝났다고",
+            find: "카드 #100 대기 중.",
+            replace: "카드 #100 끝남.",
+          },
+          {
+            evidence: "새 턴 요약에 없는 아주 긴 문장",
+            find: "남겨 둘 문장.",
+            replace: "",
+          },
+          {
+            evidence: "카드 #100 처리가 이제 끝났다고",
+            find: "없는 구절입니다.",
+            replace: "바꿈.",
+          },
+        ],
+        append: "  [T3] 새 일이 끝났다.\n\n[T3] 이어진 일이다.  ",
+        highlight: "완료.",
+      }),
+      model: "gpt-5.6-terra",
+      latencyMs: 10,
+      attempts: 1,
+    });
+    const info = vi.fn();
+    const service = new SessionStoryFoldService({
+      repository,
+      generator: { generate },
+      configService: { read: () => CONFIG },
+      logger: { debug: vi.fn(), info, warn: vi.fn() },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({
+      narrative: "[T1] 카드 #100 끝남. [T2] 남겨 둘 문장.\n[T3] 새 일이 끝났다.\n[T3] 이어진 일이다.",
+      highlight: "완료.",
+    }));
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({
+      editCount: 3,
+      skippedEdits: { evidence_missing: 1, missing: 1 },
+    }), "Session story fold stored");
+  });
+
+  it("asks again when append has no turn marker and stores the second answer", async () => {
+    const repository = fakeRepository({ count: 10 });
+    const generate = vi.fn()
+      .mockResolvedValueOnce({
+        content: JSON.stringify({
+          edits: [],
+          append: "표시 없는 덧붙임",
+          highlight: "완료.",
+        }),
+        model: "gpt-5.6-terra",
+        latencyMs: 10,
+        attempts: 1,
+      })
+      .mockResolvedValueOnce({
+        content: JSON.stringify({
+          edits: [],
+          append: "[T6] 둘째 답.",
+          highlight: "둘째.",
+        }),
+        model: "gpt-5.6-terra",
+        latencyMs: 11,
+        attempts: 1,
+      });
+    const service = new SessionStoryFoldService({
+      repository,
+      generator: { generate },
+      configService: { read: () => CONFIG },
+      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({
+      narrative: "[T6] 둘째 답.",
+      highlight: "둘째.",
+    }));
+  });
+
+  it("stores the existing narrative when append is empty", async () => {
+    const digest: SessionStoryDigest = {
+      sessionId: "session-a",
+      narrative: "[T1] 기존 줄거리.",
+      highlight: "이전 하이라이트.",
+      narrativeThroughEventId: 0,
+      foldCount: 0,
+      version: 0,
+      createdAt: new Date("2026-07-31T00:00:00.000Z"),
+      updatedAt: new Date("2026-07-31T00:10:00.000Z"),
+    };
+    const repository = fakeRepository({ count: 10, digest });
+    const generate = vi.fn().mockResolvedValue({
+      content: JSON.stringify({
+        edits: [],
+        append: "",
+        highlight: "완료.",
+      }),
+      model: "gpt-5.6-terra",
+      latencyMs: 10,
+      attempts: 1,
+    });
+    const service = new SessionStoryFoldService({
+      repository,
+      generator: { generate },
+      configService: { read: () => CONFIG },
+      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({
+      narrative: "[T1] 기존 줄거리.",
+      highlight: "완료.",
+    }));
+  });
 });
 
 async function runFold(service: SessionStoryFoldService, kind: "batch" | "completed_chunk" | "completed"): Promise<void> {
@@ -718,7 +870,11 @@ function fakeGenerator(output: {
 }): SessionStoryGenerator & { generate: ReturnType<typeof vi.fn> } {
   return {
     generate: vi.fn().mockResolvedValue({
-      content: JSON.stringify(output),
+      content: JSON.stringify({
+        edits: [],
+        append: output.narrative,
+        highlight: output.highlight,
+      }),
       model: "gpt-5.6-terra",
       latencyMs: 10,
       attempts: 1,

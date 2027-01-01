@@ -128,20 +128,24 @@ async function sweepCandidate(
       input.onFetchError?.(record.repoId, error);
     }
   }
+  const registration = await options.git.registeredWorktree({
+    repoId: record.repoId, path: record.canonicalPath,
+  });
+  const branch = registration?.branch ?? record.branch;
   const head = await options.git.removalHead({
     repoId: record.repoId, path: record.canonicalPath,
-    worktreeId: record.worktreeIdentity, branch: record.branch,
+    worktreeId: record.worktreeIdentity, branch,
   });
   const state = await options.git.sweepCommitState(record.repoId, head);
   const prMerged = !state.merged && (
-    (await options.git.mergedPullRequestHeads(record.repoId, record.branch)).includes(head)
+    (await options.git.mergedPullRequestHeads(record.repoId, branch)).includes(head)
     || await options.git.isPatchAppliedToDefaultRef(record.repoId, head)
   );
   const reflected = state.pushed || state.merged || prMerged;
   let hasOpenLinkedCard = record.hasOpenLinkedCard === true;
   let linkedCardsClosed = record.linkedCardsClosed;
   if (!linkedCardsClosed && !hasOpenLinkedCard) {
-    const numbers = extractCardNumbers(record.branch);
+    const numbers = [...new Set([...extractCardNumbers(record.branch), ...extractCardNumbers(branch)])];
     const statuses = numbers.length > 0 && options.host.cardStatusesByNumber
       ? await options.host.cardStatusesByNumber(numbers).catch(() => [])
       : [];

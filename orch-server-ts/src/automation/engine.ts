@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   actions,
   listDefinitionTriggers,
+  nodeResourceEventType,
   type Action,
   type AutomationContext,
   type EventRow,
@@ -48,6 +49,7 @@ export type AutomationEngineOptions = {
   maxBatches?: number;
   sendIntervention?: InterventionSender;
   librarianChecks?: () => Checks;
+  defaultPasAgentId?: string | null;
   now?: () => number;
 };
 
@@ -69,7 +71,9 @@ export class AutomationEngine {
   private readonly sql: Sql;
   private readonly cards: AutomationEngineOptions["cards"];
   private readonly sendIntervention?: InterventionSender;
+  private readonly warn?: (message: string) => void;
   private readonly librarianChecks?: () => Checks;
+  private readonly defaultPasAgentId: string | null;
   private readonly now: () => number;
   private readonly eventBatchSize: number;
   private readonly runBatchSize: number;
@@ -79,7 +83,9 @@ export class AutomationEngine {
     this.sql = options.sql;
     this.cards = options.cards;
     this.sendIntervention = options.sendIntervention;
+    this.warn = options.warn;
     this.librarianChecks = options.librarianChecks;
+    this.defaultPasAgentId = options.defaultPasAgentId ?? null;
     this.now = options.now ?? Date.now;
     this.eventBatchSize = options.eventBatchSize ?? 50;
     this.runBatchSize = options.runBatchSize ?? 20;
@@ -221,7 +227,7 @@ export class AutomationEngine {
           : { "capability.librarian.eligible": false, "librarian.has_pending_reply": false };
       }
       for (const trigger of listDefinitionTriggers(definition)) {
-        if (trigger.type === "interval" || trigger.event !== event.event_type) continue;
+        if (!this.triggerMatchesEvent(rule, trigger, event)) continue;
         const triggerFacts = { ...facts, ...(librarianFacts ?? {}), "trigger.id": trigger.id };
         if (!matches(definition.when, triggerFacts)) continue;
         if ((definition.mode ?? "live") === "shadow") {
@@ -238,6 +244,26 @@ export class AutomationEngine {
         });
       }
     }
+  }
+
+  private triggerMatchesEvent(rule: RuleRow, trigger: Trigger, event: EventRow): boolean {
+    if (trigger.type === "interval") return false;
+    if (trigger.type === "event" || trigger.type === "threshold") {
+      return trigger.event === event.event_type;
+    }
+    const payload = event.payload ?? {};
+    const targetMatches = payload.targetRuleId === rule.rule_id
+      && payload.targetTriggerId === trigger.id;
+    const eventMatches = event.event_type === nodeResourceEventType(trigger.condition);
+    if (!eventMatches) return false;
+    if (trigger.condition === "threshold_exceeded" || trigger.condition === "low_load") {
+      return targetMatches;
+    }
+    const metric = trigger.metric ?? "any";
+    if (metric === "any") {
+      return payload.triggerCondition === "threshold_exceeded";
+    }
+    return targetMatches;
   }
 
   private async processLiveTrigger(
@@ -260,9 +286,10 @@ export class AutomationEngine {
   ): Promise<void> {
     const { rule, revisionId, definition, trigger, action, event, eventContext, eventSnapshot } = input;
     if (trigger.type === "interval") return;
-    const cooldown = trigger.type === "event"
+    const cooldown = trigger.type === "event" || trigger.type === "node_resource"
       ? trigger.cooldownSeconds ?? definition.cooldownSeconds
       : definition.cooldownSeconds;
+    const coalesce = trigger.type === "event" && trigger.onSuppressed === "coalesce";
     let stateRow: StateRow | null = null;
     let generation = 1;
     let fire = true;
@@ -282,11 +309,11 @@ export class AutomationEngine {
         attempts: advanced.state.attempts,
         last_event_id: event.event_id,
       };
-    } else if (cooldown > 0 || trigger.onSuppressed === "coalesce") {
+    } else if (cooldown > 0 || coalesce) {
       stateRow = await repo.lockState(tx, rule.rule_id, trigger.id, input.subjectKey);
       const lastFiredMs = stateRow.last_fired_at ? new Date(stateRow.last_fired_at).getTime() : null;
       if (lastFiredMs !== null && input.nowMs - lastFiredMs < cooldown * 1000) {
-        if (trigger.onSuppressed === "coalesce") {
+        if (coalesce) {
           await repo.updateState(tx, {
             ...stateRow,
             data: {
@@ -491,6 +518,8 @@ export class AutomationEngine {
         cards: this.cards,
         now: this.now,
         sendIntervention: this.sendIntervention,
+        warn: this.warn,
+        defaultPasAgentId: this.defaultPasAgentId,
       });
     }
     return claimed.length;
