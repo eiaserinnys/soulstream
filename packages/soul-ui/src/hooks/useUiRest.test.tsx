@@ -1,39 +1,72 @@
 /** @vitest-environment jsdom */
-import { expect, it, vi } from "vitest";
-import { startUiRest, subscribeUiRest } from "./useUiRest";
+import { afterEach, expect, it, vi } from "vitest";
 
-it("입력이 없으면 새로 시작하는 무한 반복까지 쉬고 직접 멈춘 것만 재생한다", () => {
-  vi.useFakeTimers();
-  const animation = (iterations = Infinity, playState = "running") => ({
-    effect: { getTiming: () => ({ iterations }) }, playState, pause: vi.fn(), play: vi.fn(),
-  });
-  const loop = animation(), finite = animation(1), paused = animation(Infinity, "paused"), late = animation();
+function animation(iterations = Infinity, playState = "running") {
+  return {
+    effect: { getTiming: () => ({ iterations }) },
+    playState,
+    pause: vi.fn(function (this: { playState: string }) { this.playState = "paused"; }),
+    play: vi.fn(function (this: { playState: string }) { this.playState = "running"; }),
+  };
+}
+
+async function start(initial: DocumentVisibilityState = "visible") {
+  vi.resetModules();
+  const doc = document.implementation.createHTMLDocument();
+  vi.stubGlobal("document", doc);
+  let visibility = initial;
+  const loop = animation(), finite = animation(1), paused = animation(Infinity, "paused");
   const animations = [loop, finite, paused];
-  Object.defineProperty(document, "getAnimations", { configurable: true, value: () => animations });
+  Object.defineProperties(doc, {
+    visibilityState: { get: () => visibility },
+    getAnimations: { value: () => animations },
+  });
+  const { startUiRest, subscribeUiRest } = await import("./useUiRest");
   startUiRest();
   const listener = vi.fn();
-  const off = subscribeUiRest(listener);
-  const move = (screenX: number) => window.dispatchEvent(new MouseEvent("pointermove", { screenX }));
-  move(1);
-  vi.advanceTimersByTime(59999);
-  expect(loop.pause).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
+  subscribeUiRest(listener);
+  function change(state: DocumentVisibilityState) {
+    visibility = state;
+    doc.dispatchEvent(new Event("visibilitychange"));
+  }
+  return { listener, change, animations, loop, finite, paused };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it("보이는 동안 입력이 10분 없어도 계속 움직인다", async () => {
+  vi.useFakeTimers();
+  const { listener, loop } = await start();
+  vi.advanceTimersByTime(600_000);
+  expect(listener).not.toHaveBeenCalledWith(true);
+  expect(loop.playState).toBe("running");
+});
+
+it("숨기면 새로 시작하는 무한 반복까지 쉬고 다시 보이면 직접 멈춘 것만 재생한다", async () => {
+  const { listener, change, animations, loop, finite, paused } = await start();
+  change("hidden");
   expect(listener).toHaveBeenLastCalledWith(true);
-  expect(loop.pause).toHaveBeenCalled();
-  move(1);
-  expect(loop.play).not.toHaveBeenCalled();
+  expect(loop.playState).toBe("paused");
+  const late = animation();
   animations.push(late);
   document.dispatchEvent(new Event("animationstart"));
-  expect(late.pause).toHaveBeenCalled();
-  move(2);
+  expect(late.playState).toBe("paused");
+  change("visible");
   expect(listener).toHaveBeenLastCalledWith(false);
+  expect(loop.playState).toBe("running");
   expect(loop.play).toHaveBeenCalledOnce();
   expect(late.play).toHaveBeenCalledOnce();
   for (const other of [finite, paused]) {
     expect(other.pause).not.toHaveBeenCalled();
     expect(other.play).not.toHaveBeenCalled();
   }
-  off();
-  Reflect.deleteProperty(document, "getAnimations");
-  vi.useRealTimers();
+});
+
+it("이미 숨겨진 문서에서는 시작부터 쉰다", async () => {
+  const { listener, loop } = await start("hidden");
+  expect(listener).toHaveBeenLastCalledWith(true);
+  expect(loop.playState).toBe("paused");
 });
