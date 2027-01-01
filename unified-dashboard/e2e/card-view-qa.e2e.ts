@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "./test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
-import { reviewCard, reviewCardItems } from "../client/v3/components-review-fixtures";
+import { reviewCard } from "../client/v3/components-review-fixtures";
 
 const output = path.resolve("../.local/artifacts/20261004-web-card-view-qa");
 const phase = process.env.WEB_CARD_QA_PHASE ?? "after";
@@ -357,25 +357,4 @@ test("sidebar folder drop warns before reparenting", async ({ page }, testInfo) 
   await expect.poll(() => reorders).toEqual([expect.arrayContaining([
     expect.objectContaining({ id: "rb-alpha", parentFolderId: null, confirmAccessLoss: true }),
   ])]);
-});
-
-test("카드 상세에서 무한 반복이 쉬고 입력으로 깨어난다", async ({ page }) => {
-  await page.clock.install();
-  await page.setViewportSize({width:1440,height:1000});
-  await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
-  const card={...reviewCard,items:reviewCardItems,id:"rest-card",folderId:"folder-amber",title:"유휴 검수",status:"review" as const};
-  await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:[card]});
-  await page.route("**/api/cards/rest-card",route=>route.fulfill({json:{card,reports:[],questions:[],comments:[],sessions:[]}}));
-  await page.goto("/");
-  await page.getByTestId("card-home").locator('[data-card-id="rest-card"]').click({timeout:15000});
-  const detail=page.getByTestId("v3-card-workspace").getByTestId("card-detail");
-  await expect(detail).toBeVisible();
-  const running = () => page.evaluate(() => document.getAnimations().filter(
-    a => a.playState === "running" && a.effect?.getTiming().iterations === Infinity,
-  ).length);
-  await expect.poll(running).toBeGreaterThan(0);
-  await page.clock.fastForward(61000);
-  await expect.poll(running).toBe(0);
-  await page.mouse.move(50, 50);
-  await expect.poll(running).toBeGreaterThan(0);
 });

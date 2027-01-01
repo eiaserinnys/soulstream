@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-const idleMs = 60_000;
 const listeners = new Set<(resting: boolean) => void>();
 let resting = false;
 let started = false;
@@ -43,31 +42,10 @@ function setResting(value: boolean) {
 export function startUiRest() {
   if (started) return;
   started = true;
-  let last = performance.now();
-  let x: number | undefined, y: number | undefined;
-  function expire() {
-    const remaining = idleMs - (performance.now() - last);
-    if (remaining > 0) window.setTimeout(expire, remaining);
-    else setResting(true);
+  function syncVisibility() {
+    const hidden = document.visibilityState === "hidden";
+    if (hidden !== resting) setResting(hidden);
   }
-  function wake() {
-    last = performance.now();
-    if (!resting) return;
-    setResting(false);
-    window.setTimeout(expire, idleMs);
-  }
-  const options = { capture: true, passive: true };
-  for (const type of ["pointerdown", "wheel", "keydown", "touchstart", "focus"]) {
-    window.addEventListener(type, wake, options);
-  }
-  window.addEventListener("pointermove", (event) => {
-    if (event.screenX === x && event.screenY === y) return;
-    x = event.screenX;
-    y = event.screenY;
-    wake();
-  }, options);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) wake();
-  }, options);
-  window.setTimeout(expire, idleMs);
+  document.addEventListener("visibilitychange", syncVisibility);
+  syncVisibility();
 }

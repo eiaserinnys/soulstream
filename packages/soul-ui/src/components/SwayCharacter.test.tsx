@@ -51,17 +51,19 @@ describe("SwayCharacter", () => {
   }
 
   it("쉴 때 같은 iframe에 활성 상태만 전한다", () => {
-    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     startUiRest();
     render();
     const frame = container!.querySelector("iframe")!;
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
-    flushSync(() => vi.advanceTimersByTime(60000));
+    visibility.mockReturnValue("hidden");
+    flushSync(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ active: false }), window.location.origin);
-    flushSync(() => window.dispatchEvent(new Event("keydown")));
+    visibility.mockReturnValue("visible");
+    flushSync(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ active: true }), window.location.origin);
     expect(container!.querySelector("iframe")).toBe(frame);
-    vi.useRealTimers();
+    visibility.mockRestore();
   });
 
   it("shows still art until the same-origin host reports its first frame", () => {
