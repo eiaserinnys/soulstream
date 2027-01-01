@@ -92,6 +92,7 @@ const WorkerEnvFieldsSchema = z
     /** Retention window before fully ACKed terminal session state is deleted. */
     SOUL_RUNNER_TERMINAL_RETENTION_MS: z.coerce
       .number().int().positive().default(86_400_000),
+    /** Optional memory limit for the session workload cgroup; positive integer with optional K, M, or G suffix. */
     SESSION_WORKLOAD_MEMORY_MAX: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z.string()
