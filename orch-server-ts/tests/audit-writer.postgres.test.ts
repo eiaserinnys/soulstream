@@ -64,13 +64,12 @@ it("expires old partitions, keeps the current one and logs the run", async () =>
 
 it("opens and expires partitions for a role that may not create tables", async () => {
   const db = await openIsolatedPostgres();
-  const role = `audit_app_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   try {
-    await db.sql.unsafe(`CREATE ROLE ${role} NOLOGIN`);
-    await db.sql.unsafe(`GRANT USAGE ON SCHEMA ${db.schema} TO ${role}`);
-    await db.sql.unsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON audit_entries TO ${role}`);
+    const [schema] = await db.sql`SELECT current_schema() AS name`;
+    await db.sql`GRANT USAGE ON SCHEMA ${db.sql(String(schema!.name))} TO ${db.sql("pg_database_owner")}`;
+    await db.sql`GRANT SELECT, INSERT, UPDATE, DELETE ON audit_entries TO ${db.sql("pg_database_owner")}`;
     const seen = await db.sql.begin(async (tx) => {
-      await tx.unsafe(`SET LOCAL ROLE ${role}`);
+      await tx`SET LOCAL ROLE pg_database_owner`;
       await expect(tx.savepoint((sp) => sp.unsafe("CREATE TABLE audit_probe (id int)")))
         .rejects.toMatchObject({ code: "42501" });
       await tx`SELECT ensure_audit_entries_partition('2000-01-01T00:00:00Z')`;
@@ -83,8 +82,6 @@ it("opens and expires partitions for a role that may not create tables", async (
     });
     expect(seen).toEqual({ opened: "audit_entries_2000_01", expired: null });
   } finally {
-    await db.sql.unsafe(`DROP OWNED BY ${role}`).catch(() => undefined);
-    await db.sql.unsafe(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined);
     await db.cleanup();
   }
 });
