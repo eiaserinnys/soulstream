@@ -779,6 +779,8 @@ it("alerts once across servers and retries, with only aggregate counts in Knowle
       createFolderContentSqlAdapter(client), { appendEventTx: appendCardEventTx }),
   }, defaults);
   async function add(reason: string, count: number, age = 0) {
+    // An aged row can fall in the previous month, which has no partition in a fresh schema.
+    await sql`SELECT ensure_audit_entries_partition(now() - ${age} * interval '1 day')`;
     await sql`INSERT INTO audit_entries(entry_type,action,result,channel,item_kind,item_id,reason,item_title,occurred_at)
       SELECT 'change','team.check','allowed','web','card','private-' || gen_random_uuid(),${reason},'Hidden asker',
         now() - ${age} * interval '1 day' FROM generate_series(1,${count}::int)`;
