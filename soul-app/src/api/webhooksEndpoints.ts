@@ -36,7 +36,7 @@ export type InboundRequestStatusDto = 'filtered' | 'accepted' | 'processing' | '
 export interface InboundRequestDto {
   request_id: string;
   last_error?: string;
-  can_replay?: true;
+  can_replay?: boolean;
   status: InboundRequestStatusDto;
   session: { state: 'running' | 'idle' | 'error' | 'stopped' };
   received_at: string;

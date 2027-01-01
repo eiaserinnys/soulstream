@@ -47,6 +47,7 @@ describe("inbound webhook management", () => {
 
   beforeEach(async () => {
     dispatched = [];
+    targetAccessDenied = false;
     await harness.sql`DELETE FROM session_delivery_attempts`;
     await harness.sql`DELETE FROM session_delivery_relation_consumptions`;
     await harness.sql`DELETE FROM session_deliveries`;
@@ -68,8 +69,9 @@ describe("inbound webhook management", () => {
     await harness?.cleanup();
   });
 
+  let targetAccessDenied = false;
   function judgeSessionAccess(sessionId: string): void {
-    if (sessionId === DENIED_SESSION) {
+    if (sessionId === DENIED_SESSION || (targetAccessDenied && sessionId === TARGET_SESSION)) {
       throw new SessionResourceAccessError(
         "SESSION_ACCESS_DENIED",
         "Session access denied",
@@ -602,7 +604,7 @@ describe("inbound webhook management", () => {
       });
       const [history] = (await requestsRequest(app, grant.id)).json().items;
       expect(history).toMatchObject({ request_id: "unknown", status: "failed", last_error: "runner_receipt_unknown" });
-      expect(history).not.toHaveProperty("can_replay");
+      expect(history).toHaveProperty("can_replay", false);
       expect((await app.inject({
         method: "POST", url: `/api/webhooks/inbound/${grant.id}/requests/replay`,
         headers: { "x-user-email": OWNER_EMAIL }, payload: { request_id: "unknown" },
@@ -684,7 +686,7 @@ describe("inbound webhook management", () => {
         UPDATE session_deliveries SET queued_at = NOW() WHERE delivery_id = ${deliveryId}
       `;
       expect((await replay()).statusCode).toBe(409);
-      expect((await requestsRequest(app, grant.id)).json().items[0]).not.toHaveProperty("can_replay");
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
       await harness.sql`
         UPDATE session_deliveries SET queued_at = NULL, target_session_id = NULL
         WHERE delivery_id = ${deliveryId}
@@ -692,13 +694,30 @@ describe("inbound webhook management", () => {
       expect((await requestsRequest(app, grant.id)).json().items[0]).toMatchObject({
         status: "failed", last_error: "execution admission failed",
       });
-      expect((await requestsRequest(app, grant.id)).json().items[0]).not.toHaveProperty("can_replay");
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
       await harness.sql`
         UPDATE session_deliveries SET target_session_id = ${TARGET_SESSION} WHERE delivery_id = ${deliveryId}
       `;
       await harness.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+      targetAccessDenied = true;
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+      expect((await replay()).statusCode).toBe(404);
+      targetAccessDenied = false;
+      for (const inactive of ["revoked", "expired"]) {
+        const prior = inactive === "revoked" ? new Date() : null;
+        const past = inactive === "expired" ? new Date(Date.now() - 1000) : null;
+        await harness.sql`UPDATE external_access_grants SET revoked_at = ${prior}, expires_at = ${past} WHERE id = ${grant.id}`;
+        expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+        expect((await replay()).statusCode).toBe(404);
+      }
+      await harness.sql`UPDATE external_access_grants SET revoked_at = NULL, expires_at = NULL WHERE id = ${grant.id}`;
+      await harness.sql`UPDATE session_deliveries SET created_at = NOW() - INTERVAL '2 days' WHERE delivery_id = ${deliveryId}`;
       expect((await Promise.all([replay(), replay()])).map(result => result.statusCode).sort())
         .toEqual([202, 409]);
+      const [age] = await harness.sql<{ fresh: boolean }[]>`
+        SELECT created_at > NOW() - INTERVAL '1 minute' AS fresh FROM session_deliveries WHERE delivery_id = ${deliveryId}
+      `;
+      expect(age?.fresh).toBe(true);
 
       const route = vi.fn().mockResolvedValue({
         command: { commandType: "intervene", requestId: "replay" },

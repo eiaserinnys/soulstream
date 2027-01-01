@@ -11,6 +11,8 @@ import type { SessionDeliveryAttemptOutcome } from
  */
 export const DELIVERY_MAX_ATTEMPTS = 16;
 export const DELIVERY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const WEBHOOK_RETRY_INITIAL_MS = 60_000;
+const WEBHOOK_RETRY_MAX_MS = 15 * 60_000;
 
 export interface DeliveryRetryOrDeadLetterInput {
   reason: string;
@@ -45,6 +47,8 @@ export interface DeliveryRetryOrDeadLetterInput {
   /** Retryable dispatch failures before a webhook was handed to a runner. */
   keepUnstartedWebhooks?: boolean;
   provenBeforeModel?: boolean;
+  /** Name of the updated table when its UPDATE has an alias. */
+  aliasedDelivery?: boolean;
   maxAttempts?: number;
   maxAgeMs?: number;
 }
@@ -76,9 +80,8 @@ export function deliveryRetryOrDeadLetterSet(
       )`
     : sql`(${input.retryDelayMs}::double precision * INTERVAL '1 millisecond')`;
   const tooOld = sql`created_at <= NOW() - (${maxAgeMs}::double precision * INTERVAL '1 millisecond')`;
-  const budgetExhausted = spendsAttempt
-    ? sql`(attempt_count + 1 >= ${maxAttempts} OR ${tooOld})`
-    : sql`(${tooOld})`;
+  const deliveryId = input.aliasedDelivery ? sql`delivery.delivery_id` : sql`session_deliveries.delivery_id`;
+  const createdAt = input.aliasedDelivery ? sql`delivery.created_at` : sql`session_deliveries.created_at`;
   const waiting = input.keepUnstartedWebhooks ? sql`
     (source = 'external'
       AND payload #>> '{caller_info,transport}' IS NOT DISTINCT FROM 'webhook'
@@ -86,9 +89,26 @@ export function deliveryRetryOrDeadLetterSet(
       AND last_error IS DISTINCT FROM 'runner_receipt_unknown'
       AND dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
       AND ${input.reason !== "runner_receipt_unknown"}
-      AND (dispatching_at IS NULL OR ${input.provenBeforeModel === true}))
+      AND (dispatching_at IS NULL OR ${input.provenBeforeModel === true})
+      AND NOT EXISTS (
+        SELECT 1 FROM external_input_receipts AS receipt
+        JOIN external_access_grants AS grant_row ON grant_row.id = receipt.grant_id
+        WHERE receipt.delivery_id = ${deliveryId}
+          AND (grant_row.revoked_at IS NOT NULL OR grant_row.expires_at <= NOW())
+      ))
   ` : sql`FALSE`;
-  const exhausted = sql`(NOT (${waiting}) AND ${budgetExhausted})`;
+  const exhausted = sql`(${tooOld} OR (
+    ${spendsAttempt} AND NOT (${waiting}) AND attempt_count + 1 >= ${maxAttempts}
+  ))`;
+  const webhookDelay = sql`LEAST(${WEBHOOK_RETRY_MAX_MS}::double precision,
+    ${WEBHOOK_RETRY_INITIAL_MS}::double precision * POWER(2, (
+      SELECT COUNT(*) FROM (
+        SELECT 1 FROM session_delivery_attempts AS prior
+        WHERE prior.delivery_id = ${deliveryId}
+          AND prior.created_at >= ${createdAt} AND prior.outcome = 'retryable'
+        LIMIT 4
+      ) AS recent_retries
+    ))) * INTERVAL '1 millisecond'`;
   return sql`
     attempt_count = attempt_count + CASE WHEN ${waiting} THEN 0 ELSE ${spendsAttempt ? 1 : 0} END,
     state = CASE WHEN ${exhausted} THEN 'uncertain' ELSE ${input.retryState} END,
@@ -97,7 +117,8 @@ export function deliveryRetryOrDeadLetterSet(
     attempt_expires_at = NULL,
     next_attempt_at = CASE
       WHEN ${exhausted} THEN next_attempt_at
-      WHEN ${waiting} THEN NOW() + GREATEST(${retryDelay}, INTERVAL '60 seconds')
+      WHEN ${waiting} THEN LEAST(NOW() + ${webhookDelay},
+        created_at + (${maxAgeMs}::double precision * INTERVAL '1 millisecond'))
       ELSE NOW() + ${retryDelay}
     END,
     last_error = ${reason},

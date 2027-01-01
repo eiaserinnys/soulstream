@@ -21,7 +21,9 @@ import type { ScheduleCreateInput, SoulstreamSchedule } from "@soulstream/wire-s
 import { SoulstreamScheduleService } from "../../src/schedule/schedule_service.js";
 import type { CompletionNotifier } from "../../src/task/completion_notifier.js";
 import { PersistentSessionControl } from "../../src/task/persistent_session_control.js";
-import { prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
+import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
+import { PersistenceHostRequestError } from "../../src/control_plane/persistence_host_clients.js";
+import { AutoResumeTransition, prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
 import {
   SESSION_MODEL_FALLBACK_RESUME_PROMPT,
   chooseSessionModelFallbackTarget,
@@ -240,7 +242,7 @@ function makeResumeScheduleRuntime(
   return { db, service, getSchedule: () => schedule };
 }
 
-function makeHarness(task: Task, refusedWebhook = false) {
+function makeHarness(task: Task, refusedWebhook = false, retry?: { refusing(): boolean }) {
   const persistenceDouble = makeEventPersistenceTestDouble();
   const modelCatalog = makeModelCatalog();
   const db = {
@@ -269,11 +271,22 @@ function makeHarness(task: Task, refusedWebhook = false) {
   const contextBuilder = makeContextBuilder();
   const requestedBackends: Array<string | undefined> = [];
   const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+  const resumeTimes: number[] = [];
+  const transition = new AutoResumeTransition({ persistence: persistenceDouble.persistence, logger });
+  if (retry) {
+    const gate = new TaskDeliveryLedgerGate(true, {
+      deferUnstartedWebhook: vi.fn().mockRejectedValue(
+        new PersistenceHostRequestError("session-deliveries", "defer_unstarted_webhook", "unknown operation", 404),
+      ),
+      get: vi.fn().mockResolvedValue({ state: "queued", attempt_token: "old-host" }),
+    } as never);
+    delivery.deferWebhookBeforeTurn.mockImplementation(gate.deferWebhookBeforeTurn.bind(gate));
+  }
   // 첫 실행은 한도로 끝나고, 이어 받은 세대는 결과를 낸다.
   const executor = makeTaskExecutor({
     engineFactory: (_profile, backend) => {
       requestedBackends.push(backend);
-      return requestedBackends.length === 1
+      return (retry ? retry.refusing() : requestedBackends.length === 1)
         ? limitEngine(backend ?? "antigravity", refusedWebhook)
         : completingEngine(backend ?? "claude", "native-next");
     },
@@ -284,6 +297,12 @@ function makeHarness(task: Task, refusedWebhook = false) {
     contextBuilder: contextBuilder as never,
     completionNotifier: { notify } as unknown as CompletionNotifier,
     deliveryConsumptionRecorder: delivery,
+    ...(retry ? { queuedTerminalResume: async (resumed: Task) => {
+      resumeTimes.push(Date.now());
+      await transition.resumeQueuedAfterTerminal(resumed, (next, activation) => {
+        executor.startNewExecution(next, agent, activation);
+      });
+    } } : {}),
     modelCatalog,
     sessionMutations: { setModelSelection: vi.fn(async () => undefined) },
     sessionModelFallbackRuntime: {
@@ -306,6 +325,7 @@ function makeHarness(task: Task, refusedWebhook = false) {
     notify,
     contextBuilder,
     requestedBackends,
+    resumeTimes,
     delivery,
   };
 }
@@ -376,6 +396,39 @@ describe("TaskExecutor session model fallback flow", () => {
     }
     expect(harness.notify).toHaveBeenCalledTimes(input === "mixed" ? 2 : input === "no fallback" || input === "schedule failure" ? 1 : 0);
   });
+  it("paces and bounds old-host webhook retries, then consumes the retained notice once", async () => {
+    vi.useFakeTimers();
+    try {
+      stubAdvertisedPresets();
+      const task = makeTask();
+      const message: InterventionMessage = {
+        text: "saved webhook notice", user: "", source: "external",
+        callerInfo: { source: "external", transport: "webhook" },
+        deliveryId: "refused-webhook", deliveryAttemptToken: "old-host", deliveryIntent: "human_live_steer",
+      };
+      task.interventionQueue.push(message);
+      let refusing = true;
+      const harness = makeHarness(task, true, { refusing: () => refusing });
+      const start = Date.now();
+      await run(harness, task);
+      expect(harness.resumeTimes).toEqual([]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(harness.resumeTimes.map(time => time - start)).toEqual([1000, 3000, 7000]);
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledTimes(4);
+      expect(task.interventionQueue).toEqual([message]);
+      expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
+
+      refusing = false;
+      await run(harness, task);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(harness.delivery.recordConsumed.mock.calls.map(([input]) => input)).toEqual([message]);
+      expect(task.interventionQueue).toEqual([]);
+      expect(harness.resumeTimes).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
     const task = makeTask("codex-6.1-quebec");
     task.codexThreadId = "native-old";

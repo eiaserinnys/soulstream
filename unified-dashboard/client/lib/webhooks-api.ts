@@ -58,7 +58,7 @@ export type InboundSessionState = 'running' | 'idle' | 'error' | 'stopped';
 export interface InboundRequest {
   request_id: string;
   last_error?: string;
-  can_replay?: true;
+  can_replay?: boolean;
   status: InboundRequestStatus;
   session: { state: InboundSessionState };
   received_at: string;

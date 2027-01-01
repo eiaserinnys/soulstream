@@ -13,6 +13,7 @@ import { discardSessionDeliveryNotificationProjections } from
 import {
   attemptOutcomeFor,
   deliveryRetryOrDeadLetterSet,
+  DELIVERY_MAX_AGE_MS,
 } from "./session_delivery_retry_policy.js";
 import { settleTerminalTargetCompletionDeliveries } from
   "./session_delivery_terminal_target_transition.js";
@@ -33,6 +34,7 @@ export interface QueuedDeliveryRecoveryScan {
 }
 
 export interface PendingImmediateDeliveryRow extends SessionDeliveryRow {
+  webhook_retry_expired: boolean;
   target_worktree_id: string | null;
   target_worktree_state: string | null;
 }
@@ -92,7 +94,10 @@ export class SessionDeliveryRecoveryRepository {
             AND delivery.state = 'pending'
           RETURNING delivery.*
         )
-        SELECT claimed.*, due.target_worktree_id, due.target_worktree_state
+        SELECT claimed.*, due.target_worktree_id, due.target_worktree_state,
+          (claimed.source = 'external' AND claimed.payload #>> '{caller_info,transport}' = 'webhook'
+            AND claimed.created_at <= NOW() - (${DELIVERY_MAX_AGE_MS}::double precision * INTERVAL '1 millisecond'))
+          IS TRUE AS webhook_retry_expired
         FROM claimed
         JOIN due ON due.delivery_id = claimed.delivery_id
         ORDER BY claimed.enqueue_sequence

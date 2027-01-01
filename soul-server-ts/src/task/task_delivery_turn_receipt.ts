@@ -233,7 +233,8 @@ export class TaskDeliveryTurnReceipt {
    * recovery cannot replay it after a node reconnect. A delivery that is back in
    * the intervention queue belongs to the next turn and is left alone.
    */
-  async settleEndedTurn(task: Task): Promise<void> {
+  async settleEndedTurn(task: Task): Promise<InterventionMessage[]> {
+    const retained: InterventionMessage[] = [];
     for (const receipt of this.receipts) {
       if (receipt.consumed) continue;
       // A delivery the next turn took over is settled by that turn's receipt.
@@ -252,7 +253,10 @@ export class TaskDeliveryTurnReceipt {
         const deferred = await this.consumption.deferWebhookBeforeTurn(
           task, receipt.intervention, receipt.accountWaitReason, "before_model",
         );
-        if (!deferred) enqueueInterventionOnce(task, receipt.intervention);
+        if (!deferred) {
+          enqueueInterventionOnce(task, receipt.intervention);
+          retained.push(receipt.intervention);
+        }
         receipt.carried = true;
         continue;
       }
@@ -262,6 +266,13 @@ export class TaskDeliveryTurnReceipt {
         "delivery turn ended without a consumption receipt",
       );
     }
+    return retained;
+  }
+
+  refusedWebhookDeliveryIds(): string[] {
+    return this.receipts.flatMap(receipt => receipt.accountWaitReason !== undefined &&
+      !receipt.recordAttempted && !receipt.carried && receipt.intervention.deliveryId
+      ? [receipt.intervention.deliveryId] : []);
   }
 
   hasOnlyUnstartedWebhooks(): boolean {

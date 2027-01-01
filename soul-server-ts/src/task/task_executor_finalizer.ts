@@ -66,6 +66,7 @@ export class TaskExecutorFinalizer {
      */
     beforeNotify?: (terminalTransitionApplied: boolean) => Promise<boolean>,
     waitingForWebhookRetry = false,
+    refusedWebhookIds: readonly string[] = [],
   ): Promise<void> {
     // Snapshot before closeEngine can terminalize the remaining background
     // work: the completion notice reports what was still running at turn end.
@@ -73,6 +74,7 @@ export class TaskExecutorFinalizer {
     const persistence = await this.deps.lifecycleTransition.persistExecutorFinalState(task, true, {
       settleCompletion: true,
       ...(waitingForWebhookRetry ? { waitingForWebhookRetry } : {}),
+      ...(refusedWebhookIds.length ? { refusedWebhookIds } : {}),
     });
     try {
       // The sessions-row release ACK is the durable terminal/owner boundary. Keep

@@ -88,8 +88,7 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
         intent: request.deliveryIntent, relationKey: request.relationKey, completionId: request.completionId,
         payload: canonical.payload, payloadHash: canonical.payloadHash, createdAt: new Date(),
       });
-      await harness.sql`UPDATE session_deliveries SET created_at = NOW() - INTERVAL '2 days',
-        attempt_count = 15 WHERE delivery_id = ${deliveryId}`;
+      await harness.sql`UPDATE session_deliveries SET attempt_count = 15 WHERE delivery_id = ${deliveryId}`;
       const defer = repository.deferUnstartedWebhook.bind(repository);
       const legacyRetry = vi.spyOn(repository, "retryDeliveryAttempt");
       const markUncertain = vi.spyOn(repository, "markUncertain");

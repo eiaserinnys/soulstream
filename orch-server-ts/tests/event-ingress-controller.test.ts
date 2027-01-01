@@ -960,12 +960,14 @@ describe("NodeEventIngressController", () => {
     });
     for (const [eventId, duplicateReceipt, applied, terminationId, webhookWaiting] of [
       [101, false, true, 101], [101, true, true, 101], [102, false, false, 101],
-      [103, false, true, 101], [104, false, true, 104], [105, false, true, 105, true],
+      [103, false, true, 101], [104, false, true, 104], [105, false, true, 105, true], [106, false, true, 106, true],
+      [107, false, true, 107, true],
     ] as const) {
       const value = batch(1);
       if (webhookWaiting) {
         value.events[0]!.event_type = "session_ended";
-        value.events[0]!.payload = { type: "session_ended", status: "error", termination_reason: "auth_required", waiting_for_webhook_retry: true };
+        value.events[0]!.payload = { type: "session_ended", status: "error", termination_reason: "auth_required", waiting_for_webhook_retry: true,
+          refused_webhook_ids: [eventId === 107 ? "webhook-2" : "webhook-1"] };
       }
       const events: NodeRegistryEvent[] = [];
       const controller = createController({
@@ -991,7 +993,7 @@ describe("NodeEventIngressController", () => {
     }
     const id = batch(1).events[0]!.session_id;
     expect(notifySession.mock.calls.map(([input]) => input.dedupeKey)).toEqual([
-      `session-error:${id}:101`, `session-error:${id}:104`,
+      `session-error:${id}:101`, `session-error:${id}:104`, "webhook-failure:webhook-1", "webhook-failure:webhook-2",
     ]);
   });
 

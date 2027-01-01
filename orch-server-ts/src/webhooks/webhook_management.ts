@@ -166,7 +166,11 @@ export async function listInboundWebhookRequests(
 ) {
   const grant = await management.grants.findOwned(ownerEmail, grantId, "inbound_webhook");
   if (grant === null) return failure("not_found");
-  return success({ items: await management.requests.listRecentRequests(grant.id, limit) });
+  const items = await management.requests.listRecentRequests(grant.id, limit);
+  if (!items.some(item => item.can_replay) || await canReplayGrant(management, ownerEmail, grant)) {
+    return success({ items });
+  }
+  return success({ items: items.map(item => item.can_replay ? { ...item, can_replay: false } : item) });
 }
 
 export async function replayInboundWebhookRequest(
@@ -177,13 +181,22 @@ export async function replayInboundWebhookRequest(
   requestId: string,
 ) {
   const grant = await management.grants.findOwned(ownerEmail, grantId, "inbound_webhook");
-  if (!grant || !(await targetSessionReachable(management, ownerEmail, grant.target_session_id))) {
+  if (!grant || !await canReplayGrant(management, ownerEmail, grant)) {
     return failure("not_found");
   }
   if (!await requests.replayUnacceptedWebhook(grant.id, requestId)) {
     return { ok: false as const, code: "replay_unavailable" as const };
   }
   return success({ request_id: requestId });
+}
+
+async function canReplayGrant(
+  management: InboundWebhookManagement,
+  ownerEmail: string,
+  grant: ExternalAccessGrantSummary,
+): Promise<boolean> {
+  return grantState(grant) === "active" &&
+    await targetSessionReachable(management, ownerEmail, grant.target_session_id);
 }
 
 export async function revokeInboundWebhook(

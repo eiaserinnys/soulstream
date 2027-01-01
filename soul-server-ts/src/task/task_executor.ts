@@ -138,6 +138,7 @@ import {
   prependCarriedDeliveries,
   requeueAfterHandoffAttempt,
   isRuntimeFollowup,
+  matchesIntervention,
   rejoinUnstartedInterventions,
   removeInterventionMessage,
   sortInterventionsByPriority,
@@ -440,6 +441,10 @@ export class TaskExecutor {
   private readonly turnInputBuilder: TaskTurnInputBuilder;
   private readonly deliveryConsumption?: TaskDeliveryConsumption;
   // Each entry identifies the failed execution that scheduled the next restart.
+  private readonly localWebhookRefusals = new WeakMap<Task, {
+    count: number;
+    messages: InterventionMessage[];
+  }>();
   private readonly turnAccessFailures = new WeakMap<Task, { count: number }>();
   private readonly queuedTerminalResume: TaskExecutorOptions["queuedTerminalResume"];
   private readonly suspendedRecoveredExecutions =
@@ -510,7 +515,10 @@ export class TaskExecutor {
   ): Promise<void> {
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
-    if (!activation?.queuedTerminalResume) this.turnAccessFailures.delete(task);
+    if (!activation?.queuedTerminalResume) {
+      this.turnAccessFailures.delete(task);
+      this.localWebhookRefusals.delete(task);
+    }
     task.queuedTerminalResumeBlocked = undefined;
     const turnStartSignal = beginTurnStartSignal(task);
     let started: Promise<void>;
@@ -1415,12 +1423,18 @@ export class TaskExecutor {
   }
 
   private async driveQueuedAfterTerminal(task: Task): Promise<void> {
-    const failure = this.turnAccessFailures.get(task);
+    const accessFailure = this.turnAccessFailures.get(task);
+    const refusal = this.localWebhookRefusals.get(task);
+    const onlyRefused = refusal && task.interventionQueue.length > 0 &&
+      task.interventionQueue.every(message => refusal.messages.some(refused => matchesIntervention(message, refused)));
+    if (onlyRefused && refusal.count > TURN_ACCESS_RETRY_DELAYS_MS.length) return;
+    const failure = accessFailure ?? (onlyRefused ? refusal : undefined);
     const delayMs = failure && TURN_ACCESS_RETRY_DELAYS_MS[failure.count - 1];
     if (delayMs !== undefined && this.queuedTerminalResume && task.interventionQueue.length > 0) {
       await new Promise<void>(resolve => setTimeout(resolve, delayMs).unref());
       // An explicit start or newer failure supersedes this scheduled restart.
-      if (this.turnAccessFailures.get(task) !== failure) return;
+      if (this.turnAccessFailures.get(task) !== accessFailure ||
+        this.localWebhookRefusals.get(task) !== refusal) return;
     }
     const interventionBarrier = task.interruptRequest;
     if (interventionBarrier) {
@@ -3321,12 +3335,22 @@ export class TaskExecutor {
     this.generationReplay.delete(task);
     const lastReceipt = receipts.at(-1);
     const webhookOwnsRetry = lastReceipt?.hasOnlyUnstartedWebhooks() ?? false;
+    const refusedWebhookIds = lastReceipt?.refusedWebhookDeliveryIds() ?? [];
     await this.executorFinalizer.finalize(
       task,
       async () => {
         // Enqueue generation replay first so the next turn owns those receipts.
         if (replay) await this.recoverFailedTurn(task, replay.reason, replay.inputs);
-        for (const receipt of new Set(receipts)) await receipt.settleEndedTurn(task);
+        const retained: InterventionMessage[] = [];
+        for (const receipt of new Set(receipts)) retained.push(...await receipt.settleEndedTurn(task));
+        if (retained.length === 0) {
+          this.localWebhookRefusals.delete(task);
+        } else {
+          const prior = this.localWebhookRefusals.get(task);
+          const repeated = prior && retained.some(message =>
+            prior.messages.some(refused => matchesIntervention(message, refused)));
+          this.localWebhookRefusals.set(task, { count: repeated ? prior.count + 1 : 1, messages: retained });
+        }
       },
       webhookOwnsRetry
         ? async (terminalApplied) => terminalApplied
@@ -3334,6 +3358,7 @@ export class TaskExecutor {
           ? async (terminalApplied) => this.finishSessionModelFallback(task, terminalApplied)
           : undefined,
       webhookOwnsRetry,
+      refusedWebhookIds,
     );
     await this.decidePersistentLimitHit(task, webhookOwnsRetry);
   }

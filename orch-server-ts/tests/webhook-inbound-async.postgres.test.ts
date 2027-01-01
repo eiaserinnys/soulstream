@@ -290,19 +290,26 @@ describe("inbound admission answers before the session delivery", () => {
         warn: () => {},
       });
 
+      const retryDelays: number[] = [];
       for (let attempt = 0; attempt < 18; attempt++) {
         await db.sql`
           UPDATE session_deliveries
-          SET next_attempt_at = NOW(), created_at = NOW() - INTERVAL '2 days'
+          SET next_attempt_at = NOW()
           WHERE delivery_id = ${receipt!.delivery_id}
         `;
         await recover();
+        const [timing] = await db.sql<{ delay: number }[]>`
+          SELECT EXTRACT(EPOCH FROM (next_attempt_at - updated_at))::integer AS delay
+          FROM session_deliveries WHERE delivery_id = ${deliveryId}
+        `;
+        retryDelays.push(timing!.delay);
         await expect(repository.get(receipt!.delivery_id)).resolves.toMatchObject({
           state: "pending",
           attempt_count: 0,
           last_error: expect.stringContaining("account cannot start a turn"),
         });
       }
+      expect(retryDelays.slice(0, 4)).toEqual([120, 240, 480, 900]);
       expect(send).toHaveBeenCalledTimes(18);
       expect(handle).not.toHaveBeenCalled();
       await db.sql`
@@ -328,6 +335,42 @@ describe("inbound admission answers before the session delivery", () => {
       });
     } finally {
       await input.settleDispatches();
+      await app.close();
+    }
+  });
+
+  it.each(["age", "revoked", "expired"])("bounds an unstarted webhook by %s", async (reason) => {
+    await db.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+    const deliveries = new SessionDeliveryRepository(sql);
+    const input = service(vi.fn<ExternalInputDispatch>().mockRejectedValue(new Error("startup unavailable")));
+    const app = hookApp(input);
+    try {
+      const grant = await issueKey();
+      await postKey(app, grant, "bounded", "notice");
+      await input.settleDispatches();
+      const [receipt] = await receipts();
+      const deliveryId = receipt!.delivery_id;
+      if (reason === "age") {
+        await db.sql`UPDATE session_deliveries SET created_at = NOW() - INTERVAL '24 hours',
+          next_attempt_at = NOW() WHERE delivery_id = ${deliveryId}`;
+        const send = vi.fn();
+        await replayPendingImmediateDeliveriesForNode({
+          nodeId: "node-1", connectionId: "conn-1", deliveries,
+          sessionRouter: { routeExistingSessionPendingCommand: vi.fn() } as never,
+          sessionBridge: { sendPendingCommand: send } as never, warn: () => {},
+        });
+        expect(send).not.toHaveBeenCalled();
+        await expect(deliveries.get(deliveryId)).resolves.toMatchObject({ aggregate_state: "dead_letter" });
+        return;
+      }
+      const past = new Date(Date.now() - 1000);
+      await db.sql`UPDATE external_access_grants SET revoked_at = ${reason === "revoked" ? past : null},
+        expires_at = ${reason === "expired" ? past : null} WHERE id = ${grant.grant.id}`;
+      await db.sql`UPDATE session_deliveries SET attempt_count = 15 WHERE delivery_id = ${deliveryId}`;
+      await expect(deliveries.deferPending(deliveryId, "startup unavailable", 0)).resolves.toMatchObject({
+        attempt_count: 16, aggregate_state: "dead_letter",
+      });
+    } finally {
       await app.close();
     }
   });

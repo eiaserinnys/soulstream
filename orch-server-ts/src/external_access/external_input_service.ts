@@ -90,7 +90,7 @@ export interface ExternalRequestStatus {
 /** A request of one webhook as the owner's management screen lists it. */
 export type ExternalRequestRecentItem = ExternalRequestStatus & {
   last_error?: string;
-  can_replay?: true;
+  can_replay?: boolean;
   /** Receipt creation time (ISO): when the request was admitted. */
   received_at: string;
 };
@@ -435,7 +435,7 @@ export class ExternalInputService {
       return {
         ...status,
         received_at: isoDateString(row.created_at),
-        ...(status.status === "failed" && row.can_replay ? { can_replay: true as const } : {}),
+        ...(status.status === "failed" ? { can_replay: row.can_replay === true } : {}),
         ...((status.status === "failed" || status.status === "accepted") && row.last_error
           ? { last_error: row.last_error }
           : {}),
