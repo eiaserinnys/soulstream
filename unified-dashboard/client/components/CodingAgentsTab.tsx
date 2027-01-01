@@ -45,8 +45,8 @@ export function CodingAgentsTab({ request, sampleNodes }: {
     enabled: selectedId !== null,
     nodeId: selectedId,
     selectedNodeId: selectedId,
-    scopeKey: `coding-agents|${user?.email ?? "anonymous"}`,
-    request: send,
+    request: request ? send : undefined,
+    scopeKey: `${window.location.origin}|${user?.email ?? "anonymous"}`,
   });
   const [agySync, setAgySync] = useState<AgySync>("idle");
   const latestEvaluatedAtMs = useRef(0);

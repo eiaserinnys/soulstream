@@ -6,6 +6,7 @@ import { useUsageSummary } from "./useUsageSummary";
 import { useSkillGuides } from "../lib/skill-guides";
 import { useSessionFiles } from "../v3/SessionFilesPanel";
 import { reviewSessionFiles } from "../v3/components-review-fixtures";
+import { UsageStreamFixture } from "../tests/usage-stream-fixture";
 import { advance, enableReactAct } from "../tests/dom_test_helpers";
 
 let root: Root;
@@ -21,38 +22,26 @@ async function mount(probe: () => null) {
   await act(async () => { root.render(<Profiler id="probe" onRender={() => { commits++; }}><Probe /></Profiler>); });
 }
 
-it("usage retains its result and avoids loading during same-scope refresh", async () => {
+it("usage retains equal snapshots and advances evaluation time", async () => {
   vi.useFakeTimers();
+  UsageStreamFixture.connections = [];
+  vi.stubGlobal("EventSource", UsageStreamFixture);
   const body = { generatedAt: "now", collectedAt: null, nodes: [] };
-  let resolve!: (response: Response) => void;
-  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(body)).mockImplementationOnce(() => new Promise(r => { resolve = r; })).mockResolvedValueOnce(Response.json({ ...body, generatedAt: "later" }));
   let state!: ReturnType<typeof useUsageSummary>;
-  await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
+  await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a" }); return null; });
+  const stream = UsageStreamFixture.connections[0];
+  await act(async () => stream.snapshot(body));
   const first = state.summary;
   const evaluatedAt = state.evaluatedAtMs;
-  await advance(15 * 60 * 1000);
+  await advance(100);
+  await act(async () => stream.snapshot(body));
+  expect(state.summary).toBe(first);
+  expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
   expect(state.loading).toBe(false);
-  await act(async () => resolve(Response.json(body)));
+  await advance(100);
+  await act(async () => stream.onerror?.());
   expect(state.summary).toBe(first);
-  expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
-  await act(async () => state.retry());
-  expect(state.summary?.generatedAt).toBe("later");
-});
-
-it("usage advances evaluation time on repeated errors while retaining the last data", async () => {
-  vi.useFakeTimers();
-  const body = { generatedAt: "now", collectedAt: null, nodes: [] };
-  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(body)).mockRejectedValue(new Error("offline"));
-  let state!: ReturnType<typeof useUsageSummary>;
-  await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
-  const first = state.summary;
-  await advance(15 * 60 * 1000);
   expect(state.loadState).toBe("connectionError");
-  const evaluatedAt = state.evaluatedAtMs;
-  await advance(15 * 60 * 1000);
-  expect(state.loadState).toBe("connectionError");
-  expect(state.summary).toBe(first);
-  expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
 });
 
 it("skill guides retain equal refreshed data and apply changes", async () => {

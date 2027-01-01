@@ -1,4 +1,25 @@
 {
+  "aiLiveness": {
+    "state": {
+      "authenticated": "接続済み",
+      "not_configured": "未設定",
+      "rate_limited": "上限到達",
+      "stale": "確認遅延",
+      "error": "エラー",
+      "not_authenticated": "認証が必要",
+      "disconnected": "オフライン"
+    },
+    "live": "AI 接続済み",
+    "title": "AI バックエンド",
+    "refresh": "AI 状態を更新",
+    "refreshFailed": "AI 状態を更新できませんでした",
+    "resets": "{{time}}にリセット",
+    "accounts": "{{live}}/{{total}} アカウントが利用可能",
+    "queued": "待機中のカード {{count}} 件",
+    "fix": "AI バックエンドで修復",
+    "viewNodes": "ノードを表示",
+    "askAdmin": "管理者に再接続を依頼してください"
+  },
   "detachMenu": "すべてのエージェントを解除",
   "detachTitle": "すべてのエージェントを解除しますか？",
   "detachOnly": "このカードとエージェントの関連付けを解除します。ノート、コメント、結果は残ります。",

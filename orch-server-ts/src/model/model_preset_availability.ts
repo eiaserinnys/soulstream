@@ -64,6 +64,8 @@ export type ModelPresetAvailability = {
   readonly label: string;
   readonly alias_of?: string;
   readonly backend: StaticModelPreset["backend"];
+  /** Present when usage is tracked separately from the execution backend. */
+  readonly usage_provider?: StaticModelPreset["usage_provider"];
   readonly available: boolean;
   readonly reason:
     | "no_account_permission"
@@ -504,13 +506,14 @@ function publicPreset(
   preset: StaticModelPreset,
 ): Pick<
   ModelPresetAvailability,
-  "id" | "label" | "alias_of" | "backend" | "supported_efforts" | "default_effort"
+  "id" | "label" | "alias_of" | "backend" | "usage_provider" | "supported_efforts" | "default_effort"
 > {
   return {
     id: preset.id,
     label: preset.label,
     ...(preset.alias_of ? { alias_of: preset.alias_of } : {}),
     backend: preset.backend,
+    ...(preset.usage_provider !== preset.backend ? { usage_provider: preset.usage_provider } : {}),
     ...(preset.supported_efforts
       ? { supported_efforts: preset.supported_efforts }
       : {}),

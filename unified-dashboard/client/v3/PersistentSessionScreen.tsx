@@ -1,3 +1,4 @@
+import { aiLivenessViewer, useAiLiveness } from "./useAiLiveness";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, consumeBootstrapSection, initTheme, nextUsageSummaryNodeId, peekBootstrapSection, useAgentPortraitSync, useAuth, useBrowserNoticeOpener, useDashboardStore, useInitialCatalogLoad, useIsMobile, useNotification, useUserPreferencesSync, type SessionSummary } from '@seosoyoung/soul-ui';
@@ -59,7 +60,9 @@ export function PersistentSessionScreen({ sessionId }: { sessionId?: string }) {
 
 function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const { t, i18n } = useTranslation();
-  const { user, refreshAuthStatus } = useAuth();
+  const { user, refreshAuthStatus, isAuthenticated, authEnabled } = useAuth();
+  const aiViewer = aiLivenessViewer({ user, authEnabled, isAuthenticated });
+  const aiLiveness = useAiLiveness(aiViewer.email, aiViewer.isAdmin);
   const onConnectionError = useCallback(() => { void refreshAuthStatus().catch(() => undefined); }, [refreshAuthStatus]);
   useEffect(() => { initTheme(); }, []);
   useUserPreferencesSync(user?.email ?? null);
@@ -307,7 +310,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const lastId = user?.email ? readPersistentSessionDevicePreferences(user.email).lastSessionId : null;
   return <div ref={appRef} className={`v3-shell persistent-session-screen${hasWeeklyUsage ? ' has-weekly-usage' : ''}${files.open ? ' has-session-files' : ''}`}
     style={{ ...shellStyle, '--pas-usage-height': `${usageHeight}px`, '--pas-baseline-bottom': geometry ? `calc(100% - ${geometry.lineY}px)` : undefined } as CSSProperties} data-testid="persistent-session-screen">
-    <V3GlobalToolbar headerRef={headerRef} variant="minimal" appearance="bare" sessionName={resource?.display_name ?? undefined} agentName={resource?.agent_name ?? undefined} agentOnly={isMobile} onOpenHome={() => navigateDashboard('/')} onOpenConfig={() => setConfig({ tab: 'persistent', sessionId: sessionId ?? null })}
+    <V3GlobalToolbar aiLiveness={aiLiveness} headerRef={headerRef} variant="minimal" appearance="bare" sessionName={resource?.display_name ?? undefined} agentName={resource?.agent_name ?? undefined} agentOnly={isMobile} onOpenHome={() => navigateDashboard('/')} onOpenConfig={() => setConfig({ tab: 'persistent', sessionId: sessionId ?? null })}
       sessionSwitch={sessionId ? <PersistentSessionSwitch sessions={listing?.sessions ?? []} currentSessionId={sessionId}/> : undefined}
       sessionAction={sessionId ? <DashboardIconCap appearance="bare" label={t("persistent.session.files")} aria-pressed={files.open} onClick={files.toggle}><FolderOpen className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true"/></DashboardIconCap> : undefined}
       showWeeklyUsage={sessionId && usageAvailable && user?.email ? showWeeklyUsage : undefined}

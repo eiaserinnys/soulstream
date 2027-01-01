@@ -1,3 +1,4 @@
+import { aiLivenessViewer } from "../../v3/useAiLiveness";
 import { useCallback } from "react";
 import {
   useAuth,
@@ -33,12 +34,13 @@ export interface ConstellationIndexData {
   onSelectPas(sessionId: string): void;
   email: string | null;
   isAdmin: boolean;
+  aiViewer?: ReturnType<typeof aiLivenessViewer>;
   nodeConnectivity: ReturnType<typeof useSessionNodeConnectivity>["nodeConnectivity"];
   onConnectionError(): void;
 }
 
 export function useConstellationIndexData(): ConstellationIndexData {
-  const { user, refreshAuthStatus } = useAuth();
+  const { user, refreshAuthStatus, authEnabled, isAuthenticated } = useAuth();
   const email = user?.email ?? null;
   const onConnectionError = useCallback(() => {
     void refreshAuthStatus().catch(() => undefined);
@@ -74,6 +76,7 @@ export function useConstellationIndexData(): ConstellationIndexData {
     onSelectPas: selectPas,
     email,
     isAdmin: user?.isAdmin === true || user?.canManageAccounts === true,
+    aiViewer: aiLivenessViewer({ user, authEnabled, isAuthenticated }),
     nodeConnectivity,
     onConnectionError,
   };

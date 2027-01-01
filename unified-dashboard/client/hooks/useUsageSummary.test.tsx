@@ -8,6 +8,8 @@ import type { UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 import { useUsageSummary, type UseUsageSummaryOptions } from "./useUsageSummary";
 import { advance, createDomView } from "../tests/dom_test_helpers";
 
+import { UsageStreamFixture } from "../tests/usage-stream-fixture";
+
 const pasNode: UsageSummarySnapshot["nodes"][number] = {
   nodeId: "pas-node",
   fetchedAt: "2026-10-11T00:00:00.000Z",
@@ -65,6 +67,8 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
+  UsageStreamFixture.connections = [];
+  vi.stubGlobal("EventSource", UsageStreamFixture);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   ({ container, root } = createDomView());
 });
@@ -75,14 +79,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function settle() {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
-
 async function render(props: Props) {
   await act(async () => root.render(<Probe {...props} />));
 }
@@ -91,115 +87,61 @@ function currentState() {
   return container.querySelector("[data-testid=state]") as HTMLOutputElement;
 }
 
-function response(value: UsageSummarySnapshot) {
-  return Response.json(value);
-}
-
 describe("useUsageSummary", () => {
-  it("loads immediately, stops while closed, reopens immediately, retains a failed refresh, retries, then resets on scope change", async () => {
-    let resolveScopeRequest!: (value: Response) => void;
-    const request = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(response(usage))
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(response(usage))
-      .mockResolvedValueOnce(response(usage))
-      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveScopeRequest = resolve; }));
-    const initial: Props = {
-      enabled: true,
-      nodeId: "pas-node",
-      scopeKey: "account-a",
-      request,
-    };
+  const initial = { enabled: true, nodeId: "pas-node", scopeKey: "account-a" };
 
-    await render(initial);
-    await settle();
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(currentState().textContent).toContain("claude=73");
-
-    await render({ ...initial, selectedNodeId: "other-node" });
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(currentState().dataset.loadState).toBe("ready");
-    expect(currentState().textContent).toContain("other-node:claude=41,codex=22");
-    expect(currentState().firstElementChild?.getAttribute("data-gauge-count")).toBe("2");
-
+  it("shares a single live stream and keeps node selection local", async () => {
+    await act(async () => root.render(<><Probe {...initial} /><Probe {...initial} selectedNodeId="other-node" /></>));
+    const [connection] = UsageStreamFixture.connections;
+    expect(connection.url).toBe("/api/usage/stream");
+    await act(async () => connection.snapshot(usage));
+    const states = container.querySelectorAll("output");
+    expect(states[0].textContent).toContain("pas-node:claude=73");
+    expect(states[1].textContent).toContain("other-node:claude=41,codex=22");
+    await advance(15 * 60 * 1000);
+    expect(UsageStreamFixture.connections).toHaveLength(1);
     await render({ ...initial, selectedNodeId: "missing-node" });
-    expect(request).toHaveBeenCalledTimes(1);
     expect(currentState().textContent).toContain("pas-node:claude=73");
-
-    await render({ ...initial, selectedNodeId: "other-node" });
-    await advance(15 * 60 * 1000);
-    await settle();
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(currentState().dataset.loadState).toBe("connectionError");
-    expect(currentState().textContent).toContain("other-node:claude=41,codex=22");
-
-    await render({ ...initial, selectedNodeId: "pas-node" });
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(currentState().textContent).toContain("pas-node:claude=73");
-
-    const retry = container.querySelector("button") as HTMLButtonElement;
-    await act(async () => retry.click());
-    await settle();
-    expect(request).toHaveBeenCalledTimes(3);
-    expect(currentState().dataset.loadState).toBe("ready");
-
     await render({ ...initial, enabled: false });
-    await advance(15 * 60 * 1000);
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(UsageStreamFixture.connections.every(stream => stream.closed)).toBe(true);
+  });
 
+  it("retains usage on disconnect and clears it on scope changes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Offline")));
     await render(initial);
-    await settle();
-    expect(request).toHaveBeenCalledTimes(4);
+    const [connection] = UsageStreamFixture.connections;
+    await act(async () => connection.snapshot(usage));
     expect(currentState().dataset.loadState).toBe("ready");
-
-    await render({ ...initial, scopeKey: "account-b" });
-    expect(currentState().textContent).toContain("none:");
-    expect(currentState().dataset.loading).toBe("true");
-    expect(request).toHaveBeenCalledTimes(5);
-    await act(async () => resolveScopeRequest(response(usage)));
-    await settle();
-    expect(currentState().textContent).toContain("claude=73");
-  });
-
-  it("hides same-scope cached values after a 404", async () => {
-    const request = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(response(usage))
-      .mockResolvedValueOnce(new Response("pending", { status: 404 }));
-    const props: Props = { enabled: true, nodeId: "pas-node", scopeKey: "account-a", request };
-
-    await render(props);
-    await settle();
-    await render({ ...props, enabled: false });
-    await render(props);
-    await settle();
-
-    expect(currentState().dataset.loadState).toBe("serverPending");
-    expect(currentState().textContent).toContain("none:");
-    expect(currentState().textContent).not.toContain("claude=73");
-  });
-
-  it("does not restore a cleared gauge after a 401 followed by a connection failure", async () => {
-    const request = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(response(usage))
-      .mockResolvedValueOnce(new Response("unauthorized", { status: 401 }))
-      .mockRejectedValueOnce(new Error("offline"));
-    const props: Props = { enabled: true, nodeId: "pas-node", scopeKey: "account-a", request };
-
-    await render(props);
-    await settle();
-    expect(currentState().textContent).toContain("claude=73");
-
-    const retry = container.querySelector("button") as HTMLButtonElement;
-    await act(async () => retry.click());
-    await settle();
-    expect(currentState().dataset.loadState).toBe("idle");
-    expect(currentState().firstElementChild?.getAttribute("data-gauge-count")).toBe("0");
-
-    await act(async () => retry.click());
-    await settle();
-    expect(request).toHaveBeenCalledTimes(3);
+    await act(async () => connection.onerror?.());
+    expect(connection.closed).toBe(true);
     expect(currentState().dataset.loadState).toBe("connectionError");
-    expect(currentState().firstElementChild?.getAttribute("data-gauge-count")).toBe("0");
-    expect(currentState().textContent).not.toContain("claude=73");
+    expect(currentState().textContent).toContain("pas-node:claude=73");
+    await advance(1000);
+    const replacement = UsageStreamFixture.connections.at(-1)!;
+    await act(async () => replacement.snapshot(usage));
+    expect(currentState().dataset.loadState).toBe("ready");
+    await render({ ...initial, scopeKey: "account-b" });
+    expect(replacement.closed).toBe(true);
+    await act(async () => replacement.snapshot(usage));
+    expect(currentState().textContent).toBe("none:");
+    const retry = container.querySelector("button")!;
+    await act(async () => retry.click());
+    await act(async () => UsageStreamFixture.connections.at(-1)!.snapshot(usage));
+    expect(currentState().textContent).toContain("claude=73");
+  });
+
+  it("clears cached usage and stops reconnecting when auth expires", async () => {
+    const request = vi.fn(async () => Response.json({ authenticated: false }));
+    vi.stubGlobal("fetch", request);
+    await render(initial);
+    const [connection] = UsageStreamFixture.connections;
+    await act(async () => connection.snapshot(usage));
+    expect(currentState().textContent).toContain("claude=73");
+    await act(async () => connection.onerror?.());
+    expect(request).toHaveBeenCalledWith("/api/auth/status", expect.anything());
+    expect(currentState().textContent).toBe("none:");
+    expect(currentState().dataset.loadState).toBe("idle");
+    await advance(30_000);
+    expect(UsageStreamFixture.connections).toHaveLength(1);
   });
 });

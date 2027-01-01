@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -35,6 +35,7 @@ export interface CardHomeProps {
   folders: readonly CatalogFolder[];
   nodes: ReadonlyMap<string, OrchestratorNode>;
   nodeConnectivity: SessionNodeConnectivity;
+  aiStatus?: ReactNode;
   loading?: boolean;
   error?: string | null;
   onRetry?(): void;
@@ -54,6 +55,7 @@ export function CardHome({
   folders,
   nodes,
   nodeConnectivity,
+  aiStatus,
   loading = false,
   error = null,
   onRetry,
@@ -164,7 +166,7 @@ export function CardHome({
         {t("cards.homePas.segmentPas")}
       </button>
     </div>
-    <ManagerCockpit
+    <ManagerCockpit aiStatus={aiStatus}
       cards={cards}
       folders={folders}
       nodes={nodes}

@@ -1,3 +1,4 @@
+import { useAiLiveness } from "../../v3/useAiLiveness";
 import { CARD_CHAT_DEFAULT_WIDTH } from "../../v3/useCardChatColumn";
 import { readV3CardChatWidth } from "../../v3/v3-session-panel-width";
 import { useConstellationPanelResize } from "./use-constellation-panel-resize";
@@ -66,6 +67,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const cards = useMemo(() => props.cards.filter(isConstellationCard), [props.cards]);
   const nodeConnectivity = props.nodeConnectivity ?? OFFLINE;
   const isAdmin = props.isAdmin === true;
+  const aiLiveness = useAiLiveness(props.aiViewer?.email, props.aiViewer?.isAdmin === true, props.cards);
   const isNodeConnected = useCallback((nodeId: string) => nodeConnectivity.connectedNodeIds.has(nodeId), [nodeConnectivity.connectedNodeIds]);
   const cursorScope = `${window.location.origin}|${email ?? "anonymous"}`;
   const isMobile = useIsMobile();
@@ -472,6 +474,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onOpenPas={() => navigateDashboard("/persistent")}
           onOpenFiles={toggleFiles}
           filesOpen={filesVisible}
+          aiLiveness={aiLiveness}
           onOpenSettings={() => setConfig({ tab: "persistent", sessionId: selectedPasId })}
           showUsage={showUsage}
           onToggleUsage={toggleUsage}

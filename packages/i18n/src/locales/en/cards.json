@@ -1,4 +1,25 @@
 {
+  "aiLiveness": {
+    "state": {
+      "authenticated": "Live",
+      "not_configured": "Not set up",
+      "rate_limited": "Limited",
+      "stale": "Stale",
+      "error": "Error",
+      "not_authenticated": "Auth needed",
+      "disconnected": "Offline"
+    },
+    "live": "AI live",
+    "title": "AI backends",
+    "refresh": "Refresh AI status",
+    "refreshFailed": "Could not refresh AI status",
+    "resets": "Resets at {{time}}",
+    "accounts": "{{live}}/{{total}} accounts live",
+    "queued": "{{count}} queued cards",
+    "fix": "Fix in AI backends",
+    "viewNodes": "View nodes",
+    "askAdmin": "Ask an admin to reconnect"
+  },
   "detachMenu": "Detach all agents",
   "detachTitle": "Detach all agents?",
   "detachOnly": "Agents will be detached from this card. Notes, comments and results stay.",
