@@ -927,6 +927,33 @@ describe("RunnerProcessSpawner", () => {
     expect(alive).toBe(false);
     expect(unref).toHaveBeenCalledOnce();
   });
+
+  it("places the spawned pid through the workload hook and keeps the runner when placement fails", async () => {
+    const placeWorkload = vi.fn(async () => {
+      throw new Error("cgroup write denied");
+    });
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const spawner = new RunnerProcessSpawner({
+      prepareDatabase,
+      validateEntry: async () => {},
+      spawnProcess: () => ({ pid: 4128, unref: vi.fn() }),
+      registerPid: async (path, pid) => await writeFile(path, `${pid}\n`, { mode: 0o600 }),
+      inspectProcess: async (pid) => ({ alive: true, startIdentity: `test-${pid}` }),
+      isPidAlive: () => false,
+      signalPid: vi.fn(),
+      now: () => 0,
+      delay: async () => {},
+      placeWorkload,
+    }, logger as never);
+
+    await expect(spawner.spawn(await input())).resolves.toMatchObject({ pid: 4128 });
+
+    expect(placeWorkload).toHaveBeenCalledWith(4128);
+    expect(logger.warn).toHaveBeenCalledWith(
+      { err: expect.any(Error), pid: 4128 },
+      "Failed to place runner in workload cgroup",
+    );
+  });
 });
 
 function registrationFor(

@@ -32,6 +32,7 @@
     "SOUL_RUNNER_LEASE_TIMEOUT_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
     "SOUL_RUNNER_REAPER_INTERVAL_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
     "SOUL_RUNNER_TERMINAL_RETENTION_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
+    "SESSION_WORKLOAD_MEMORY_MAX": { "owner": "runner", "kind": "non_secret", "identity_scope": "ambient" },
     "SESSION_ISOLATION_MODE": { "owner": "isolation", "kind": "non_secret", "identity_scope": "ambient" },
     "SESSION_ISOLATION_PASTA_PATH": { "owner": "isolation", "kind": "non_secret", "identity_scope": "ambient" },
     "SESSION_ISOLATION_LOCAL_MCP": { "owner": "isolation", "kind": "non_secret", "identity_scope": "ambient" },

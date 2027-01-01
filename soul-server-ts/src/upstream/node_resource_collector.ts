@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
+import { dirname, join } from "node:path";
 
 import type {
   NodeDiskQueueMetrics,
@@ -8,6 +9,7 @@ import type {
 } from "@soulstream/wire-schema/node-resources";
 
 import { parseDarwinAvailableMemory } from "./darwin_memory.js";
+import { parseSelfCgroupPath } from "../runner/workload_cgroup.js";
 
 type DiskSample = {
   device: string;
@@ -40,6 +42,7 @@ const TYPEPERF_COUNTERS = [
 ];
 
 const WHOLE_DISK_DEVICE = /^(?:sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+)$/;
+const CGROUP_ROOT = "/sys/fs/cgroup";
 
 export class NodeResourceCollector {
   private readonly platform: NodeJS.Platform;
@@ -94,8 +97,12 @@ export class NodeResourceCollector {
         : 0;
     this.previousCpuSample = { total: cpuTotal, idle: cpuIdle };
 
-    const totalBytes = this.totalmem();
-    const availableBytes = this.readAvailableMemory(totalBytes);
+    const hostTotalBytes = this.totalmem();
+    const hostAvailableBytes = this.readAvailableMemory(hostTotalBytes);
+    const { totalBytes, availableBytes } = this.applyCgroupMemoryLimits(
+      hostTotalBytes,
+      hostAvailableBytes,
+    );
     const usedBytes = Math.max(0, totalBytes - availableBytes);
     const memory = {
       usagePercent: totalBytes > 0
@@ -166,6 +173,61 @@ export class NodeResourceCollector {
       }
     }
     return this.freemem();
+  }
+
+  private applyCgroupMemoryLimits(
+    totalBytes: number,
+    availableBytes: number,
+  ): { totalBytes: number; availableBytes: number } {
+    if (this.platform !== "linux") return { totalBytes, availableBytes };
+    const selfCgroup = parseSelfCgroupPath(this.tryReadFile("/proc/self/cgroup") ?? "");
+    if (!selfCgroup) return { totalBytes, availableBytes };
+    const ownDirectory = selfCgroup === "/" ? CGROUP_ROOT : join(CGROUP_ROOT, selfCgroup);
+    const sibling = ownDirectory === CGROUP_ROOT
+      ? undefined
+      : join(dirname(ownDirectory), "workload");
+    const startDirectory = sibling && this.tryReadFile(join(sibling, "memory.max")) !== undefined
+      ? sibling
+      : ownDirectory;
+    let limitedAvailableBytes = availableBytes;
+    let limitedTotalBytes = totalBytes;
+    let current = startDirectory;
+    for (;;) {
+      const maxBytes = this.readCgroupMemoryMaxBytes(current);
+      if (maxBytes !== undefined) {
+        const levelAvailableBytes = this.readCgroupAvailableBytes(current, maxBytes);
+        if (levelAvailableBytes !== undefined) {
+          limitedAvailableBytes = Math.min(limitedAvailableBytes, Math.max(0, levelAvailableBytes));
+          limitedTotalBytes = Math.min(limitedTotalBytes, maxBytes);
+        }
+      }
+      if (current === CGROUP_ROOT) break;
+      const parent = dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+    return { totalBytes: limitedTotalBytes, availableBytes: limitedAvailableBytes };
+  }
+
+  private readCgroupMemoryMaxBytes(directory: string): number | undefined {
+    const max = this.tryReadFile(join(directory, "memory.max"))?.trim();
+    return max !== undefined && /^\d+$/.test(max) ? Number(max) : undefined;
+  }
+
+  private readCgroupAvailableBytes(directory: string, maxBytes: number): number | undefined {
+    const current = this.tryReadFile(join(directory, "memory.current"))?.trim();
+    if (current === undefined || !/^\d+$/.test(current)) return undefined;
+    const stat = this.tryReadFile(join(directory, "memory.stat"));
+    if (stat === undefined) return undefined;
+    return maxBytes - (Number(current) - reclaimableMemoryBytes(stat));
+  }
+
+  private tryReadFile(path: string): string | undefined {
+    try {
+      return this.readFileSync(path, "utf8");
+    } catch {
+      return undefined;
+    }
   }
 
   private readDarwinAvailableMemory(): number | undefined {
@@ -266,6 +328,21 @@ export class NodeResourceCollector {
     this.typeperfQueue = null;
     this.typeperfProcess = undefined;
   }
+}
+
+function reclaimableMemoryBytes(stat: string): number {
+  let total = 0;
+  for (const line of stat.split("\n")) {
+    const [key, value] = line.trim().split(/\s+/);
+    if (
+      (key === "inactive_file" || key === "active_file" || key === "slab_reclaimable")
+      && value !== undefined
+    ) {
+      const bytes = Number(value);
+      if (Number.isFinite(bytes)) total += bytes;
+    }
+  }
+  return total;
 }
 
 function parseDiskStatsRow(line: string): DiskSample | undefined {
