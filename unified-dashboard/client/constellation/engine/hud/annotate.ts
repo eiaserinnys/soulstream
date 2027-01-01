@@ -188,13 +188,33 @@ export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle
     if (x < y) a.fx += (dx < 0 ? -x : x) * weight;
     else a.fy += (dy < 0 ? -y : y) * weight;
   };
+  let width = 13, height = 13;
+  for (const tag of active) {
+    width = Math.max(width, 2 * tag.rx + 13);
+    height = Math.max(height, 2 * tag.ry + 13);
+  }
+  const grid = new Map<number, SpringTag[]>();
+  const stride = Math.ceil(hud.width / width) + 3;
+  const cell = (tag: SpringTag) => Math.floor(tag.y / height) * stride + Math.floor(tag.x / width);
   for (let k = 0; k < steps; k++) {
+    for (const bucket of grid.values()) bucket.length = 0;
+    for (const tag of active) {
+      const center = cell(tag);
+      for (let row = -1; row <= 1; row++) {
+        for (let col = -1; col <= 1; col++) {
+          const key = center + row * stride + col;
+          let bucket = grid.get(key);
+          if (!bucket) grid.set(key, bucket = []);
+          bucket.push(tag);
+        }
+      }
+    }
     for (const a of active) {
       const pull = a.i === hud.selected || a.i === hud.models.length ? 0.22 : 0.042;
       const tag = a as TagBase & { fx: number; fy: number };
       tag.fx = (a.ax - a.x) * pull;
       tag.fy = (a.ay - a.y) * pull;
-      if (a.priority < 9) for (const b of active) if (a !== b) repel(a, b, 13, b.priority >= 9 ? 0.58 : 0.25);
+      if (a.priority < 9) for (const b of grid.get(cell(a))!) if (a !== b) repel(a, b, 13, b.priority >= 9 ? 0.58 : 0.25);
       for (const o of obstacles) repel(a, o, 10, 0.63);
       if (a.priority < 9) for (const o of hud.landmarks) repel(a, o, o.i === a.i ? 18 : 13, 0.44);
     }

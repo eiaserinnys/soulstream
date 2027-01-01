@@ -865,6 +865,37 @@ function contractScanName() {
   return items;
 }
 
+function frameLoops() {
+  const allowed = new Map([
+    ['packages/soul-ui/src/components/LiquidGlassProvider.tsx', '운영 화면에서 사용하지 않는 유리 효과'],
+    ['packages/soul-ui/src/components/chat/useChatViewportRetention.ts', '시간과 프레임 수를 제한한 스크롤 복원'],
+    ['unified-dashboard/client/constellation/engine/engine.ts', '쉼과 마무리를 확인한 뒤 예약'],
+    ['unified-dashboard/client/constellation/engine/renderer.ts', '셰이더 준비가 끝나면 종료'],
+    ['unified-dashboard/client/v3/notification-open.ts', '알림 초점 맞추기 최대 60회'],
+  ]);
+  const items = [];
+  for (const dir of ['packages/soul-ui/src', 'unified-dashboard/client']) {
+    for (const file of walk(dir, ['.ts', '.tsx', '.js', '.jsx'])) {
+      if (allowed.has(file) || file.includes('.spec.')) continue;
+      const source = read(file);
+      for (const call of source.matchAll(/\brequestAnimationFrame\s*\(\s*(?:this\.)?([\w$]+)\s*,?\s*\)/g)) {
+        const name = call[1].replaceAll('$', '\\$');
+        const definition = new RegExp('\\b' + name + '\\s*(?:=\\s*)?\\([^()]*\\)\\s*(?::\\s*void\\s*)?(?:=>\\s*)?\\{', 'g');
+        const prefix = source.slice(0, call.index);
+        const start = [...prefix.matchAll(definition)].at(-1);
+        if (!start) continue;
+        let depth = 1;
+        for (const char of prefix.slice(start.index + start[0].length)) {
+          if (char === '{') depth++;
+          if (char === '}' && --depth === 0) break;
+        }
+        if (depth) items.push(file + ':' + line(source, call.index) + ' → 프레임 재예약은 useUiRest의 쉼 상태를 따르세요');
+      }
+    }
+  }
+  return items;
+}
+
 function main() {
   config = JSON.parse(readFileSync(join(root, 'scripts', 'source-guards.config.json'), 'utf8'));
   const rules = [
@@ -873,6 +904,7 @@ function main() {
     ['cross-identical', crossIdentical],
     ['cross-package-reexport', crossPackageReexport],
     ['dead-module', deadModule],
+    ['frame-loop', frameLoops],
     ['fingerprints', fingerprints],
     ['intra-identical', intraIdentical],
     ['record-copy', recordCopies],
