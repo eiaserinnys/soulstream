@@ -316,6 +316,7 @@ export class SessionStoryFoldService {
     const condensed = await condenseSessionStory({
       generator: this.deps.generator,
       narrative: generated.output.narrative,
+      append: generated.append,
       config: input.config,
       sessionId: input.sessionId,
       foldKind: input.foldKind,
@@ -393,6 +394,7 @@ export class SessionStoryFoldService {
     summaries: readonly SessionStoryTurnSummary[],
   ): Promise<{
     readonly output: SessionStoryOutput;
+    readonly append: string;
     readonly editCount: number;
     readonly skippedEdits?: Readonly<Record<string, number>>;
     readonly model: string;
@@ -425,6 +427,7 @@ export class SessionStoryFoldService {
         assertStoryWriteShape(joined, raw.append, raw.highlight);
         return {
           output: { narrative: joined, highlight: raw.highlight },
+          append: raw.append,
           editCount: raw.edits.length,
           ...(applied.skippedByReason === undefined
             ? {}

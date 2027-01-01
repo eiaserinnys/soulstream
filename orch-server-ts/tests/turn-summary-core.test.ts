@@ -462,7 +462,7 @@ describe("TurnSummaryConfigService", () => {
       storyCompletionGraceMs: 1_800_000,
       storyCompletionMinSummaries: 5,
       storyCompletionSweepIntervalMs: 60_000,
-      storyNarrativeMaxChars: 2_000,
+      storyNarrativeMaxChars: 3_000,
       storyTimeoutMs: 90_000,
       fallbackTimeoutMs: 90_000,
       storyFoldFailureCooldownMs: 900_000,

@@ -51,11 +51,11 @@ const CONFIG: TurnSummaryConfig = {
 
 const LONG_NARRATIVE = "[T1] 가나다 [T2] 라마바사아자차 [T3-T4] 카타파하가나다라마바사아자차카타파하";
 const LONG_STORY = "[T1] " + "가".repeat(400) + " [T2] " + "나".repeat(400) + " [T3] " + "다".repeat(100);
-const CONDENSED_STORY = "나".repeat(400) + " [T3] " + "다".repeat(100);
+const CONDENSED_STORY = "나".repeat(400) + " [T3]";
 
 describe("SessionStoryFoldService story condense", () => {
-  it("stores the written narrative once when it stays within 1.2 times the limit", async () => {
-    const narrative = `[T1] ${"가".repeat(31)}`;
+  it("stores the written narrative once when it stays within the limit", async () => {
+    const narrative = `[T1] ${"가".repeat(25)}`;
     const repository = fakeRepository();
     const generator = fakeGeneratorSequence([
       writeResult(narrative, "완료."),
@@ -73,13 +73,13 @@ describe("SessionStoryFoldService story condense", () => {
     expect(generator.generate).toHaveBeenCalledTimes(1);
     expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({ narrative }));
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ narrativeChars: 36, editCount: 0 }),
+      expect.objectContaining({ narrativeChars: 30, editCount: 0 }),
       "Session story fold stored",
     );
     expect(info.mock.calls[0]?.[0]).not.toHaveProperty("condensedFromChars");
   });
 
-  it("condenses once with a keep and drop prompt when the narrative exceeds 1.2 times the limit", async () => {
+  it("condenses once with a keep and drop prompt when the narrative exceeds the limit", async () => {
     const config = { ...CONFIG, storyNarrativeMaxChars: 500 };
     const repository = fakeRepository();
     const generator = fakeGeneratorSequence([
@@ -87,7 +87,7 @@ describe("SessionStoryFoldService story condense", () => {
         latencyMs: 10,
         usage: { input_tokens: 100, output_tokens: 50 },
       }),
-      condenseResult([4], [1, 2, 3], {
+      condenseResult([3], [1, 2, 4], {
         latencyMs: 7,
         usage: { input_tokens: 30, output_tokens: 20 },
       }),
@@ -126,7 +126,7 @@ describe("SessionStoryFoldService story condense", () => {
       expect.objectContaining({
         modelLatencyMs: 17,
         usage: expect.objectContaining({ input_tokens: 130, output_tokens: 70 }),
-        narrativeChars: 506,
+        narrativeChars: 405,
         condensedFromChars: 917,
         editCount: 0,
       }),
@@ -134,28 +134,62 @@ describe("SessionStoryFoldService story condense", () => {
     );
   });
 
+  it("keeps the new text and drops old pieces first when a fold with an existing narrative condenses", async () => {
+    const existingNarrative = `[T1] ${"가".repeat(320)}. [T2] ${"나".repeat(320)}. [T3].`;
+    const append = "새 일이 끝났다 [T4].";
+    const repository = fakeRepository();
+    repository.loadDigest.mockResolvedValue({
+      sessionId: "session-a",
+      narrative: existingNarrative,
+      highlight: "이전 하이라이트.",
+      narrativeThroughEventId: 0,
+      foldCount: 0,
+      version: 0,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    });
+    const generator = fakeGeneratorSequence([
+      writeResult(append, "완료."),
+      condenseResult([], [4, 1, 2, 3]),
+    ]);
+    const service = new SessionStoryFoldService({
+      repository,
+      generator,
+      configService: { read: () => ({ ...CONFIG, storyNarrativeMaxChars: 500, storyFoldMaxBatchesPerRun: 1 }) },
+      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generator.generate).toHaveBeenCalledTimes(2);
+    expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({
+      narrative: "새 일이 끝났다 [T4].",
+      highlight: "완료.",
+    }));
+  });
+
   it("drops pieces in drop order until reaching the target length and keeps a keep piece even when it is also listed in drop", () => {
     const text = "짧은말. " + "가".repeat(400) + ". " + "나".repeat(400) + ".";
 
-    const result = applyKeepDrop(text, splitStory(text), [1], [1, 2, 3], 200);
+    const result = applyKeepDrop(text, splitStory(text), [1], [1, 2, 3], 606, "");
 
     expect(result).toBe("짧은말. " + "나".repeat(400) + ".");
   });
 
   it("drops unlisted pieces after drop and drops unprotected keep pieces from the end last", () => {
     const dropFirst = [
-      "가".repeat(949),
-      "나".repeat(949),
+      "가".repeat(749),
+      "나".repeat(749),
       "다".repeat(8),
       "라".repeat(8),
       "마".repeat(98),
       "바".repeat(98),
       "사".repeat(600),
     ].join("\n");
-    expect(applyKeepDrop(dropFirst, splitStory(dropFirst), [1, 2, 3, 4], [7], 100)).toBe(
+    expect(applyKeepDrop(dropFirst, splitStory(dropFirst), [1, 2, 3, 4], [7], 1915, "")).toBe(
       [
-        "가".repeat(949),
-        "나".repeat(949),
+        "가".repeat(749),
+        "나".repeat(749),
         "다".repeat(8),
         "라".repeat(8),
         "마".repeat(98),
@@ -164,21 +198,41 @@ describe("SessionStoryFoldService story condense", () => {
     );
 
     const relaxingKeep = [
-      "가".repeat(949),
-      "나".repeat(949),
+      "가".repeat(749),
+      "나".repeat(749),
       "다".repeat(499),
       "라".repeat(499),
       "마".repeat(499),
       "바".repeat(499),
       "사".repeat(499),
     ].join("\n");
-    expect(applyKeepDrop(relaxingKeep, splitStory(relaxingKeep), [1, 2, 3, 4], [7], 100)).toBe(
+    expect(applyKeepDrop(relaxingKeep, splitStory(relaxingKeep), [1, 2, 3, 4], [7], 2199, "")).toBe(
       [
-        "가".repeat(949),
-        "나".repeat(949),
+        "가".repeat(749),
+        "나".repeat(749),
         "다".repeat(499),
       ].join("\n"),
     );
+  });
+
+  it("drops new pieces only after all droppable old pieces are gone and the text is still above the target", () => {
+    const oldNarrative = `[T1] ${"가".repeat(300)}. [T2] ${"나".repeat(200)}. [T3].`;
+    const append = `${"다".repeat(1100)} [T4].`;
+    const joined = `${oldNarrative}\n${append}`;
+
+    const result = applyKeepDrop(joined, splitStory(joined), [2], [1, 3, 4], 1500, append);
+
+    expect(result).toBe(`${"가".repeat(300)}. [T2]`);
+  });
+
+  it("treats a piece that mixes old text and the start of the new text as a new piece", () => {
+    const oldNarrative = "[T1] 옛 문장. 옛 꼬리";
+    const append = "[T2] 새 문장.";
+    const joined = `${oldNarrative}\n${append}`;
+
+    const result = applyKeepDrop(joined, splitStory(joined), [], [2, 1], 225, append);
+
+    expect(result).toBe("옛 문장. 옛 꼬리\n[T2] 새 문장.");
   });
 
   it("moves the marker to the end of the remaining piece when only the marker-bearing piece is dropped", () => {
@@ -289,7 +343,7 @@ describe("SessionStoryFoldService story condense", () => {
       .mockResolvedValueOnce(secondBatch);
     const generator = fakeGeneratorSequence([
       writeResult(LONG_STORY, "처음 하이라이트."),
-      condenseResult([4], [1, 2, 3]),
+      condenseResult([3], [1, 2, 4]),
       writeResult("[T5] 둘째 묶음.", "둘째 하이라이트."),
     ]);
     const service = new SessionStoryFoldService({

@@ -89,7 +89,7 @@ describe("SessionStoryFoldService", () => {
       const summaryCount = kind === "completed_chunk" ? 40 : 5;
       const pieceLimit = Math.min(summaryCount + 2, 20);
       expect(config.timeoutMs).toBe(90_000);
-      expect(prompt).toContain(`${CONFIG.storyInstruction}\nappend는 구절 ${pieceLimit}개 안팎까지 쓴다. 사용자의 결정, 정책, 금지는 이 수에 넣지 않는다. 넘칠 것 같으면 이미 끝난 일의 경과부터 뺀다. 글자 수는 코드가 재므로 세지 않는다.\n다 쓴 뒤, 새 턴 요약에서 달라졌는데 옛 상태로 남은 구절이 없는지, evidence에 나오지 않은 일을 함께 지우지 않았는지, 덧붙인 글에서 조건이나 주어가 빠지지 않았는지 한 번 확인한다.\n\n[기존 줄거리]`);
+      expect(prompt).toContain(`${CONFIG.storyInstruction}\nappend는 구절 ${pieceLimit}개 안팎까지 쓴다. 한 구절은 60자 안팎으로 쓰되, 결정과 금지에 붙은 조건을 빼면서까지 줄이지는 않는다. 사용자의 결정, 정책, 금지는 이 수에 넣지 않는다. 넘칠 것 같으면 이미 끝난 일의 경과부터 뺀다. 글자 수는 코드가 재므로 세지 않는다.\n다 쓴 뒤, 새 턴 요약에서 달라졌는데 옛 상태로 남은 구절이 없는지, evidence에 나오지 않은 일을 함께 지우지 않았는지, 덧붙인 글에서 조건이나 주어가 빠지지 않았는지 한 번 확인한다.\n\n[기존 줄거리]`);
       expect(info).toHaveBeenCalledWith(expect.objectContaining({
         foldKind: kind, summaryCount: kind === "completed_chunk" ? 40 : 5,
         promptChars: Array.from(prompt).length, timeoutMs: 90_000,

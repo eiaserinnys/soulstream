@@ -3,8 +3,8 @@ const MARKER_RUN = new RegExp(`${MARKER}(?:[.;,\\s]*${MARKER})*[.;,\\s]*`, "g");
 const SPLIT_OVER = 300;
 const OPENING_BRACKETS = "([「『（";
 const CLOSING_BRACKETS = ")]」』）";
-const PROTECT_CHARS = 1_900;
-const TARGET_MARGIN_CHARS = 700;
+const PROTECT_CHARS = 1_500;
+const TARGET_BELOW_LIMIT_CHARS = 200;
 
 export type StoryPiece = {
   readonly no: number;
@@ -143,6 +143,7 @@ export function applyKeepDrop(
   keep: readonly unknown[],
   drop: readonly unknown[],
   narrativeMaxChars: number,
+  append: string,
 ): string | null {
   const total = parts.pieces.length;
   const clean = (list: readonly unknown[]): number[] => {
@@ -184,8 +185,27 @@ export function applyKeepDrop(
     }
   }
   const unprotected = keepList.filter((no) => !protectedNos.includes(no));
-  const target = Math.max(narrativeMaxChars, protectedChars + TARGET_MARGIN_CHARS);
-  const order = [...dropList, ...missing, ...[...unprotected].reverse()];
+  const newStart = joined.length - normalizeStoryText(append).length;
+  const newNos = new Set<number>();
+  let pieceEnd = 0;
+  for (const piece of parts.pieces) {
+    pieceEnd += piece.text.length;
+    if (pieceEnd > newStart) newNos.add(piece.no);
+  }
+  const old = (list: readonly number[]): number[] =>
+    list.filter((no) => !newNos.has(no));
+  const fresh = (list: readonly number[]): number[] =>
+    list.filter((no) => newNos.has(no));
+  const back = [...unprotected].reverse();
+  const order = [
+    ...old(dropList),
+    ...old(missing),
+    ...old(back),
+    ...fresh(dropList),
+    ...fresh(missing),
+    ...fresh(back),
+  ];
+  const target = narrativeMaxChars - TARGET_BELOW_LIMIT_CHARS;
   const dropped = new Set<number>();
   let result = joined;
   for (const no of order) {
