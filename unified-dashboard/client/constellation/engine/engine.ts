@@ -123,7 +123,7 @@ export class ConstellationEngine {
         performance.mark("constellation-ready");
         this.options.onStatus?.({ phase: "ready" });
         this.last = 0;
-        this.schedule();
+        this.invalidate();
       }, (error) => this.fail(error instanceof Error ? error.message : String(error)));
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error));
@@ -185,10 +185,15 @@ export class ConstellationEngine {
     this.slots.update(snapshot.systems, this.time);
     const previousByCard = new Map((previous ?? []).map((system) => [system.cardId, system]));
     const previousModels = new Map(this.models.map((model) => [model.system.cardId, model]));
-    this.models = snapshot.systems.map((system) => {
+    this.models = snapshot.systems.map((system, index) => {
       const model = previousModels.get(system.cardId);
       const before = previousByCard.get(system.cardId);
       if (model && before && sameStructure(before, system)) {
+        if (previous?.[index]?.cardId !== system.cardId ||
+            before.title !== system.title || !!before.owner !== !!system.owner ||
+            system.sessions.some((session, i) => session.status !== before.sessions[i]!.status)) {
+          sceneChanged = true;
+        }
         for (const node of model.flat) node.session = system.sessions[node.index]!;
         model.system = system;
         return model;

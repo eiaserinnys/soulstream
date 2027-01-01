@@ -230,6 +230,32 @@ describe("ConstellationEngine 담당 세션 선택", () => {
 });
 
 describe("ConstellationEngine 정지", () => {
+  it.each(["세션 상태", "카드 순서", "최근 글과 시각", "렌더러 재준비"])("쉬는 중 %s 변경을 반영한다", (change) => {
+    const { engine } = create();
+    const a = system();
+    const b = { ...system(), cardId: "card-b", no: 8, sessions: [] };
+    engine.update({ systems: [a, b], reconnect: true });
+    engine.setResting(true);
+    step(200);
+    expect(frames).toHaveLength(0);
+    const draws = renderer.draws;
+    if (change === "렌더러 재준비") engine.retry();
+    else if (change === "카드 순서") engine.update({ systems: [b, a] });
+    else {
+      const sessions = [...a.sessions];
+      const patch = change === "세션 상태"
+        ? { status: "running" as const }
+        : { message: "새 글", updatedAt: "2026-12-13T12:01:00Z" };
+      sessions[0] = { ...sessions[0]!, ...patch };
+      engine.update({ systems: [{ ...a, sessions }, b] });
+    }
+    step(200);
+    engine.dispose();
+    if (change === "최근 글과 시각") expect(renderer.draws).toBe(draws);
+    else expect(renderer.draws).toBeGreaterThan(draws);
+    expect(frames).toHaveLength(0);
+  });
+
   it("쉬는 동안 상태 연출만 마치고 복귀할 때 시각과 일시정지를 보존한다", () => {
     const { engine } = create();
     engine.update({ systems: [system()], reconnect: true });
