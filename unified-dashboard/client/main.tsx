@@ -13,13 +13,14 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import { PreferenceLanguageGate } from "./components/PreferenceLanguageGate";
-import { ToastProvider } from "@seosoyoung/soul-ui";
+import { startUiRest, ToastProvider } from "@seosoyoung/soul-ui";
 import { AuthProvider } from "@seosoyoung/soul-ui/providers";
 import { AuthGate } from "@seosoyoung/soul-ui/components/auth";
 import { registerDashboardServiceWorker } from "./pwa/register-dashboard-service-worker";
 import { UiEventsRuntime } from "./lib/UiEventsRuntime";
 import {ConnectionBoundary} from "./connection/ConnectionBoundary";
 
+startUiRest();
 void registerDashboardServiceWorker();
 
 setI18n(i18n);

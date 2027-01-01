@@ -72,6 +72,7 @@ export class ConstellationEngine {
   private event: SceneEvent | null = null;
   private eventCardId: string | null = null;
   private reduced = false;
+  private resting = false;
   private paused = false;
   private failed = false;
   private time = 0;
@@ -101,7 +102,7 @@ export class ConstellationEngine {
     });
     this.bindInput();
     this.resizeObserver = new ResizeObserver(() => {
-      this.dirty = true;
+      this.invalidate();
     });
     this.resizeObserver.observe(this.canvas);
     options.onStatus?.({ phase: "loading" });
@@ -122,7 +123,7 @@ export class ConstellationEngine {
         performance.mark("constellation-ready");
         this.options.onStatus?.({ phase: "ready" });
         this.last = 0;
-        this.raf = requestAnimationFrame(this.tick);
+        this.invalidate();
       }, (error) => this.fail(error instanceof Error ? error.message : String(error)));
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error));
@@ -131,7 +132,7 @@ export class ConstellationEngine {
 
   private fail(message: string): void {
     this.failed = true;
-    cancelAnimationFrame(this.raf);
+    this.stopLoop();
     this.options.onStatus?.({ phase: "failed", message });
     this.failure.show();
   }
@@ -184,10 +185,15 @@ export class ConstellationEngine {
     this.slots.update(snapshot.systems, this.time);
     const previousByCard = new Map((previous ?? []).map((system) => [system.cardId, system]));
     const previousModels = new Map(this.models.map((model) => [model.system.cardId, model]));
-    this.models = snapshot.systems.map((system) => {
+    this.models = snapshot.systems.map((system, index) => {
       const model = previousModels.get(system.cardId);
       const before = previousByCard.get(system.cardId);
       if (model && before && sameStructure(before, system)) {
+        if (previous?.[index]?.cardId !== system.cardId ||
+            before.title !== system.title || !!before.owner !== !!system.owner ||
+            system.sessions.some((session, i) => session.status !== before.sessions[i]!.status)) {
+          sceneChanged = true;
+        }
         for (const node of model.flat) node.session = system.sessions[node.index]!;
         model.system = system;
         return model;
@@ -223,7 +229,7 @@ export class ConstellationEngine {
       this.eventCardId = transition.cardId;
       break;
     }
-    this.dirty = sceneChanged || this.dirty;
+    if (sceneChanged) this.invalidate();
   }
 
   select(cardId: string | null, sessionId: string | null = null, pas = false): void {
@@ -258,7 +264,7 @@ export class ConstellationEngine {
       this.hud.planet = node.index;
       this.hud.lockStart = performance.now();
     }
-    this.dirty = true;
+    this.invalidate();
     if (notify) {
       const model = this.models[this.selected];
       this.options.onSelect?.({
@@ -278,7 +284,7 @@ export class ConstellationEngine {
     const index = id === null ? -1 : this.models.findIndex(model => model.system.cardId === id);
     this.highlight(index);
     this.hud.hotMoon = -1;
-    this.dirty = true;
+    this.invalidate();
   }
 
   private hotLabel?: HTMLElement;
@@ -299,7 +305,7 @@ export class ConstellationEngine {
     this.hud.hotMoon = node ? node.index : -1;
     if (x !== undefined && y !== undefined) this.hoverAt = { x, y };
     const key = `${card}|${sessionId}`;
-    if (key !== this.hoverKey) this.dirty = true;
+    if (key !== this.hoverKey) this.invalidate();
     this.hoverKey = key;
     this.options.onHover?.({
       cardId: model?.system.cardId ?? null,
@@ -312,19 +318,19 @@ export class ConstellationEngine {
 
   zoomBy(factor: number): void {
     this.camera.magnify(factor, this.reduced);
-    this.dirty = true;
+    this.invalidate();
   }
 
   resetView(): void {
     this.selectIndex(-1, null, true);
     this.camera.pas = false;
     this.camera.fly(true);
-    this.dirty = true;
+    this.invalidate();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    this.dirty = true;
+    this.invalidate();
   }
 
   setText(text: HudText, failure?: FailureText): void {
@@ -334,16 +340,36 @@ export class ConstellationEngine {
     this.hud.text.events = text.events;
     if (failure) this.failure.setText(failure);
     this.hud.setModels(this.models, this.models.map((model) => model.system.state));
-    this.dirty = true;
+    this.invalidate();
+  }
+
+  setResting(resting: boolean): void {
+    if (resting === this.resting) return;
+    this.resting = resting;
+    this.last = 0;
+    this.invalidate();
+  }
+
+  private stopLoop(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.last = 0;
+  }
+
+  private schedule(): void {
+    if (!this.raf && this.renderer && !this.failed && !this.disposed && !document.hidden) {
+      this.raf = requestAnimationFrame(this.tick);
+    }
   }
 
   invalidate(): void {
     this.dirty = true;
+    this.schedule();
   }
 
   dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.raf);
+    this.stopLoop();
     this.abort.abort();
     this.resizeObserver?.disconnect();
     this.releaseRenderer();
@@ -371,7 +397,7 @@ export class ConstellationEngine {
       select: (i, j) => this.selectIndex(i, this.sessionIdAt(i, j), true),
       clear: () => {
         if (this.options.onEmptyClick?.()) {
-          this.dirty = true;
+          this.invalidate();
           return;
         }
         this.selectIndex(-1, null, true);
@@ -379,17 +405,9 @@ export class ConstellationEngine {
       onEmptyClick: this.options.onEmptyClick,
       hasSelection: () => this.selected >= 0,
       zoomBy: (factor) => this.zoomBy(factor),
-      invalidate: () => {
-        this.dirty = true;
-      },
-      pauseLoop: () => {
-        cancelAnimationFrame(this.raf);
-        this.last = 0;
-      },
-      restart: () => {
-        this.dirty = true;
-        this.raf = requestAnimationFrame(this.tick);
-      },
+      invalidate: () => this.invalidate(),
+      pauseLoop: () => this.stopLoop(),
+      restart: () => this.invalidate(),
       isBlocked: this.options.isBlocked,
       escape: this.options.escape,
     });
@@ -440,17 +458,18 @@ export class ConstellationEngine {
     }
     this.event = null;
     this.eventCardId = null;
-    this.dirty = true;
+    this.invalidate();
   }
 
   private tick = (now: number): void => {
+    this.raf = 0;
     if (this.failed || this.disposed) return;
     if (document.hidden) return;
     const renderer = this.renderer;
     if (!renderer) return;
     if (this.fence) {
       if (renderer.gl.clientWaitSync(this.fence, 0, 0) === renderer.gl.TIMEOUT_EXPIRED) {
-        this.raf = requestAnimationFrame(this.tick);
+        this.schedule();
         return;
       }
       renderer.gl.deleteSync(this.fence);
@@ -458,11 +477,13 @@ export class ConstellationEngine {
     }
     const dt = this.last ? (now - this.last) * 0.001 : 0;
     this.last = now;
-    if (!this.paused) this.time += dt;
+    const frozen = this.paused || this.resting;
+    if (!frozen) this.time += dt;
     this.advance(now);
     const moving = this.camera.applyInertia(dt);
+    const tweening = this.resting && this.hud.clock.active;
     this.hud.pulse(now);
-    const busy = !this.paused || this.event || this.dirty || this.camera.busy() || moving || this.hud.clock.active || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
+    const busy = !frozen || this.event || this.dirty || this.camera.busy() || moving || tweening || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
     if (busy) {
       this.dirty = false;
       renderer.resize(this.canvas.clientWidth, this.canvas.clientHeight);
@@ -489,7 +510,7 @@ export class ConstellationEngine {
       renderer.draw(this.frame!);
       this.hud.annotate(this.obstacles());
       this.camera.protectRoutes = this.hud.protectRoutes;
-      this.settling = this.paused ? 30 : 0;
+      this.settling = frozen ? 30 : 0;
       this.fence = renderer.gl.fenceSync(renderer.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       renderer.gl.flush();
       const basisZ = this.hud.basis[2]!;
@@ -498,7 +519,8 @@ export class ConstellationEngine {
       this.settling--;
       this.hud.annotate(this.obstacles());
     }
-    this.raf = requestAnimationFrame(this.tick);
+    if (!this.resting || busy || this.settling > 0) this.schedule();
+    else this.last = 0;
   };
 
   private updateFrame(now: number): void {

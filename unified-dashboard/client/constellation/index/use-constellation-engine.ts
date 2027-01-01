@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
+import { subscribeUiRest } from "@seosoyoung/soul-ui/hooks/useUiRest";
 import { ConstellationEngine, type HudText, type SpotlightTarget, type SystemSnapshot } from "../engine";
 import { buildSystems, snapshotFor } from "./adapter";
 import type { ObstacleRegistry } from "./constellation-obstacles";
@@ -123,10 +124,12 @@ export function useConstellationEngine({
       escape: () => latest.current.escape(),
     });
     engineRef.current = engine;
+    const unsubscribe = subscribeUiRest(value => engine.setResting(value));
     const stopObserving = obstacles.onResize(() => engine.invalidate());
     return () => {
       stopObserving();
       engineRef.current = null;
+      unsubscribe();
       engine.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

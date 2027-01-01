@@ -25,3 +25,4 @@ export { useReadPositionSync } from "./useReadPositionSync";
 export { useNotification, readNotificationDevice, writeNotificationDevice } from "./useNotification";
 export { useAtomPublicUrl, parseAtomPublicUrl, useSystemTimezone } from "./useAtomPublicUrl";
 export { mergeSessionSummarySnapshot } from "./session-snapshot-helpers";
+export { startUiRest, subscribeUiRest, useUiRest } from "./useUiRest";

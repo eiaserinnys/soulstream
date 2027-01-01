@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const renderer = vi.hoisted(() => ({ defer: false, flight: false, draws: 0, instances: [] as unknown[] }));
+const renderer = vi.hoisted(() => ({ time: 0, defer: false, flight: false, draws: 0, instances: [] as unknown[] }));
 
 vi.mock("./renderer", () => ({
   ConstellationRenderer: class {
@@ -22,7 +22,7 @@ vi.mock("./renderer", () => ({
     }
     resize() {}
     prepare(ready: () => void) { if (renderer.defer) requestAnimationFrame(ready); else ready(); }
-    draw(frame: { selected: number; warpSpeed: number }) { renderer.flight ||= frame.selected === 0 && frame.warpSpeed > 0; }
+    draw(frame: { time: number; selected: number; warpSpeed: number }) { renderer.time = frame.time; renderer.flight ||= frame.selected === 0 && frame.warpSpeed > 0; }
     dispose() {}
   },
 }));
@@ -230,6 +230,68 @@ describe("ConstellationEngine 담당 세션 선택", () => {
 });
 
 describe("ConstellationEngine 정지", () => {
+  it.each(["세션 상태", "카드 순서", "최근 글과 시각", "렌더러 재준비"])("쉬는 중 %s 변경을 반영한다", (change) => {
+    const { engine } = create();
+    const a = system();
+    const b = { ...system(), cardId: "card-b", no: 8, sessions: [] };
+    engine.update({ systems: [a, b], reconnect: true });
+    engine.setResting(true);
+    step(200);
+    expect(frames).toHaveLength(0);
+    const draws = renderer.draws;
+    if (change === "렌더러 재준비") engine.retry();
+    else if (change === "카드 순서") engine.update({ systems: [b, a] });
+    else {
+      const sessions = [...a.sessions];
+      const patch = change === "세션 상태"
+        ? { status: "running" as const }
+        : { message: "새 글", updatedAt: "2026-12-13T12:01:00Z" };
+      sessions[0] = { ...sessions[0]!, ...patch };
+      engine.update({ systems: [{ ...a, sessions }, b] });
+    }
+    step(200);
+    engine.dispose();
+    if (change === "최근 글과 시각") expect(renderer.draws).toBe(draws);
+    else expect(renderer.draws).toBeGreaterThan(draws);
+    expect(frames).toHaveLength(0);
+  });
+
+  it("쉬는 동안 상태 연출만 마치고 복귀할 때 시각과 일시정지를 보존한다", () => {
+    const { engine } = create();
+    engine.update({ systems: [system()], reconnect: true });
+    step(3);
+    const time = renderer.time;
+    engine.setResting(true);
+    step(200);
+    expect(frames).toHaveLength(0);
+    const draws = renderer.draws;
+    step(4000);
+    expect(renderer.draws).toBe(draws);
+    engine.update({ systems: [{ ...system(), state: "block" }] });
+    step(400);
+    expect(renderer.draws).toBeGreaterThan(draws + 1);
+    expect(frames).toHaveLength(0);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    engine.setResting(false);
+    expect(frames).toHaveLength(1);
+    step();
+    expect(renderer.time).toBe(time);
+    step();
+    expect(renderer.time).toBeGreaterThan(time);
+    engine.setPaused(true);
+    engine.setResting(true);
+    step(200);
+    engine.setResting(false);
+    step(200);
+    const paused = renderer.draws;
+    step(10);
+    expect(renderer.draws).toBe(paused);
+    engine.dispose();
+  });
+
   it("카드를 고른 뒤 정지하면 제출이 멈추고, 정지한 채 끌면 다시 그린다", () => {
     const { engine, canvas, hud } = create();
     engine.update({ systems: [system()], reconnect: true });

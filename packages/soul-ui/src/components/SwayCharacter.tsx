@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useUiRest } from "../hooks/useUiRest";
+
 export type SwayCharacterProps = {
   width: number;
   height: number;
@@ -41,6 +43,7 @@ export function SwayCharacter({
     return () => query.removeEventListener("change", update);
   }, []);
 
+  const resting = useUiRest();
   const motionAllowed = motionEnabled && !reducedMotion;
   const postState = useCallback(() => {
     const frameWindow = frameRef.current?.contentWindow;
@@ -49,9 +52,9 @@ export function SwayCharacter({
       type: "sway-character:state",
       shown,
       motionEnabled: motionAllowed,
-      active,
+      active: active && !resting,
     }, window.location.origin);
-  }, [active, motionAllowed, shown]);
+  }, [active, resting, motionAllowed, shown]);
 
   useEffect(() => {
     postState();
