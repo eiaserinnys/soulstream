@@ -976,11 +976,18 @@ describe("TaskExecutor persistent decision wiring", () => {
     { label: "rollover request fails", persistent: true, outcome: "request_failure" },
     { label: "runtime follow-up leaves rollover pending", persistent: true, outcome: "pending" },
     { label: "ordinary session", persistent: false, outcome: "ordinary" },
-  ])("settles a Codex writer lock delivery: $label", async ({ persistent, outcome }) => {
+    { label: "missing conversation", persistent: true, outcome: "success", agy: true },
+    { label: "missing again", persistent: true, outcome: "retry_lock", agy: true },
+    { label: "ordinary missing conversation", persistent: false, outcome: "ordinary", agy: true },
+  ])("settles a failed delivery: $label", async ({ persistent, outcome, agy }) => {
+    const backendId = agy ? "antigravity" : "codex";
+    const message = agy ? 'conversation "native-old" not found'
+      : "Another Codex process or app currently has this thread open and holds its writer lock.";
     const task = makeTask();
     task.persistent = persistent;
-    task.modelPreset = "codex-6.1-quebec";
-    task.modelPresetBackend = "codex";
+    task.modelPreset = agy ? "gemini-4-argon" : "codex-6.1-quebec";
+    task.modelPresetBackend = backendId;
+    if (agy) task.metadata = [{ type: "antigravity_default_conversation", value: task.codexThreadId }];
     const input: InterventionMessage = {
       text: "original input",
       user: "Alice",
@@ -994,34 +1001,36 @@ describe("TaskExecutor persistent decision wiring", () => {
     const runtime = makeRuntime(task, []);
     const rollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
     if (outcome === "request_failure") rollover.mockRejectedValueOnce(new Error("metadata unavailable"));
-    const locked = async function* () {
+    const fail = async function* () {
       yield {
-        type: "error", fatal: true, error_code: "codex_active_writer",
-        message: "Another Codex process or app currently has this thread open and holds its writer lock.",
+        type: "error", fatal: true, message,
+        error_code: agy ? "antigravity_conversation_missing" : "codex_active_writer",
       } as SSEEventPayload;
-      throw new Error("Another Codex process or app currently has this thread open and holds its writer lock.");
+      throw new Error(message);
     };
-    const execute = vi.fn<EnginePort["execute"]>(locked);
+    const execute = vi.fn<EnginePort["execute"]>(fail);
     if (outcome === "success") {
-      execute.mockImplementationOnce(locked).mockImplementationOnce(async function* () {
+      execute.mockImplementationOnce(fail).mockImplementationOnce(async function* () {
         yield { type: "session", session_id: "native-new" } as SSEEventPayload;
         yield { type: "assistant_message", content: "replayed", timestamp: 1 } as SSEEventPayload;
         yield firstCallComplete(1_000, 0);
       });
     }
-    const replayExecutor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
+    const replayExecutor = taskExecutor(task, runtime, () => makeCodexEngine(execute, { backendId }),
       makeContextBuilder(), { setModelSelection: vi.fn(async () => undefined) }, undefined, delivery);
     const resume = vi.fn(async (resuming: Task) => {
       expect(resuming.interventionQueue).toEqual([input]);
       expect(delivery.recordAdmissionFailure).not.toHaveBeenCalled();
       await runTurn(replayExecutor, resuming);
     });
-    const executor = taskExecutor(task, runtime, () => makeCodexEngine(execute),
+    const executor = taskExecutor(task, runtime, () => makeCodexEngine(execute, { backendId }),
       undefined, undefined, resume, delivery);
     await runTurn(executor, task);
 
     await resume.mock.results[0]?.value;
     expect(rollover).toHaveBeenCalledTimes(persistent ? 1 : 0);
+    if (agy && persistent) expect(rollover).toHaveBeenCalledWith(task.agentSessionId,
+      expect.objectContaining({ reason: "auto:antigravity_conversation_missing" }));
     expect(task.interventionQueue).toEqual([]);
 
     const replayed = outcome === "success" || outcome === "retry_lock" || outcome === "pending";
@@ -1048,7 +1057,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       expect(delivery.recordAdmissionFailure).not.toHaveBeenCalled();
     } else {
       expect(task.status).toBe("error");
-      expect(task.error).toContain("holds its writer lock");
+      expect(task.error).toContain(message);
       expect(delivery.recordConsumed).not.toHaveBeenCalled();
       expect(delivery.recordAdmissionFailure).toHaveBeenCalledExactlyOnceWith(input, expect.any(String));
     }
