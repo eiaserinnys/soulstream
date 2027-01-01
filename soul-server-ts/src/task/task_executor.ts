@@ -83,7 +83,7 @@ import type { CompletionNotifier } from "./completion_notifier.js";
 import { TaskExecutorFinalizer } from "./task_executor_finalizer.js";
 import { TaskEngineFailureRecovery } from "./task_engine_failure_recovery.js";
 import { TaskEngineEventPublisher } from "./task_engine_event_publisher.js";
-import { prepareAntigravityResume } from "./antigravity_default_conversation.js";
+import { ANTIGRAVITY_MISSING_REASON, prepareAntigravityResume, queueAntigravityRollover } from "./antigravity_default_conversation.js";
 import type { TransientEventLogAggregator } from "./transient_event_log_aggregator.js";
 import { TaskEngineTurnRunner } from "./task_engine_turn_runner.js";
 import { TaskInitialMessagePublisher } from "./task_initial_message_publisher.js";
@@ -929,22 +929,27 @@ export class TaskExecutor {
     }
   }
 
-  private async recoverPersistentTurn(
+  private async recoverFailedTurn(
     task: Task,
     reason: string,
     inputs: readonly InterventionMessage[],
   ): Promise<void> {
-    const runtime = this.options.persistentDecisionRuntime;
-    if (!runtime || task.status !== "error" || task.terminalEventId === undefined) return;
+    if (task.status !== "error" || task.terminalEventId === undefined) return;
 
     try {
-      await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
-        reasoningEffort: task.reasoningEffort,
-        reason,
-      });
+      if (task.persistent === true) {
+        const runtime = this.options.persistentDecisionRuntime;
+        if (!runtime) return;
+        await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
+          reasoningEffort: task.reasoningEffort,
+          reason,
+        });
+      } else {
+        queueAntigravityRollover(task, reason);
+      }
       task.interventionQueue.unshift(...inputs);
     } catch (error) {
-      this.warnTask(task, error, "Persistent turn rollover request failed");
+      this.warnTask(task, error, "Turn rollover request failed");
     }
   }
 
@@ -2480,16 +2485,17 @@ export class TaskExecutor {
           }
           const code = terminalEvent?.type === "error" && "error_code" in terminalEvent
             ? terminalEvent.error_code : undefined;
-          const rolloverReason = (runner.engine.backendId === "codex" && code === "codex_active_writer")
-            || (runner.engine.backendId === "antigravity" && code === "antigravity_conversation_missing")
-            ? `auto:${code}` : undefined;
+          const rolloverReason = runner.engine.backendId === "codex" && code === "codex_active_writer"
+            ? "auto:codex_active_writer"
+            : runner.engine.backendId === "antigravity" && code === "antigravity_conversation_missing"
+              ? ANTIGRAVITY_MISSING_REASON : undefined;
           const disposition = await this.engineFailureRecovery.recoverFromExecuteFailure(
             task,
             err,
             currentTurnInterventions,
             { allowAcceptedSuccessor: !rolloverReason },
           );
-          if (rolloverReason && task.persistent === true
+          if (rolloverReason && (task.persistent === true || rolloverReason === ANTIGRAVITY_MISSING_REASON)
             && task.activeGenerationRollover?.reason !== rolloverReason
             && task.persistentGeneration?.pending?.reason !== rolloverReason
             && task.status === "error") {
@@ -3311,14 +3317,14 @@ export class TaskExecutor {
   ): Promise<void> {
     // 일반 세션의 다음 모델 pending은 terminal 저장보다 먼저 내구 기록되어야
     // 재개 뒤 첫 실행이 새 세대로 시작한다. 저장에 실패하면 기존 종료로 둔다.
-    const fallbackPrepared = await this.prepareSessionModelFallback(task);
     const replay = this.generationReplay.get(task);
+    const fallbackPrepared = !replay && await this.prepareSessionModelFallback(task);
     this.generationReplay.delete(task);
     await this.executorFinalizer.finalize(
       task,
       replay
         ? async () => {
-            await this.recoverPersistentTurn(task, replay.reason, replay.inputs);
+            await this.recoverFailedTurn(task, replay.reason, replay.inputs);
             await settleEndedTurnDeliveries?.();
           }
         : settleEndedTurnDeliveries,

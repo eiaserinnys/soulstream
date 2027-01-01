@@ -978,7 +978,8 @@ describe("TaskExecutor persistent decision wiring", () => {
     { label: "ordinary session", persistent: false, outcome: "ordinary" },
     { label: "missing conversation", persistent: true, outcome: "success", agy: true },
     { label: "missing again", persistent: true, outcome: "retry_lock", agy: true },
-    { label: "ordinary missing conversation", persistent: false, outcome: "ordinary", agy: true },
+    { label: "ordinary missing conversation", persistent: false, outcome: "success", agy: true },
+    { label: "ordinary missing again", persistent: false, outcome: "retry_lock", agy: true },
   ])("settles a failed delivery: $label", async ({ persistent, outcome, agy }) => {
     const backendId = agy ? "antigravity" : "codex";
     const message = agy ? 'conversation "native-old" not found'
