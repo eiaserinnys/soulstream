@@ -18,28 +18,20 @@ import type {
 } from "./turn_summarizer.js";
 import { errorCodeOf, errorMessageOf } from "./error_chain.js";
 import {
+  assertStoryWriteShape,
   buildSessionStoryPrompt,
   markerOrderStats,
   observeOutputShape,
   parseSessionStoryOutput,
+  STORY_OUTPUT_SCHEMA,
   type SessionStoryOutput,
 } from "./session_story_output.js";
 import { condenseSessionStory } from "./session_story_condense.js";
+import {
+  applyStoryEdits,
+  joinStoryNarrative,
+} from "./session_story_edits.js";
 export { markerOrderStats } from "./session_story_output.js";
-
-const STORY_OUTPUT_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["narrative", "highlight"],
-  properties: {
-    narrative: {
-      type: "string",
-      pattern: "\\[T\\d+(?:-T\\d+)?\\]",
-    },
-    highlight: { type: "string" },
-  },
-} as const;
-
 
 type FoldKind = "batch" | "completed_chunk" | "completed";
 type FoldContext = {
@@ -300,7 +292,6 @@ export class SessionStoryFoldService {
     input.context.summaryCount = input.summaries.length;
     const prompt = buildSessionStoryPrompt(
       input.config.storyInstruction,
-      input.config.storyNarrativeMaxChars,
       input.narrative,
       input.summaries,
     );
@@ -315,6 +306,8 @@ export class SessionStoryFoldService {
       input.config,
       input.sessionId,
       input.context,
+      input.narrative,
+      input.summaries,
     );
     if (generated === null) {
       this.setFailureCooldown(input.sessionId, input.config);
@@ -322,7 +315,7 @@ export class SessionStoryFoldService {
     }
     const condensed = await condenseSessionStory({
       generator: this.deps.generator,
-      output: generated.output,
+      narrative: generated.output.narrative,
       config: input.config,
       sessionId: input.sessionId,
       foldKind: input.foldKind,
@@ -369,6 +362,10 @@ export class SessionStoryFoldService {
         latencyMs: Math.max(0, this.nowMs() - input.startedAt),
         modelLatencyMs: generated.latencyMs + condensed.latencyMs,
         attempts: generated.attempts,
+        editCount: generated.editCount,
+        ...(generated.skippedEdits === undefined
+          ? {}
+          : { skippedEdits: generated.skippedEdits }),
         usage,
         inputTokens: usage?.input_tokens,
         outputTokens: usage?.output_tokens,
@@ -392,8 +389,12 @@ export class SessionStoryFoldService {
     config: TurnSummaryConfig,
     sessionId: string,
     context: FoldContext,
+    narrative: string | null,
+    summaries: readonly SessionStoryTurnSummary[],
   ): Promise<{
     readonly output: SessionStoryOutput;
+    readonly editCount: number;
+    readonly skippedEdits?: Readonly<Record<string, number>>;
     readonly model: string;
     readonly latencyMs: number;
     readonly attempts: number;
@@ -411,9 +412,23 @@ export class SessionStoryFoldService {
         });
         modelLatencyMs += result.latencyMs;
         usage = sumUsage(usage, result.usage);
-        const output = parseSessionStoryOutput(result.content);
+        const raw = parseSessionStoryOutput(result.content);
+        const turnsBlock = summaries
+          .map((summary) => `[T${summary.turnNumber}] ${summary.content}`)
+          .join("\n");
+        const applied = applyStoryEdits(
+          (narrative ?? "").trim(),
+          raw.edits,
+          turnsBlock,
+        );
+        const joined = joinStoryNarrative(applied.text, raw.append);
+        assertStoryWriteShape(joined, raw.append, raw.highlight);
         return {
-          output,
+          output: { narrative: joined, highlight: raw.highlight },
+          editCount: raw.edits.length,
+          ...(applied.skippedByReason === undefined
+            ? {}
+            : { skippedEdits: applied.skippedByReason }),
           model: result.model,
           latencyMs: modelLatencyMs,
           attempts: attempt,

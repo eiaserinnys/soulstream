@@ -4,6 +4,11 @@ import {
   SessionStoryFoldService,
   type SessionStoryGenerator,
 } from "../src/turn-summary/session_story_fold_service.js";
+import {
+  applyKeepDrop,
+  rebuildStory,
+  splitStory,
+} from "../src/turn-summary/session_story_pieces.js";
 import type { SessionStoryTurnSummary } from "@soulstream/mcp-contract";
 import type {
   SessionStoryRepositoryPort,
@@ -45,13 +50,15 @@ const CONFIG: TurnSummaryConfig = {
 };
 
 const LONG_NARRATIVE = "[T1] 가나다 [T2] 라마바사아자차 [T3-T4] 카타파하가나다라마바사아자차카타파하";
+const LONG_STORY = "[T1] " + "가".repeat(400) + " [T2] " + "나".repeat(400) + " [T3] " + "다".repeat(100);
+const CONDENSED_STORY = "나".repeat(400) + " [T3] " + "다".repeat(100);
 
 describe("SessionStoryFoldService story condense", () => {
   it("stores the written narrative once when it stays within 1.2 times the limit", async () => {
     const narrative = `[T1] ${"가".repeat(31)}`;
     const repository = fakeRepository();
     const generator = fakeGeneratorSequence([
-      result({ narrative, highlight: "완료." }),
+      writeResult(narrative, "완료."),
     ]);
     const info = vi.fn();
     const service = new SessionStoryFoldService({
@@ -66,24 +73,21 @@ describe("SessionStoryFoldService story condense", () => {
     expect(generator.generate).toHaveBeenCalledTimes(1);
     expect(repository.storeDigest).toHaveBeenCalledWith(expect.objectContaining({ narrative }));
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ narrativeChars: 36 }),
+      expect.objectContaining({ narrativeChars: 36, editCount: 0 }),
       "Session story fold stored",
     );
     expect(info.mock.calls[0]?.[0]).not.toHaveProperty("condensedFromChars");
   });
 
-  it("condenses once when the narrative exceeds 1.2 times the limit", async () => {
-    const condensed = "[T1-T2] 줄인 글.";
+  it("condenses once with a keep and drop prompt when the narrative exceeds 1.2 times the limit", async () => {
+    const config = { ...CONFIG, storyNarrativeMaxChars: 500 };
     const repository = fakeRepository();
     const generator = fakeGeneratorSequence([
-      result({
-        narrative: LONG_NARRATIVE,
-        highlight: "처음 하이라이트.",
+      writeResult(LONG_STORY, "처음 하이라이트.", {
         latencyMs: 10,
         usage: { input_tokens: 100, output_tokens: 50 },
       }),
-      result({
-        content: JSON.stringify({ narrative: condensed }),
+      condenseResult([4], [1, 2, 3], {
         latencyMs: 7,
         usage: { input_tokens: 30, output_tokens: 20 },
       }),
@@ -92,7 +96,7 @@ describe("SessionStoryFoldService story condense", () => {
     const service = new SessionStoryFoldService({
       repository,
       generator,
-      configService: { read: () => CONFIG },
+      configService: { read: () => config },
       logger: { debug: vi.fn(), info, warn: vi.fn() },
     });
 
@@ -101,29 +105,170 @@ describe("SessionStoryFoldService story condense", () => {
     expect(generator.generate).toHaveBeenCalledTimes(2);
     const condensePrompt = generator.generate.mock.calls[1]?.[0] as string;
     expect(condensePrompt).toContain(
-      "아래 줄거리는 공백 포함 48자로 30자보다 18자 길다. 18자쯤 덜어내 30자 안팎으로 다시 쓴다.",
+      `[조각]\n1. [T1]\n2. ${"가".repeat(400)} [T2]\n3. ${"나".repeat(400)} [T3]\n4. ${"다".repeat(100)}`,
     );
-    expect(condensePrompt).toContain(
-      "[덩어리별 글자 수]\n[T1] 4자\n[T2] 8자\n[T3-T4] 15자\n표시 없는 끝부분 18자\n",
-    );
-    expect(condensePrompt).toContain(`[줄거리]\n${LONG_NARRATIVE}`);
     expect(generator.generate.mock.calls[1]?.[1]).toMatchObject({
-      timeoutMs: CONFIG.storyTimeoutMs,
-      model: CONFIG.model,
-      reasoningEffort: CONFIG.reasoningEffort,
+      timeoutMs: config.storyTimeoutMs,
+      model: config.model,
+      reasoningEffort: config.reasoningEffort,
     });
-    expect(generator.generate.mock.calls[1]?.[2]).toMatchObject({ maxAttempts: 1 });
+    expect(generator.generate.mock.calls[1]?.[2]).toMatchObject({
+      maxAttempts: 1,
+      outputSchema: expect.objectContaining({ required: ["keep", "drop"] }),
+    });
     expect(repository.storeDigest).toHaveBeenCalledWith(
-      expect.objectContaining({ narrative: condensed, highlight: "처음 하이라이트." }),
+      expect.objectContaining({
+        narrative: CONDENSED_STORY,
+        highlight: "처음 하이라이트.",
+      }),
     );
     expect(info).toHaveBeenCalledWith(
       expect.objectContaining({
         modelLatencyMs: 17,
         usage: expect.objectContaining({ input_tokens: 130, output_tokens: 70 }),
-        narrativeChars: 13,
-        condensedFromChars: 48,
+        narrativeChars: 506,
+        condensedFromChars: 917,
+        editCount: 0,
       }),
       "Session story fold stored",
+    );
+  });
+
+  it("drops pieces in drop order until reaching the target length and keeps a keep piece even when it is also listed in drop", () => {
+    const text = "짧은말. " + "가".repeat(400) + ". " + "나".repeat(400) + ".";
+
+    const result = applyKeepDrop(text, splitStory(text), [1], [1, 2, 3], 200);
+
+    expect(result).toBe("짧은말. " + "나".repeat(400) + ".");
+  });
+
+  it("drops unlisted pieces after drop and drops unprotected keep pieces from the end last", () => {
+    const dropFirst = [
+      "가".repeat(949),
+      "나".repeat(949),
+      "다".repeat(8),
+      "라".repeat(8),
+      "마".repeat(98),
+      "바".repeat(98),
+      "사".repeat(600),
+    ].join("\n");
+    expect(applyKeepDrop(dropFirst, splitStory(dropFirst), [1, 2, 3, 4], [7], 100)).toBe(
+      [
+        "가".repeat(949),
+        "나".repeat(949),
+        "다".repeat(8),
+        "라".repeat(8),
+        "마".repeat(98),
+        "바".repeat(98),
+      ].join("\n"),
+    );
+
+    const relaxingKeep = [
+      "가".repeat(949),
+      "나".repeat(949),
+      "다".repeat(499),
+      "라".repeat(499),
+      "마".repeat(499),
+      "바".repeat(499),
+      "사".repeat(499),
+    ].join("\n");
+    expect(applyKeepDrop(relaxingKeep, splitStory(relaxingKeep), [1, 2, 3, 4], [7], 100)).toBe(
+      [
+        "가".repeat(949),
+        "나".repeat(949),
+        "다".repeat(499),
+      ].join("\n"),
+    );
+  });
+
+  it("moves the marker to the end of the remaining piece when only the marker-bearing piece is dropped", () => {
+    const text = "가".repeat(200) + ". " + "나".repeat(200) + ". [T2] " + "다".repeat(20) + ".";
+
+    const result = rebuildStory(splitStory(text), new Set([2]));
+
+    expect(result).toBe("가".repeat(200) + " [T2] " + "다".repeat(20) + ".");
+  });
+
+  it.each([
+    [
+      "throws",
+      () => Promise.reject(new Error("condense unavailable")),
+    ],
+    [
+      "returns malformed output",
+      () => Promise.resolve(result({ content: "not json" })),
+    ],
+    [
+      "returns no usable piece numbers",
+      () => Promise.resolve(result({ content: JSON.stringify({ keep: [9], drop: [] }) })),
+    ],
+  ])("stores the joined text without cooldown when the condense call %s", async (_label, condenseResult) => {
+    const repository = fakeRepository({ count: 10 });
+    repository.countUnfoldedSummaries.mockReset().mockResolvedValue(10);
+    const generate = vi.fn()
+      .mockResolvedValueOnce(writeResult(LONG_NARRATIVE, "처음 하이라이트."))
+      .mockImplementationOnce(condenseResult)
+      .mockResolvedValueOnce(writeResult("[T5] 짧다.", "둘째 하이라이트."));
+    const warn = vi.fn();
+    const service = new SessionStoryFoldService({
+      repository,
+      generator: { generate },
+      configService: { read: () => CONFIG },
+      logger: { debug: vi.fn(), info: vi.fn(), warn },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(repository.storeDigest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        narrative: LONG_NARRATIVE,
+        highlight: "처음 하이라이트.",
+      }),
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "session-a",
+        foldKind: "batch",
+        reason: expect.any(String),
+      }),
+      "Session story condense failed",
+    );
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(repository.storeDigest).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores the joined text when the condensed result is not shorter", async () => {
+    const repository = fakeRepository();
+    const generator = fakeGeneratorSequence([
+      writeResult(LONG_NARRATIVE, "처음 하이라이트."),
+      condenseResult([1, 2, 3, 4], []),
+    ]);
+    const warn = vi.fn();
+    const service = new SessionStoryFoldService({
+      repository,
+      generator,
+      configService: { read: () => CONFIG },
+      logger: { debug: vi.fn(), info: vi.fn(), warn },
+    });
+
+    await service.foldIfNeeded("session-a");
+
+    expect(generator.generate).toHaveBeenCalledTimes(2);
+    expect(repository.storeDigest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        narrative: LONG_NARRATIVE,
+        highlight: "처음 하이라이트.",
+      }),
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "session-a", reason: "not_shorter" }),
+      "Session story condense failed",
     );
   });
 
@@ -142,17 +287,21 @@ describe("SessionStoryFoldService story condense", () => {
     repository.loadUnfoldedSummaries
       .mockResolvedValueOnce(firstBatch)
       .mockResolvedValueOnce(secondBatch);
-    const condensed = "[T1-T2] 줄인 첫 묶음.";
-    const secondNarrative = "[T5] 둘째 묶음.";
     const generator = fakeGeneratorSequence([
-      result({ narrative: LONG_NARRATIVE, highlight: "처음 하이라이트." }),
-      result({ content: JSON.stringify({ narrative: condensed }) }),
-      result({ narrative: secondNarrative, highlight: "둘째 하이라이트." }),
+      writeResult(LONG_STORY, "처음 하이라이트."),
+      condenseResult([4], [1, 2, 3]),
+      writeResult("[T5] 둘째 묶음.", "둘째 하이라이트."),
     ]);
     const service = new SessionStoryFoldService({
       repository,
       generator,
-      configService: { read: () => ({ ...CONFIG, storyFoldMaxBatchesPerRun: 2 }) },
+      configService: {
+        read: () => ({
+          ...CONFIG,
+          storyNarrativeMaxChars: 500,
+          storyFoldMaxBatchesPerRun: 2,
+        }),
+      },
       logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
     });
 
@@ -161,94 +310,18 @@ describe("SessionStoryFoldService story condense", () => {
     expect(generator.generate).toHaveBeenCalledTimes(3);
     const secondWritePrompt = generator.generate.mock.calls[2]?.[0] as string;
     expect(secondWritePrompt).toContain(
-      `[기존 줄거리]\n${condensed}\n\n[새 턴 요약]`,
+      `[기존 줄거리]\n${CONDENSED_STORY}\n\n[새 턴 요약]`,
     );
     expect(repository.storeDigest).toHaveBeenCalledTimes(2);
     expect(repository.storeDigest.mock.calls[1]?.[0]).toMatchObject({
-      narrative: secondNarrative,
+      narrative: `${CONDENSED_STORY}\n[T5] 둘째 묶음.`,
+      highlight: "둘째 하이라이트.",
     });
-  });
-
-  it.each([
-    [
-      "throws",
-      () => Promise.reject(new Error("condense unavailable")),
-    ],
-    [
-      "returns malformed output",
-      () => Promise.resolve({
-        content: "not json",
-        model: "gpt-5.6-luna",
-        latencyMs: 4,
-        attempts: 1,
-      }),
-    ],
-  ])("stores the original and skips cooldown when the condense call %s", async (_label, condenseResult) => {
-    const repository = fakeRepository({ count: 10 });
-    repository.countUnfoldedSummaries.mockReset().mockResolvedValue(10);
-    const shortNarrative = "[T5] 짧다.";
-    const generate = vi.fn()
-      .mockResolvedValueOnce(result({ narrative: LONG_NARRATIVE, highlight: "처음 하이라이트." }))
-      .mockImplementationOnce(condenseResult)
-      .mockResolvedValueOnce(result({ narrative: shortNarrative, highlight: "둘째 하이라이트." }));
-    const warn = vi.fn();
-    const service = new SessionStoryFoldService({
-      repository,
-      generator: { generate },
-      configService: { read: () => CONFIG },
-      logger: { debug: vi.fn(), info: vi.fn(), warn },
-    });
-
-    await service.foldIfNeeded("session-a");
-
-    expect(repository.storeDigest).toHaveBeenCalledWith(
-      expect.objectContaining({ narrative: LONG_NARRATIVE }),
-    );
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: "session-a", reason: expect.any(String) }),
-      "Session story condense failed",
-    );
-
-    await service.foldIfNeeded("session-a");
-
-    expect(generate).toHaveBeenCalledTimes(3);
-    expect(repository.storeDigest).toHaveBeenCalledTimes(2);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it("stores the original when the condensed narrative is not shorter", async () => {
-    const repository = fakeRepository();
-    const generator = fakeGeneratorSequence([
-      result({ narrative: LONG_NARRATIVE, highlight: "처음 하이라이트." }),
-      result({ content: JSON.stringify({ narrative: LONG_NARRATIVE }) }),
-    ]);
-    const warn = vi.fn();
-    const service = new SessionStoryFoldService({
-      repository,
-      generator,
-      configService: { read: () => CONFIG },
-      logger: { debug: vi.fn(), info: vi.fn(), warn },
-    });
-
-    await service.foldIfNeeded("session-a");
-
-    expect(generator.generate).toHaveBeenCalledTimes(2);
-    expect(repository.storeDigest).toHaveBeenCalledWith(
-      expect.objectContaining({ narrative: LONG_NARRATIVE }),
-    );
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: "session-a", reason: "not_shorter" }),
-      "Session story condense failed",
-    );
   });
 });
 
 function result(options: {
-  readonly narrative?: string;
-  readonly highlight?: string;
-  readonly content?: string;
+  readonly content: string;
   readonly latencyMs?: number;
   readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
 }): {
@@ -259,15 +332,42 @@ function result(options: {
   readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
 } {
   return {
-    content: options.content ?? JSON.stringify({
-      narrative: options.narrative,
-      highlight: options.highlight,
-    }),
+    content: options.content,
     model: "gpt-5.6-terra",
     latencyMs: options.latencyMs ?? 10,
     attempts: 1,
     ...(options.usage === undefined ? {} : { usage: options.usage }),
   };
+}
+
+function writeResult(
+  append: string,
+  highlight: string,
+  options: {
+    readonly latencyMs?: number;
+    readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
+  } = {},
+) {
+  return result({
+    content: JSON.stringify({ edits: [], append, highlight }),
+    ...(options.latencyMs === undefined ? {} : { latencyMs: options.latencyMs }),
+    ...(options.usage === undefined ? {} : { usage: options.usage }),
+  });
+}
+
+function condenseResult(
+  keep: readonly number[],
+  drop: readonly number[],
+  options: {
+    readonly latencyMs?: number;
+    readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
+  } = {},
+) {
+  return result({
+    content: JSON.stringify({ keep, drop }),
+    ...(options.latencyMs === undefined ? {} : { latencyMs: options.latencyMs }),
+    ...(options.usage === undefined ? {} : { usage: options.usage }),
+  });
 }
 
 function practicalSummaryFixture(): SessionStoryTurnSummary[] {
