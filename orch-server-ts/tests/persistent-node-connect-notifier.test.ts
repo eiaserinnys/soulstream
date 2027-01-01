@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { NodeRegistryEvent } from "../src/node/registry_types.js";
-import type { NodeResourceAlertEvent } from "../src/node/resource_alert_monitor.js";
 import {
   PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS,
   PERSISTENT_NODE_CONNECT_SETTLE_MS,
@@ -167,62 +166,6 @@ describe("PersistentNodeConnectNotifier", () => {
       .toEqual(["node-back:node-back:2", "node-back:node-back:2"]);
   });
 
-  it("sends resource alerts only to enabled sessions", async () => {
-    const h = harness();
-    const event: NodeResourceAlertEvent = {
-      eventType: "node.resource_threshold_exceeded",
-      eventId: "alert-1",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-a",
-      metric: "cpu",
-      triggerReason: "usage_percent",
-      current: 95,
-      threshold: 90,
-      sustainedSeconds: 180,
-      actualSustainedSeconds: 185,
-      cooldownSeconds: 1800,
-    };
-    await h.service.notifyResourceAlert(event);
-
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
-    for (const delivery of h.delivered) {
-      expect(delivery.text.split("\n")[0]).toMatch(/^\[노드 자원 경고\].*node-a/);
-      expect(delivery.text).toContain("CPU");
-      expect(delivery.text).toContain("95");
-      expect(delivery.text).toContain("90");
-      expect(delivery.text).toContain("3분 5초");
-      expect(delivery.text).toContain("30분");
-      expect(delivery.text).toContain("영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.");
-      expect(delivery.deliveryId).toBe(`node-resource-alert:alert-1:${delivery.callerSessionId}`);
-    }
-  });
-
-  it("states minimum available space alerts as dropping below the lower threshold", async () => {
-    const h = harness();
-    const event: NodeResourceAlertEvent = {
-      eventType: "node.resource_threshold_exceeded",
-      eventId: "alert-min",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-a",
-      metric: "memory",
-      triggerReason: "min_available_gib",
-      current: 0.5,
-      threshold: 1,
-      sustainedSeconds: 120,
-      actualSustainedSeconds: 120,
-      cooldownSeconds: 1800,
-    };
-    await h.service.notifyResourceAlert(event);
-
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
-    for (const delivery of h.delivered) {
-      const [firstLine, secondLine] = delivery.text.split("\n");
-      expect(firstLine).toBe("[노드 자원 경고] 노드 node-a의 RAM 가용 용량이 하한 임계치 이하로 떨어졌습니다.");
-      expect(secondLine).toContain("현재 0.5 GiB, 임계치 1 GiB");
-      expect(secondLine).not.toContain("임계치를 넘");
-    }
-  });
-
   it("keeps sending to the others when one delivery fails and warns", async () => {
     const h = harness({ failFor: "default-unset" });
     await h.advance(PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS);
@@ -234,113 +177,4 @@ describe("PersistentNodeConnectNotifier", () => {
     expect(h.warnings[0]).toContain("default-unset");
   });
 
-  it("sends resource recovered notices with current resource usage only to enabled sessions", async () => {
-    const h = harness();
-    await h.service.notifyResourceRecovered({
-      eventType: "node.resource_recovered",
-      eventId: "recovered-1",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-a",
-      metric: "cpu",
-      current: 85,
-      resources: { cpuUsagePercent: 85, memoryUsagePercent: 22.5, diskUsagePercent: 31 },
-    });
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
-    for (const delivery of h.delivered) {
-      expect(delivery.text.split("\n")).toEqual([
-        "[노드 자원 회복] 노드 node-a의 CPU 사용량이 안정 범위로 회복됐습니다.",
-        "현재 85% (CPU 85%, RAM 22.5%, DISK 31%). 보류 또는 대기 작업 재개를 검토할 수 있습니다.",
-        "영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
-      ]);
-      expect(delivery.deliveryId).toBe(`node-resource-recovered:recovered-1:${delivery.callerSessionId}`);
-    }
-  });
-
-  it("omits missing resources or disk from recovered notices", async () => {
-    const h = harness();
-    await h.service.notifyResourceRecovered({
-      eventType: "node.resource_recovered",
-      eventId: "recovered-2",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-b",
-      metric: "memory",
-      current: 70,
-    });
-    await h.service.notifyResourceRecovered({
-      eventType: "node.resource_recovered",
-      eventId: "recovered-3",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-c",
-      metric: "disk",
-      current: 50,
-      resources: { cpuUsagePercent: 10, memoryUsagePercent: 30, diskUsagePercent: null },
-    });
-    expect(h.delivered[0]!.text.split("\n")[1]).toBe("현재 70%. 보류 또는 대기 작업 재개를 검토할 수 있습니다.");
-    expect(h.delivered[2]!.text.split("\n")[1])
-      .toBe("현재 50% (CPU 10%, RAM 30%). 보류 또는 대기 작업 재개를 검토할 수 있습니다.");
-  });
-
-  it("sends resource low load notices with candidates and overflow count to enabled sessions", async () => {
-    const h = harness();
-    const candidates = [
-      { id: "c1", number: 11, title: "첫 작업", status: "queued" as const, folderName: "샘플 폴더" },
-      { id: "c2", number: 12, title: "둘째", status: "on_hold" as const, folderName: null },
-      { id: "c3", number: 13, title: "셋째", status: "queued" as const },
-      { id: "c4", number: 14, title: "넷째", status: "on_hold" as const, folderName: "기타" },
-      { id: "c5", number: 15, title: "다섯째", status: "on_hold" as const },
-    ];
-    await h.service.notifyResourceLowLoad({
-      eventType: "node.resource_low_load",
-      eventId: "low-1",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-a",
-      sustainedSeconds: 300,
-      actualSustainedSeconds: 305,
-      cooldownSeconds: 1800,
-      resources: { cpuUsagePercent: 12.34, memoryUsagePercent: 30, diskUsagePercent: 40 },
-      thresholds: { cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80 },
-      resumableCards: { onHoldCount: 4, queuedCount: 3, candidates },
-    });
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
-    for (const delivery of h.delivered) {
-      expect(delivery.text.split("\n")).toEqual([
-        "[노드 저부하 여유] 노드 node-a가 5분 5초 동안 여유 상태를 유지하고 있습니다.",
-        "현재 자원: CPU 12.3%, RAM 30%, DISK 40% (기준 CPU <= 35%, RAM <= 70%, DISK <= 80%, 쿨다운 30분).",
-        "재개 후보 카드: 보류 4건, 대기 3건",
-        "- #11 [대기] 첫 작업 (샘플 폴더)",
-        "- #12 [보류] 둘째",
-        "- #13 [대기] 셋째",
-        "- #14 [보류] 넷째 (기타)",
-        "- #15 [보류] 다섯째",
-        "- 외 2건",
-        "보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
-      ]);
-      expect(delivery.deliveryId).toBe(`node-resource-low-load:low-1:${delivery.callerSessionId}`);
-    }
-  });
-
-  it("omits missing disk from low load current resources", async () => {
-    const h = harness();
-    await h.service.notifyResourceLowLoad({
-      eventType: "node.resource_low_load",
-      eventId: "low-2",
-      occurredAt: "2026-12-30T00:00:00.000Z",
-      nodeId: "node-b",
-      sustainedSeconds: 300,
-      actualSustainedSeconds: 300,
-      cooldownSeconds: 1800,
-      resources: { cpuUsagePercent: 5, memoryUsagePercent: 10, diskUsagePercent: null },
-      thresholds: { cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70, diskMaxUsagePercent: 80 },
-      resumableCards: {
-        onHoldCount: 1,
-        queuedCount: 0,
-        candidates: [{ id: "c1", number: 1, title: "작업", status: "on_hold" }],
-      },
-    });
-    const lines = h.delivered[0]!.text.split("\n");
-    expect(lines[1]).toBe("현재 자원: CPU 5%, RAM 10% (기준 CPU <= 35%, RAM <= 70%, DISK <= 80%, 쿨다운 30분).");
-    expect(lines[2]).toBe("재개 후보 카드: 보류 1건, 대기 0건");
-    expect(lines[3]).toBe("- #1 [보류] 작업");
-    expect(lines[4]).toBe("보류 또는 대기 작업의 자동 재개 여부를 검토해 주세요. 영구 세션 설정의 「노드 연결 상태 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.");
-  });
 });

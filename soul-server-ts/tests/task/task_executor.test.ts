@@ -524,13 +524,15 @@ describe("TaskExecutor.startNewExecution", () => {
     expect(factory.mock.calls[0]).toEqual([agent, "codex", task.agentSessionId]);
   });
 
-  it("uses the preset backend while retaining the persisted resolved model", async () => {
+  it("runs a persisted preset session on the catalog model", async () => {
     const mocks = makeMocks();
+    const execute = vi.fn<EnginePort["execute"]>(async function* () {
+      yield { type: "assistant_message", content: "preset", timestamp: 1 } as SSEEventPayload;
+    });
     const presetEngine: EnginePort = {
-      ...makeFakeEngine([
-        { type: "assistant_message", content: "preset", timestamp: 1 },
-      ] as SSEEventPayload[]),
+      ...makeFakeEngine([]),
       backendId: "claude",
+      execute,
     };
     const factory = vi.fn(() => presetEngine);
     const executor = makeTaskExecutor({
@@ -555,7 +557,9 @@ describe("TaskExecutor.startNewExecution", () => {
     await runExecution(executor, task, agent);
 
     expect(factory).toHaveBeenCalledWith(agent, "claude", task.agentSessionId);
-    expect(task.model).toBe("persisted-kimi-model");
+    expect(execute).toHaveBeenCalledOnce();
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({ model: "new-catalog-model" });
+    expect(task.model).toBe("new-catalog-model");
     expect(task.recordedModelBackend).toBe("claude");
     expect(mocks.enqueueMetadataEffect).toHaveBeenCalledWith(task.agentSessionId,
       { type: "model_backend", value: { backend: "claude" } },

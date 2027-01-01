@@ -81,7 +81,7 @@ export function AutomationRuleEditor({
   const [inherit, setInherit] = useState(initial.inherit);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [baseline, setBaseline] = useState<EditorValues>(() => snapshotValues(initial));
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(() => initial.definition.trigger.type === "node_resource");
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [issues, setIssues] = useState<MappedIssue[]>([]);
@@ -346,6 +346,7 @@ export function AutomationRuleEditor({
         catalog={catalog}
         definition={definition}
         action={action}
+        scopeKind={scopeKind}
         setDefinition={setDefinition}
         advancedOpen={advancedOpen}
         setAdvancedOpen={setAdvancedOpen}

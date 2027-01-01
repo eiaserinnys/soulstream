@@ -1,4 +1,8 @@
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
+import {
+  readStoredPersistentSettings,
+  resolveNotifyNodeConnected,
+} from "@soulstream/wire-schema/persistent-session-settings";
 import type { RegisterSessionDeliveryRequest } from "@soulstream/mcp-contract";
 import type { SqlClient } from "../../control_plane/control_plane_types.js";
 import { registerSessionDelivery } from "../../control_plane/repositories/session_delivery_relation_repository.js";
@@ -18,6 +22,7 @@ export async function resolveInterveneTarget(
   sourceCardId: string | null,
   binding: InterveneTargetBinding,
 ): Promise<string | null> {
+  if (binding === "pas.node_alerts") return null;
   if (binding === "card.assignee_session") {
     if (!sourceCardId || !UUID_LIKE.test(sourceCardId)) return null;
     const [card] = await sql<{ assignee_session_id: string | null }[]>`
@@ -68,25 +73,63 @@ export function buildInterveneTemplateData(run: RunRow, event: ReturnType<typeof
   };
 }
 
+export type PreparedInterventionDelivery = {
+  readonly targetSessionId: string;
+  readonly deliveryId: string;
+  readonly payload: InterveneNodeCommandPayload;
+};
+
+export type PreparedInterventionResult =
+  | { kind: "suppressed"; reason: "setup_required"; preserveRuleHealth?: boolean }
+  | {
+    kind: "prepared";
+    text: string;
+    targetBinding: InterveneTargetBinding;
+    deliveries: PreparedInterventionDelivery[];
+  };
+
+async function resolveNodeAlertSessions(sql: Sql, defaultPasAgentId: string | null): Promise<string[]> {
+  const rows = await sql<{ session_id: string; agent_id: string | null; metadata: unknown }[]>`
+    SELECT session_id, agent_id, metadata FROM sessions
+    WHERE metadata @> '[{"type":"persistent_session","value":{"enabled":true}}]'::jsonb
+    ORDER BY created_at ASC, session_id ASC
+  `;
+  const targets: string[] = [];
+  for (const row of rows) {
+    const stored = readStoredPersistentSettings(row.metadata, [])?.notify_node_connected;
+    if (!resolveNotifyNodeConnected(stored, row.agent_id, defaultPasAgentId)) continue;
+    targets.push(row.session_id);
+  }
+  return targets;
+}
+
 export async function prepareInterveneSessionTx(
   sql: Sql,
   input: {
     run: RunRow;
     action: InterveneAction;
     nowMs: number;
+    defaultPasAgentId?: string | null;
   },
-): Promise<
-  | { kind: "suppressed"; reason: "setup_required" }
-  | { kind: "prepared"; targetSessionId: string; text: string; payload: InterveneNodeCommandPayload }
-> {
+): Promise<PreparedInterventionResult> {
   const { run, action } = input;
   const event = snapshotEvent(run);
   const sourceCardId = run.card_id ?? event.cardId ?? null;
-  const targetSessionId = await resolveInterveneTarget(sql, sourceCardId, action.targetBinding);
-  if (!targetSessionId) return { kind: "suppressed", reason: "setup_required" };
-  const [targetSession] = await sql<{ session_id: string }[]>`
-    SELECT session_id FROM sessions WHERE session_id=${targetSessionId} LIMIT 1`;
-  if (!targetSession) return { kind: "suppressed", reason: "setup_required" };
+  const nodeAlerts = action.targetBinding === "pas.node_alerts";
+  let targetSessionIds: string[];
+  if (nodeAlerts) {
+    targetSessionIds = await resolveNodeAlertSessions(sql, input.defaultPasAgentId ?? null);
+    if (targetSessionIds.length === 0) {
+      return { kind: "suppressed", reason: "setup_required", preserveRuleHealth: true };
+    }
+  } else {
+    const targetSessionId = await resolveInterveneTarget(sql, sourceCardId, action.targetBinding);
+    if (!targetSessionId) return { kind: "suppressed", reason: "setup_required" };
+    const [targetSession] = await sql<{ session_id: string }[]>`
+      SELECT session_id FROM sessions WHERE session_id=${targetSessionId} LIMIT 1`;
+    if (!targetSession) return { kind: "suppressed", reason: "setup_required" };
+    targetSessionIds = [targetSessionId];
+  }
   const data = buildInterveneTemplateData(run, event);
   let source: { id: string; folder_id: string; title: string; number: number | null; status: string } | null = null;
   if (sourceCardId && UUID_LIKE.test(sourceCardId)) {
@@ -104,54 +147,67 @@ export async function prepareInterveneSessionTx(
   const text = action.messageTemplate === "librarian.run@1"
     ? librarianRunMessage(action.cardLimit ?? 50)
     : renderTemplate(action.messageTemplate, data);
-  const parsed = intervenePayload(targetSessionId, {
-    text,
-    user: "system",
-    delivery_id: run.run_id,
-    delivery_intent: "durable_next_turn",
-    source: "automation",
-    completion_id: run.run_id,
-    relation_key: run.run_id,
-    created_at: new Date(input.nowMs).toISOString(),
-    caller_info: { source: "system" },
-  });
-  if (!parsed.ok) throw new Error(parsed.message);
-  const canonical = buildCanonicalDeliveryPayload({
-    text,
-    user: "system",
-    source: "automation",
-    completionId: run.run_id,
-    relationKey: run.run_id,
-    callerInfo: { source: "system" },
-  });
-  const request: RegisterSessionDeliveryRequest = {
-    deliveryId: run.run_id,
-    targetSessionId,
-    relationKey: run.run_id,
-    completionId: run.run_id,
-    intent: "durable_next_turn",
-    source: "automation",
-    producerKind: "automation",
-    producerId: run.run_id,
-    payloadHash: canonical.payloadHash,
-    payload: canonical.payload,
-    createdAt: new Date(input.nowMs),
-  };
-  const registered = await registerSessionDelivery(
-    sql as unknown as SqlClient,
-    request,
-    false,
-  );
-  if (registered.conflict) throw new Error("자동화 세션 배달 식별 충돌");
-  const resultRef = {
-    deliveryId: run.run_id,
-    targetSessionId,
-    intent: "durable_next_turn",
-    triggerId: run.trigger_id,
-  };
+  const deliveries: PreparedInterventionDelivery[] = [];
+  const createdAt = new Date(input.nowMs);
+  for (const targetSessionId of targetSessionIds) {
+    const deliveryId = nodeAlerts ? `${run.run_id}:${targetSessionId}` : run.run_id;
+    const parsed = intervenePayload(targetSessionId, {
+      text,
+      user: "system",
+      delivery_id: deliveryId,
+      delivery_intent: "durable_next_turn",
+      source: "automation",
+      completion_id: deliveryId,
+      relation_key: deliveryId,
+      created_at: createdAt.toISOString(),
+      caller_info: { source: "system" },
+    });
+    if (!parsed.ok) throw new Error(parsed.message);
+    const canonical = buildCanonicalDeliveryPayload({
+      text,
+      user: "system",
+      source: "automation",
+      completionId: deliveryId,
+      relationKey: deliveryId,
+      callerInfo: { source: "system" },
+    });
+    const request: RegisterSessionDeliveryRequest = {
+      deliveryId,
+      targetSessionId,
+      relationKey: deliveryId,
+      completionId: deliveryId,
+      intent: "durable_next_turn",
+      source: "automation",
+      producerKind: "automation",
+      producerId: run.run_id,
+      payloadHash: canonical.payloadHash,
+      payload: canonical.payload,
+      createdAt,
+    };
+    const registered = await registerSessionDelivery(
+      sql as unknown as SqlClient,
+      request,
+      false,
+    );
+    if (registered.conflict) throw new Error("자동화 세션 배달 식별 충돌");
+    deliveries.push({ targetSessionId, deliveryId, payload: parsed.value });
+  }
+  const resultRef = nodeAlerts
+    ? {
+      deliveryId: run.run_id,
+      targetSessionIds,
+      intent: "durable_next_turn",
+      triggerId: run.trigger_id,
+    }
+    : {
+      deliveryId: run.run_id,
+      targetSessionId: targetSessionIds[0],
+      intent: "durable_next_turn",
+      triggerId: run.trigger_id,
+    };
   await sql`UPDATE automation_runs SET result_ref=${sql.json(resultRef)}, updated_at=now()
     WHERE run_id=${run.run_id}`;
-  return { kind: "prepared", targetSessionId, text, payload: parsed.value };
+  return { kind: "prepared", text, targetBinding: action.targetBinding, deliveries };
 }
 
 export function interventionResponseSucceeded(response: { status: number; body: unknown }): boolean {

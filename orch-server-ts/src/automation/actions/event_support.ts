@@ -11,6 +11,16 @@ const payloadString = (payload: Record<string, unknown>, ...keys: string[]): str
 export type EventSubject = { cardId: string | null; unitKey: string; subjectKey: string };
 
 export function eventSubject(event: EventRow): EventSubject {
+  if (event.subject_kind === "node") {
+    const payload = event.payload ?? {};
+    const nodeId = typeof payload.nodeId === "string" ? payload.nodeId : event.subject_id;
+    const metric = typeof payload.metric === "string"
+      ? payload.metric
+      : event.event_type === "node.resource_low_load"
+        ? "low_load"
+        : "";
+    return { cardId: null, unitKey: "", subjectKey: `${nodeId}:${metric}` };
+  }
   const parsed = event.subject_kind === "card" ? parseCardSubjectKey(event.subject_id) : null;
   const payloadUnit = typeof event.payload?.unitKey === "string" ? event.payload.unitKey : "";
   const cardId = event.card_id ?? parsed?.cardId ?? null;
@@ -38,6 +48,14 @@ export async function factsForEvent(tx: Sql, event: EventRow): Promise<Record<st
     "event.headSha": typeof payload.headSha === "string" ? payload.headSha : null,
   };
   if (event.folder_id) facts["card.folderId"] = event.folder_id;
+  const nodePayload = event.payload ?? {};
+  if (event.subject_kind === "node" || event.event_type.startsWith("node.")) {
+    facts["node.id"] = payloadString(nodePayload, "nodeId") ?? event.subject_id;
+    facts["node.metric"] = typeof nodePayload.metric === "string" ? nodePayload.metric : null;
+    facts["node.triggerReason"] = typeof nodePayload.triggerReason === "string"
+      ? nodePayload.triggerReason
+      : null;
+  }
   if (!cardId) return facts;
   const [card] = await tx<{
     id: string;
@@ -148,7 +166,9 @@ export async function resetCardStateTx(tx: Sql, event: EventRow): Promise<void> 
       const definition = definitions.get(row.rule_id);
       return !definition
         || !listDefinitionTriggers(definition).some(
-          (trigger) => trigger.type !== "interval" && trigger.event === "card.review_passed",
+          (trigger) => trigger.type !== "interval"
+            && trigger.type !== "node_resource"
+            && trigger.event === "card.review_passed",
         );
     });
   } else {

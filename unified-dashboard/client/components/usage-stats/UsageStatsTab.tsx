@@ -23,7 +23,7 @@ import {
   useTheme,
   shiftUsageStatsAnchor,
 } from "@seosoyoung/soul-ui";
-import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
+import type { UsageFilters, UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { CatalogSelectionField } from "../CatalogSelectionField";
 import { SettingsAlert, SettingsGroupBox } from "../config/SettingsListDetail";
@@ -120,6 +120,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const previousToday = useRef(today);
   useEffect(() => { const previous = previousToday.current; previousToday.current = today; setAnchor(value => value === previous ? today : value); }, [today]);
   const [filter, setFilter] = useState<UsageStatsFilter>(ALL_USAGE_STATS_FILTER);
+  const [dimensions, setDimensions] = useState<UsageFilters>({});
   const [selectedProject, setSelectedProject] = useState<SelectedProject | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("tokens");
@@ -133,6 +134,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
     anchor,
     filter,
     projectId,
+    dimensions,
     selectedDate,
   });
   const range = overview?.range ?? null;
@@ -321,6 +323,23 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
           disabled={forbidden}
           onValueChange={changeProject}
         />
+        {overview?.options.attribution && (["payer","group","account"] as const).map(key => {
+          const label = t(`admin.stats.${key}`);
+          const options = [{value: "", label: t("admin.stats.every")}, ...overview.options.attribution![key].map(option => ({
+            ...option,
+            label: option.value === "before multi-user" ? t("admin.stats.historical")
+              : option.value === "personal account" ? t("admin.stats.privateAccount")
+              : option.value === "system" ? t("admin.stats.systemPayer") : option.label,
+          }))];
+          const value = dimensions[key] ?? "";
+          return <CatalogSelectionField key={key} label={label} ariaLabel={label}
+            value={value} selectedLabel={options.find(item => item.value === value)?.label ?? t("admin.stats.unavailableFilter")}
+            options={options} disabled={forbidden}
+            onValueChange={next => {
+              setSelectedDate(null);
+              setDimensions(current => ({ ...current, [key]: next || undefined }));
+            }} />;
+        })}
       </div>
   </>;
 

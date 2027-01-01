@@ -20,11 +20,16 @@ import type { SessionDeliveryRepository } from
 import type { NodeCommandResponse } from "../node/pending_commands.js";
 import type { InterveneNodeCommandPayload } from "./session_action_command_payloads.js";
 import type { SessionCommandRouter } from "./session_command_router.js";
+import {
+  executeInterveneCommand,
+  type SessionActionCommandDispatchOptions,
+  type SessionActionResponse,
+} from "./session_action_command_errors.js";
 
 export type SessionActionDeliveryRepository =
   Pick<SessionDeliveryRepository, "register">
   & Partial<Pick<SessionDeliveryRepository,
-    "claimAttemptForTarget" | "beginDispatch" | "markQueued" | "markRunnerHandoff" | "markUncertain"
+    "get" | "claimAttemptForTarget" | "beginDispatch" | "markQueued" | "markRunnerHandoff" | "markUncertain"
     | "getSessionWorktreeState">>;
 
 export type PreClaimedIntervention = {
@@ -210,7 +215,17 @@ async function claimForConnectedNode(
   stored: RegisterSessionDeliveryResult,
   agentSessionId: string,
 ): Promise<{ row: SessionDeliveryRow; attemptToken: string } | null> {
-  if (repository.claimAttemptForTarget === undefined || stored.conflict || stored.row.state !== "pending") {
+  if (stored.conflict) return null;
+  return await claimPendingRowForConnectedNode(router, repository, stored.row, agentSessionId);
+}
+
+async function claimPendingRowForConnectedNode(
+  router: Pick<SessionCommandRouter, "requireNodeForExistingSession">,
+  repository: SessionActionDeliveryRepository,
+  row: SessionDeliveryRow,
+  agentSessionId: string,
+): Promise<{ row: SessionDeliveryRow; attemptToken: string } | null> {
+  if (repository.claimAttemptForTarget === undefined || row.state !== "pending") {
     return null;
   }
   try {
@@ -219,10 +234,124 @@ async function claimForConnectedNode(
     return null;
   }
   const attemptToken = `orch:${randomUUID()}`;
-  const row = await repository.claimAttemptForTarget(
-    stored.row.delivery_id, agentSessionId, attemptToken, PRE_CLAIM_LEASE_MS,
+  const claimed = await repository.claimAttemptForTarget(
+    row.delivery_id, agentSessionId, attemptToken, PRE_CLAIM_LEASE_MS,
   );
-  return row ? { row, attemptToken } : null;
+  return claimed ? { row: claimed, attemptToken } : null;
+}
+
+export type DurableRegisteredInterventionOptions = SessionActionCommandDispatchOptions & {
+  deliveryRepositoryProvider?: () => Promise<SessionActionDeliveryRepository>;
+  moveToPersistentRunNode?: (targetSessionId: string) => Promise<void>;
+  warn?: WarnSink;
+};
+
+export async function sendDurableRegisteredIntervention(
+  options: DurableRegisteredInterventionOptions,
+  payload: InterveneNodeCommandPayload,
+): Promise<SessionActionResponse> {
+  const deliveryId = payload.delivery_id;
+  if (!deliveryId || options.deliveryRepositoryProvider === undefined) {
+    return await executeInterveneCommand(options, payload, deliveryId, undefined, true);
+  }
+  const repository = await options.deliveryRepositoryProvider();
+  const row = await repository.get?.(deliveryId) ?? null;
+  if (!row) {
+    return await executeInterveneCommand(options, payload, deliveryId, undefined, true);
+  }
+  const existing = existingDeliveryResult(row, payload, deliveryId);
+  if (existing) return existing;
+  await options.moveToPersistentRunNode?.(payload.agentSessionId);
+  const claimed = await claimPendingRowForConnectedNode(
+    options.router, repository, row, payload.agentSessionId,
+  );
+  if (claimed) {
+    const {
+      delivery_pre_dispatched: _preDispatched,
+      delivery_payload_hash: _payloadHash,
+      delivery_attempt_count: _attemptCount,
+      ...requested
+    } = payload;
+    const dispatchPayload: InterveneNodeCommandPayload = {
+      ...requested,
+      delivery_attempt_token: claimed.attemptToken,
+      delivery_pre_dispatched: true,
+      delivery_payload_hash: claimed.row.payload_hash,
+      delivery_attempt_count: claimed.row.attempt_count,
+    };
+    const warn: WarnSink = options.warn ?? (() => {});
+    return await executeInterveneCommand(
+      options,
+      dispatchPayload,
+      deliveryId,
+      async (verdict) => await settleInterventionDelivery({
+        verdict,
+        preClaim: { repository, deliveryId, attemptToken: claimed.attemptToken },
+        agentSessionId: payload.agentSessionId,
+        deliveryId,
+        detached: false,
+        warn,
+      }),
+      true,
+    );
+  }
+  const current = await repository.get?.(deliveryId) ?? null;
+  const raced = current ? existingDeliveryResult(current, payload, deliveryId) : null;
+  if (raced) return raced;
+  return await executeInterveneCommand(options, payload, deliveryId, undefined, true);
+}
+
+function existingDeliveryResult(
+  row: SessionDeliveryRow,
+  payload: InterveneNodeCommandPayload,
+  deliveryId: string,
+): SessionActionResponse | null {
+  if (row.target_session_id !== null && row.target_session_id !== payload.agentSessionId) {
+    return { status: 422, body: { error: {
+      code: "DELIVERY_TARGET_MISMATCH",
+      message: `Delivery ${deliveryId} targets another session`,
+    } } };
+  }
+  if (
+    row.state === "queued"
+    || row.state === "delivered"
+    || row.state === "consumed"
+    || row.aggregate_state === "delivered"
+    || row.aggregate_state === "consumed"
+  ) {
+    return queuedDeliveryResponse(payload.agentSessionId, deliveryId, "durable_existing");
+  }
+  if (row.state === "claimed" || row.state === "dispatching") {
+    return queuedDeliveryResponse(payload.agentSessionId, deliveryId, "durable_in_flight");
+  }
+  if (
+    row.state === "uncertain"
+    || row.state === "superseded"
+    || row.aggregate_state === "dead_letter"
+  ) {
+    return { status: 422, body: { error: {
+      code: "DELIVERY_NOT_SENDABLE",
+      message: `Delivery ${deliveryId} is ${row.state}`,
+    } } };
+  }
+  return null;
+}
+
+function queuedDeliveryResponse(
+  agentSessionId: string,
+  deliveryId: string,
+  reason: string,
+): SessionActionResponse {
+  return { status: 200, body: {
+    type: "intervene_ack",
+    status: "ok",
+    outcome: "queued",
+    agentSessionId,
+    deliveryId,
+    delivered: false,
+    consumeWhen: "next_turn",
+    reason,
+  } };
 }
 
 /**

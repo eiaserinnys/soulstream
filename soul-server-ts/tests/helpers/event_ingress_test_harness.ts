@@ -107,11 +107,17 @@ export class InMemoryEventIngressSqlProvider implements EventIngressSqlProvider 
         state.receipts.push({ nodeId, streamId, sourceSeq, sessionId, payloadHash, eventId });
         return [];
       }
+      if (statement.startsWith("SELECT s.pas_kind='team' AS team")) {
+        return [];
+      }
       if (statement.includes("INSERT INTO session_statistics_facts")) {
         return [];
       }
       throw new Error(`unexpected event ingress SQL: ${statement}`);
-    }, { json: (value: unknown) => value }) as EventIngressQuerySql;
+    }, {
+      json: (value: unknown) => value,
+      fragment: (strings: TemplateStringsArray) => strings.join("?"),
+    }) as EventIngressQuerySql;
   }
 }
 

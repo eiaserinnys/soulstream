@@ -83,6 +83,7 @@ describe("TurnSummaryRepository", () => {
         agent_id: "agent-q",
         node_id: "node-m",
       }],
+      [],
       [{
         id: 1291,
         event_type: "session_ended",
@@ -111,12 +112,19 @@ describe("TurnSummaryRepository", () => {
           hasNewExternalInput: false,
         },
       });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     expect(calls[2]?.text).toContain("FROM sessions");
     expect(calls[2]?.values).toContain(
       "6c958db1-f792-445e-b355-6c5537b0c5c1",
     );
-    expect(calls[3]?.text).toContain("FROM events");
+    expect(calls[3]?.text).toContain(
+      "payload->>'relation_key' AS relation_key",
+    );
+    expect(calls[3]?.text).toContain(
+      "payload->>'delivery_intent' = 'completion_notification'",
+    );
+    expect(calls[3]?.values).toEqual(["parent-session", 1199]);
+    expect(calls[4]?.text).toContain("FROM events");
   });
 
   it("uses the greatest prior completed revision and ignores intermediate errors", async () => {
@@ -142,6 +150,11 @@ describe("TurnSummaryRepository", () => {
         row(1740, "complete", {}),
       ],
       [{ agent_id: "agent-q", node_id: "node-m" }],
+      [
+        { relation_key: "child_session:child-a:381" },
+        { relation_key: "child_session:child-a:1203" },
+        { relation_key: "child_session:child-a:1207" },
+      ],
       [
         row(381, "session_ended", { status: "completed" }),
         row(1203, "session_ended", { status: "completed" }),
@@ -185,6 +198,7 @@ describe("TurnSummaryRepository", () => {
         row(22, "complete", {}),
       ],
       [{ agent_id: "agent-q", node_id: "node-m" }],
+      [{ relation_key: "child_session:child-a:381" }],
       [row(1038, "session_ended", { status: "completed" })],
     ]);
 

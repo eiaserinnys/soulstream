@@ -4,6 +4,7 @@ import { allowsAccount } from "@soulstream/wire-schema/account-scope";
 import type { NodeConnectionSnapshot } from "../node/registry_types.js";
 import {
   resolveModelPreset,
+  isRetiredPresetId,
   UnknownModelPresetError,
   MODEL_BACKENDS,
   MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
@@ -141,6 +142,11 @@ export class ModelPresetAvailabilityService {
     private readonly modelCatalog: ModelCatalogSource,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  /** Whether the central catalogue marks this preset id as a retired alias name. */
+  isRetiredPreset(presetId: string): boolean {
+    return isRetiredPresetId(this.modelCatalog.snapshot().preset_aliases, presetId);
+  }
 
   listForNode(nodeId: string, viewer: Viewer = "admin"): ModelPresetAvailability[] | undefined {
     const node = this.registry.getConnectedNode(nodeId);

@@ -188,15 +188,45 @@ export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle
     if (x < y) a.fx += (dx < 0 ? -x : x) * weight;
     else a.fy += (dy < 0 ? -y : y) * weight;
   };
+  let rx = 0, ry = 0;
+  for (const tag of active) {
+    rx = Math.max(rx, tag.rx);
+    ry = Math.max(ry, tag.ry);
+  }
+  let width = 2 * rx + 13, height = 2 * ry + 13;
+  for (const point of hud.landmarks) {
+    width = Math.max(width, rx + point.rx + 18);
+    height = Math.max(height, ry + point.ry + 18);
+  }
+  const stride = Math.ceil(hud.width / width) + 3;
+  const cell = (point: { x: number; y: number }) => Math.floor(point.y / height) * stride + Math.floor(point.x / width);
+  function populate<T extends { x: number; y: number }>(grid: Map<number, T[]>, points: T[]) {
+    for (const bucket of grid.values()) bucket.length = 0;
+    for (const point of points) {
+      const center = cell(point);
+      for (let row = -1; row <= 1; row++) {
+        for (let col = -1; col <= 1; col++) {
+          const key = center + row * stride + col;
+          let bucket = grid.get(key);
+          if (!bucket) grid.set(key, bucket = []);
+          bucket.push(point);
+        }
+      }
+    }
+  }
+  const grid = new Map<number, SpringTag[]>();
+  const landmarks = new Map<number, HudState["landmarks"]>();
+  populate(landmarks, hud.landmarks);
   for (let k = 0; k < steps; k++) {
+    populate(grid, active);
     for (const a of active) {
       const pull = a.i === hud.selected || a.i === hud.models.length ? 0.22 : 0.042;
       const tag = a as TagBase & { fx: number; fy: number };
       tag.fx = (a.ax - a.x) * pull;
       tag.fy = (a.ay - a.y) * pull;
-      if (a.priority < 9) for (const b of active) if (a !== b) repel(a, b, 13, b.priority >= 9 ? 0.58 : 0.25);
+      if (a.priority < 9) for (const b of grid.get(cell(a))!) if (a !== b) repel(a, b, 13, b.priority >= 9 ? 0.58 : 0.25);
       for (const o of obstacles) repel(a, o, 10, 0.63);
-      if (a.priority < 9) for (const o of hud.landmarks) repel(a, o, o.i === a.i ? 18 : 13, 0.44);
+      if (a.priority < 9) for (const o of landmarks.get(cell(a)) ?? []) repel(a, o, o.i === a.i ? 18 : 13, 0.44);
     }
     for (const a of active) {
       const tag = a as TagBase & { fx: number; fy: number };

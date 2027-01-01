@@ -663,7 +663,7 @@ it("round trips only per-page Settings view grants and audits removal", async ()
         broadcastAccessChange: () => {},
       }),
     });
-    const pages = ["audit_log", "contradictions", "access_explain", "session_review", "card_dispatch", "summaries", "node_placement"];
+    const pages = ["audit_log", "contradictions", "access_explain", "session_review", "card_dispatch", "summaries", "node_placement", "usage_view_all"];
     const entries = pages.map(settingsId => ({ kind: "settings_tab", settingsId, level: "view", effect: "allow" }));
     const save = (payload: Record<string, unknown>) => app.inject({
       method: "POST", url: "/api/admin/roles", payload: { name: "Readers", ...payload },
@@ -687,7 +687,7 @@ it("round trips only per-page Settings view grants and audits removal", async ()
     };
     expect(await read()).toEqual(expect.arrayContaining(entries));
     expect((await save({ id, entries: [entries[0]] })).statusCode).toBe(200);
-    expect(await read()).toHaveLength(7);
+    expect(await read()).toHaveLength(pages.length);
     const cleared = await save({ id, entries: [], replaceSettingsEntries: true });
     expect(cleared.statusCode, cleared.body).toBe(200);
     expect(cleared.json()).toMatchObject({

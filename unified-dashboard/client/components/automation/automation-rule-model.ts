@@ -4,6 +4,9 @@ import {
   type AutomationAction,
   type AutomationCatalog,
   type AutomationRule,
+  type NodeResourceCondition,
+  type NodeResourceMetric,
+  type NodeResourceTrigger,
   type RuleDefinition,
   type ValidationIssue,
 } from "../../lib/automation-api";
@@ -50,13 +53,17 @@ export function defaultActionForType(type: string, catalog: AutomationCatalog): 
   return { type, terminal };
 }
 
+export function defaultRuleWhen(catalog: AutomationCatalog): RuleDefinition["when"] {
+  return { fact: catalog.facts[0] ?? "card.status", op: "eq", value: "" };
+}
+
 export function newRuleDefinition(catalog: AutomationCatalog): RuleDefinition {
   const event = catalog.events[0]?.type ?? "card.status_entered";
   const actionType = catalog.actions.find(item => item.type !== "deny")?.type ?? "create_linked_card";
   return {
     plane: "automation",
     trigger: { id: "event", type: "event", event },
-    when: { fact: catalog.facts[0] ?? "card.status", op: "eq", value: "" },
+    when: defaultRuleWhen(catalog),
     then: [defaultActionForType(actionType, catalog)],
     cooldownSeconds: 60,
     maxPerDay: 10,
@@ -108,4 +115,80 @@ export function isAdvancedPath(path: string): boolean {
 export function numberFrom(value: string): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function optionalNumberFrom(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number.parseFloat(trimmed);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+export function nullableNumberFrom(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number.parseFloat(trimmed);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+export const NODE_RESOURCE_METRICS: NodeResourceMetric[] = ["any", "cpu", "memory", "disk"];
+
+export function nodeResourceTriggerFor(
+  id: string,
+  condition: NodeResourceCondition,
+  cooldownSeconds?: number,
+): NodeResourceTrigger {
+  const cooldown = cooldownSeconds !== undefined ? { cooldownSeconds } : {};
+  if (condition === "low_load") {
+    return {
+      id, type: "node_resource", condition, cpuMaxUsagePercent: 35, memoryMaxUsagePercent: 70,
+      diskMaxUsagePercent: 80, sustainedSeconds: 300, ...cooldown,
+    };
+  }
+  if (condition === "recovered") {
+    return { id, type: "node_resource", condition, metric: "any", sustainedSeconds: 0, ...cooldown };
+  }
+  return {
+    id, type: "node_resource", condition: "threshold_exceeded", metric: "cpu",
+    usagePercentThreshold: 90, loadPerCoreThreshold: 2, sustainedSeconds: 180, recoveryMarginPercent: 5, ...cooldown,
+  };
+}
+
+export function withNodeResourceCondition(
+  current: NodeResourceTrigger,
+  condition: NodeResourceCondition,
+): NodeResourceTrigger {
+  if (current.condition === condition) return current;
+  return nodeResourceTriggerFor(current.id, condition, current.cooldownSeconds);
+}
+
+export function withNodeResourceMetric(
+  current: NodeResourceTrigger,
+  metric: NodeResourceMetric,
+): NodeResourceTrigger {
+  if (current.condition === "low_load") return current;
+  const cooldown = current.cooldownSeconds !== undefined ? { cooldownSeconds: current.cooldownSeconds } : {};
+  if (metric === "any") {
+    return {
+      id: current.id, type: "node_resource", condition: current.condition, metric: "any",
+      sustainedSeconds: current.sustainedSeconds ?? 0, ...cooldown,
+    };
+  }
+  const next: NodeResourceTrigger = {
+    id: current.id, type: "node_resource", condition: current.condition, metric,
+    usagePercentThreshold: current.usagePercentThreshold ?? 90,
+    sustainedSeconds: current.sustainedSeconds ?? 0,
+    recoveryMarginPercent: current.recoveryMarginPercent ?? 5,
+    ...cooldown,
+  };
+  if (metric === "cpu") {
+    next.loadPerCoreThreshold = current.metric === "cpu" && current.loadPerCoreThreshold !== undefined
+      ? current.loadPerCoreThreshold
+      : 2;
+  } else {
+    next.minAvailableGib = current.metric === metric && current.minAvailableGib !== undefined
+      ? current.minAvailableGib
+      : null;
+  }
+  return next;
 }

@@ -708,6 +708,9 @@ export class ClaudeEngineAdapter
           fallbackResult: lastText,
         });
         for (const payload of payloads) {
+          if (["result", "complete", "error"].includes(payload.type) && this.activeAccountId) {
+            Object.assign(payload, { usage_account_id: this.activeAccountId });
+          }
           await emitPayload(channel, payload);
         }
         if (clientEvent.type === "input_request") {

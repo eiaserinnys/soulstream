@@ -6,14 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { installSummary, waitAndCreateWorkspace } from '../windows/finish.mjs';
 import { readInstallerText } from '../seed/locales/installer-text.mjs';
-import { PAS, atomContext, dailyReviewWrite, eligibleAgents, expectedAgentWrites, profilePath, seedNodes } from './support/default_agents.mjs';
+import { NODE_RESOURCE_PRESETS, PAS, atomContext, dailyReviewWrite, eligibleAgents, expectedAgentWrites, nodeResourceAutomationWrites, profilePath, seedNodes } from './support/default_agents.mjs';
 
 const COOKIE = 'soul_dashboard_auth=fake-finish-session';
 const SEED_NODE = '00000000-aaaa-4bbb-8ccc-000000000001';
 const SEED_MAP = seedNodes({ common_rules: SEED_NODE });
 const BACKEND_AGENTS = ['/api/agent-profiles/claude-default', '/api/agent-profiles/codex-default'];
 
-async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [], passwordEnabled = true, passwordStatusCode = 200 } = {}) {
+async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [], automationRuleStatuses = [], automationRuleDrop = false, passwordEnabled = true, passwordStatusCode = 200 } = {}) {
   const requests = [];
   const folders = [];
   const profiles = new Map(existing.map((id) => [id, {}]));
@@ -49,6 +49,10 @@ async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [], p
       if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
       return send(status, { job: jobs.get(job.idempotencyKey) });
     }
+    if (path === '/api/settings/automation/rules' && req.method === 'POST') {
+      if (automationRuleDrop) { req.socket.destroy(); return; }
+      return send(automationRuleStatuses.shift() ?? 201, {});
+    }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
@@ -66,6 +70,9 @@ function context(dir, port) {
 }
 
 const writes = (orch) => orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path));
+const automationRuleWrites = (orch) => orch.requests
+  .filter((request) => request.method === 'POST' && request.path === '/api/settings/automation/rules')
+  .map((request) => JSON.parse(request.body));
 const agentWrites = (ctx) => expectedAgentWrites({ platform: 'win32', backends: ctx.backends, nodes: SEED_MAP, workspace: ctx.workspace });
 const profilePaths = (ctx) => [...BACKEND_AGENTS, ...agentWrites(ctx).filter((write) => !write.path.endsWith('/portrait')).map((write) => write.path)];
 const PROFILE_COUNT = BACKEND_AGENTS.length + eligibleAgents({ platform: 'win32', backends: ['claude', 'codex'], nodes: SEED_MAP }).length;
@@ -111,10 +118,14 @@ test('finish creates the workspace folder, the backend agents, the default agent
     const job = dailyReviewWrite('folder-work-1');
     assert.deepEqual(writes(orch).map(({ method, path, body }) => ({ method, path, body: JSON.parse(body) })),
       [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'), ...agentWrites(ctx), job, job]);
+    const expectedAutomation = nodeResourceAutomationWrites().map(({ body }) => body);
+    assert.deepEqual(automationRuleWrites(orch), expectedAutomation);
     const original = structuredClone([...orch.profiles]);
     const first = writes(orch).length;
+    const firstAutomation = automationRuleWrites(orch).length;
     await waitAndCreateWorkspace(ctx);
     assert.deepEqual(writes(orch).slice(first).map((write) => write.path), [...profilePaths(ctx), '/api/recurring-jobs']);
+    assert.deepEqual(automationRuleWrites(orch).slice(firstAutomation), expectedAutomation);
     assert.equal(orch.profiles.size, PROFILE_COUNT);
     assert.deepEqual([...orch.profiles], original);
     assert.equal(orch.jobs.size, 1);
@@ -122,15 +133,21 @@ test('finish creates the workspace folder, the backend agents, the default agent
 });
 
 test('finish keeps going when the server refuses a default agent or the daily review job', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
-  const orch = await startFakeOrch({ profileStatus: 422, jobStatuses: [422] });
-  try {
-    const ctx = context(dir, orch.port);
-    await waitAndCreateWorkspace(ctx);
-    assert.deepEqual(writes(orch).map((write) => write.path), [...profilePaths(ctx), '/api/recurring-jobs']);
-    assert.equal(orch.profiles.size, 0);
-    assert.equal(orch.jobs.size, 0);
-  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+  for (const nodeResourceOptions of [
+    { automationRuleStatuses: [422, 422, 422, 422, 422] },
+    { automationRuleDrop: true },
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+    const orch = await startFakeOrch({ profileStatus: 422, jobStatuses: [422], ...nodeResourceOptions });
+    try {
+      const ctx = context(dir, orch.port);
+      await waitAndCreateWorkspace(ctx);
+      assert.deepEqual(writes(orch).map((write) => write.path), [...profilePaths(ctx), '/api/recurring-jobs']);
+      assert.equal(automationRuleWrites(orch).length, NODE_RESOURCE_PRESETS.length);
+      assert.equal(orch.profiles.size, 0);
+      assert.equal(orch.jobs.size, 0);
+    } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+  }
 });
 
 test('finish leaves an existing default PAS profile alone and uploads no portrait for it', async () => {
@@ -196,4 +213,18 @@ test('the four installer tables have the same finish keys and placeholders', () 
     assert.deepEqual(Object.keys(table).sort(), Object.keys(first).sort());
     for (const key of Object.keys(first)) assert.equal(placeholders(table[key]), placeholders(first[key]), key);
   }
+  const names = LANGUAGES.map((lang) => readInstallerText(lang).nodeResourceAutomations);
+  for (const table of names) {
+    assert.deepEqual(Object.keys(table).sort(), [...NODE_RESOURCE_PRESETS].sort());
+    for (const preset of NODE_RESOURCE_PRESETS) assert.ok(table[preset].trim());
+  }
+  assert.deepEqual(
+    Object.fromEntries(LANGUAGES.map((lang) => [lang, readInstallerText(lang).nodeResourceAutomations['node-resource-low-load@1']])),
+    {
+      ko: '노드 저부하 재개 검토',
+      en: 'Node low load resume review',
+      ja: 'ノード低負荷の再開検討',
+      'zh-Hans': '节点低负载恢复审查',
+    },
+  );
 });

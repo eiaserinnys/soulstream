@@ -249,7 +249,9 @@ export class AntigravityEventMapper {
       ...(contextUsage ? [contextUsage] : []),
       { type: "error", ...common, ...usage, ...billing, fatal: true, message,
         ...(exit.authRequired || AUTH_REQUIRED_PATTERN.test(result?.error ?? "") || AUTH_REQUIRED_PATTERN.test(exit.error ?? "")
-          ? { error_code: "antigravity_auth_required" } : {}) },
+          ? { error_code: "antigravity_auth_required" }
+          : /^conversation "[^"]+" not found$/.test(message)
+            ? { error_code: "antigravity_conversation_missing" } : {}) },
     ];
   }
 }

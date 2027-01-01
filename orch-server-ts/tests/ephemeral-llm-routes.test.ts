@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AntigravityEphemeralExecutionError, AntigravityEphemeralExecutor } from "../src/llm/antigravity_ephemeral_executor.js";
 import { ClaudeEphemeralExecutionError } from "../src/llm/claude_ephemeral_executor.js";
 import { CodexEphemeralExecutor, NodeCodexExecProcess } from "../src/llm/codex_ephemeral_executor.js";
+import { resolveEphemeralModel } from "../src/llm/ephemeral_model.js";
 
 import {
   CodexEphemeralExecutionError,
@@ -15,6 +16,19 @@ const config = parseOrchServerConfig({
   databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
   authBearerToken: "service-token",
 });
+
+const aliasCatalog = {
+  presets: [
+    { id: "preset-x", label: "Preset X", backend: "codex" as const, model: "model-x" },
+    { id: "preset-y", label: "Preset Y", backend: "codex" as const, model: "model-y" },
+    { id: "preset-z", label: "Preset Z", backend: "antigravity" as const, model: "model-z" },
+    { id: "preset-w", label: "Preset W", backend: "claude" as const, model: "model-w" },
+  ],
+  preset_aliases: [
+    { id: "alias-x", target: "preset-x", label: "Preset X" },
+    { id: "alias-z", target: "preset-z", label: "Preset Z" },
+  ],
+};
 
 describe("ephemeral LLM routes", () => {
   it.each(["codex", "antigravity"] as const)("returns 503 for %s authentication failure", async (backend) => {
@@ -232,10 +246,10 @@ describe("ephemeral LLM routes", () => {
     const claudeResult = { content: '{"reply":"bonjour"}', model: "sonnet", latencyMs: 44, attempts: 1,
       spawnDurationMs: 40, peakConcurrentSpawns: 1, usage: { input_tokens: 5, output_tokens: 3 } };
     const claudeGenerate = vi.fn(async () => claudeResult);
-    const resolveClaudeModel = vi.fn((model: string) => model === "claude-sonnet" ? "sonnet" : model);
+    const resolveModel = vi.fn((backend: string, model: string) => model === "claude-sonnet" ? "sonnet" : model);
     const generate = vi.fn();
     const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
-      generator: { generate }, claudeGenerator: { generate: claudeGenerate }, resolveClaudeModel } });
+      generator: { generate }, claudeGenerator: { generate: claudeGenerate }, resolveModel } });
     const outputSchema = { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] };
 
     const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
@@ -246,10 +260,71 @@ describe("ephemeral LLM routes", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ content: claudeResult.content, model: "sonnet", latency_ms: 44, attempts: 1,
       usage: claudeResult.usage });
-    expect(resolveClaudeModel).toHaveBeenCalledWith("claude-sonnet");
+    expect(resolveModel).toHaveBeenCalledWith("claude", "claude-sonnet");
     expect(claudeGenerate).toHaveBeenCalledWith({ prompt: "translate", model: "sonnet", reasoningEffort: "xhigh",
       outputSchema, timeoutMs: 90_000, maxAttempts: 2, concurrencyLimit: 1 });
     expect(generate).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("resolves a codex preset alias for backend codex", async () => {
+    const result = { content: '{"reply":"hello"}', model: "model-x", latencyMs: 12, attempts: 1,
+      spawnDurationMs: 10, peakConcurrentSpawns: 1, usage: { input_tokens: 3, output_tokens: 2 } };
+    const generate = vi.fn(async () => result);
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate }, resolveModel: (backend, model) => resolveEphemeralModel(aliasCatalog, backend, model) } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" }, payload: { prompt: "hello", model: "alias-x", backend: "codex" } });
+
+    expect(response.statusCode).toBe(200);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model: "model-x" }));
+    await app.close();
+  });
+
+  it("resolves an antigravity preset alias for backend antigravity", async () => {
+    const result = { content: '{"reply":"hello"}', model: "model-z", latencyMs: 12, attempts: 1,
+      spawnDurationMs: 10, peakConcurrentSpawns: 1, usage: { input_tokens: 3, output_tokens: 2 } };
+    const generate = vi.fn(async () => result);
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate: vi.fn() }, antigravityGenerator: { generate },
+      resolveModel: (backend, model) => resolveEphemeralModel(aliasCatalog, backend, model) } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" }, payload: { prompt: "hello", model: "alias-z", backend: "antigravity" } });
+
+    expect(response.statusCode).toBe(200);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model: "model-z" }));
+    await app.close();
+  });
+
+  it.each(["model-x", "model-legacy"])("passes model %s through unchanged when it is not a preset or alias", async (model) => {
+    const result = { content: '{"reply":"hello"}', model, latencyMs: 12, attempts: 1,
+      spawnDurationMs: 10, peakConcurrentSpawns: 1, usage: { input_tokens: 3, output_tokens: 2 } };
+    const generate = vi.fn(async () => result);
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate }, resolveModel: (backend, modelName) => resolveEphemeralModel(aliasCatalog, backend, modelName) } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" }, payload: { prompt: "hello", model } });
+
+    expect(response.statusCode).toBe(200);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model }));
+    await app.close();
+  });
+
+  it("passes the model name through when the preset backend differs from the requested backend", async () => {
+    const result = { content: '{"reply":"hello"}', model: "preset-w", latencyMs: 12, attempts: 1,
+      spawnDurationMs: 10, peakConcurrentSpawns: 1, usage: { input_tokens: 3, output_tokens: 2 } };
+    const generate = vi.fn(async () => result);
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator: { generate }, resolveModel: (backend, model) => resolveEphemeralModel(aliasCatalog, backend, model) } });
+
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" }, payload: { prompt: "hello", model: "preset-w", backend: "codex" } });
+
+    expect(response.statusCode).toBe(200);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model: "preset-w" }));
     await app.close();
   });
 

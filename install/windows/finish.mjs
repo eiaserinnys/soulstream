@@ -1,7 +1,7 @@
 // After the services are up: wait for them, create the default workspace folder, refresh the model presets.
 import { readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
-import { fillText, readInstallerText } from '../seed/locales/installer-text.mjs';
+import { fillText, NODE_RESOURCE_AUTOMATION_PRESETS, readInstallerText } from '../seed/locales/installer-text.mjs';
 import { fail, httpRequest, log, readEnvValue, sleep, waitFor, withLogTails } from './lib.mjs';
 import { DEFAULT_AGENT_SET, readAtomSeedMap } from './render_config.mjs';
 
@@ -90,8 +90,24 @@ async function registerDailyReviewJob(ctx, headers, workspaceFolder, dailyReview
   if (created.status !== 200 && created.status !== 201) log(fillText(dailyReviewFailed, { status: created.status }));
 }
 
+// Registers the five node resource automation presets. A refusal or connection error only warns.
+async function registerNodeResourceAutomations(ctx, headers, names, nodeResourceAutomationFailed) {
+  for (const preset of NODE_RESOURCE_AUTOMATION_PRESETS) {
+    let status = 0;
+    try {
+      const response = await httpRequest(`${orchUrl(ctx)}/api/settings/automation/rules`, {
+        method: 'POST', headers, body: { name: names[preset], preset, scopeKind: 'system', enabled: true },
+      });
+      status = response.status;
+    } catch {
+      status = 0;
+    }
+    if (![200, 201, 409].includes(status)) log(fillText(nodeResourceAutomationFailed, { status }));
+  }
+}
+
 export async function waitAndCreateWorkspace(ctx) {
-  const { workspaceFolder, dailyReview, finish } = readInstallerText(ctx.lang ?? 'ko');
+  const { workspaceFolder, dailyReview, nodeResourceAutomations, finish } = readInstallerText(ctx.lang ?? 'ko');
   const bearer = { Authorization: `Bearer ${readEnvValue(join(ctx.soulDir, '.env.orch'), 'AUTH_BEARER_TOKEN')}` };
   const serviceLogs = ['haniel.err.log', 'haniel.log', 'atom.log', 'orch.log', 'worker.log'].map((name) => join(ctx.logsDir, name));
   await withLogTails(serviceLogs, () => waitFor('Soulstream, the worker and the local node', async () => {
@@ -116,6 +132,7 @@ export async function waitAndCreateWorkspace(ctx) {
   if ((await folderCount(ctx, session, workspaceFolder)) !== 1) throw fail('The workspace folder was not created exactly once.');
   await registerDefaultAgents(ctx, session, finish.defaultAgentFailed);
   await registerDailyReviewJob(ctx, session, workspaceFolder, dailyReview, finish.dailyReviewFailed);
+  await registerNodeResourceAutomations(ctx, session, nodeResourceAutomations, finish.nodeResourceAutomationFailed);
   const anonymous = await httpRequest(`${orchUrl(ctx)}/api/folders`);
   if (anonymous.status !== 401) throw fail(`An unauthenticated request to /api/folders answered HTTP ${anonymous.status}, expected 401.`);
 }

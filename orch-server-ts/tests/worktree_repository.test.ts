@@ -47,7 +47,11 @@ function fixture(options: FixtureOptions = {}) {
   const sql = Object.assign(async (parts: TemplateStringsArray, ...values: unknown[]) => {
     const query = parts.join("?"); calls.push({ query, values });
     if (query.includes("UPDATE worktrees")) {
-      if (query.includes("state = 'removing'")) row = { ...row, state: "removing", branch_delete_expected_sha: values[0] as string | null };
+      if (query.includes("state = 'removing'")) {
+        const branch = query.includes("branch = COALESCE") ? values[1] as string | null : null;
+        row = { ...row, state: "removing", branch_delete_expected_sha: values[0] as string | null,
+          ...(branch ? { branch } : {}) };
+      }
       if (query.includes("state = 'ready'")) row = { ...row, state: "ready" };
       if (query.includes("state = 'removed'")) row = { ...row, state: "removed", removed_at: now };
       if (query.includes("branch_delete_expected_sha = ?")) row = { ...row, branch_delete_expected_sha: values[0] as string };
@@ -283,6 +287,37 @@ describe("WorktreeRepository mutation ownership", () => {
       await expect(repository.beginRemove({ ...actor, worktreeId: "wt", expectedSha: "a" } as never))
         .rejects.toMatchObject({ statusCode: 422 });
     }
+  });
+
+  it("renames the branch only when beginRemove carries one", async () => {
+    const { repository } = fixture({
+      lineage: [{ kind: "session", id: "actor" }, { kind: "card", id: CARD }],
+      creators: [{ session_id: "owner", card_id: CARD, status: RUNNING, updated_at: new Date("2026-10-01T00:00:00Z") }],
+      cards: [{ id: CARD, status: RUNNING }],
+    });
+    expect(await repository.beginRemove({ actorSessionId: "actor", worktreeId: "wt", expectedSha: "a", branch: "feature/switched" }))
+      .toMatchObject({ state: "removing", branch: "feature/switched" });
+
+    const withoutBranch = fixture({
+      lineage: [{ kind: "session", id: "actor" }, { kind: "card", id: CARD }],
+      creators: [{ session_id: "owner", card_id: CARD, status: RUNNING, updated_at: new Date("2026-10-01T00:00:00Z") }],
+      cards: [{ id: CARD, status: RUNNING }],
+    });
+    expect(await withoutBranch.repository.beginRemove({ actorSessionId: "actor", worktreeId: "wt", expectedSha: "a" }))
+      .toMatchObject({ state: "removing", branch: "feature" });
+  });
+
+  it("rejects another live card's worktree even when beginRemove carries a branch", async () => {
+    const { repository, row } = fixture({
+      lineage: [{ kind: "session", id: "actor" }, { kind: "card", id: OTHER_CARD }],
+      creators: [{ session_id: "owner", card_id: CARD, status: RUNNING, updated_at: new Date("2026-10-01T00:00:00Z") }],
+      cards: [{ id: CARD, status: RUNNING }, { id: OTHER_CARD, status: RUNNING }],
+    });
+    await expect(repository.beginRemove({
+      actorSessionId: "actor", worktreeId: "wt", expectedSha: "a", branch: "feature/hijack",
+    })).rejects.toMatchObject({ code: "WORKTREE_NOT_OWNED" });
+    expect(row().branch).toBe("feature");
+    expect(row().state).toBe("ready");
   });
 });
 

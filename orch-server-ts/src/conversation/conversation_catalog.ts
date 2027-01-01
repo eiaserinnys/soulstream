@@ -1,3 +1,4 @@
+import { isRetiredPresetId } from "@soulstream/model-catalog";
 import type { Viewer } from "../usage/account_visibility.js";
 import type { ModelPresetAvailability } from "../model/model_preset_availability.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
@@ -50,10 +51,12 @@ export class ConversationCatalog {
           node.connected ? await this.options.listAgentProfiles(node.nodeId) : undefined,
         ] as const)));
     const models: ConversationModel[] = [];
+    const aliases = this.options.modelCatalog.snapshot().preset_aliases;
     for (const node of nodes) {
       const presets = this.options.listKnownForNode(node.nodeId, viewer);
       if (!presets) continue;
       for (const preset of presets) {
+        if (isRetiredPresetId(aliases, preset.id)) continue;
         const group = { id: node.nodeId, label: node.nodeId };
         if (!node.connected) {
           models.push({ id: this.idFor(node.nodeId, preset.id), label: preset.label, available: false,

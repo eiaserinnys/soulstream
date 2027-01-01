@@ -53,6 +53,16 @@ test("resolveModelPreset returns the target preset for an alias and the preset i
   assert.throws(() => resolveModelPreset(catalog, "codex-missing"), /Unknown model preset/);
 });
 
+test("an alias with retired_model keeps it and still resolves to its target preset", () => {
+  const catalog = ModelCatalogSchema.parse(document({
+    preset_aliases: [alias({ id: "old-sol", label: "Old Sol", retired_model: "model-q0" })],
+  }));
+  assert.deepEqual(catalog.preset_aliases, [
+    { id: "old-sol", target: "codex-6.1-quebec", label: "Old Sol", retired_model: "model-q0" },
+  ]);
+  assert.equal(resolveModelPreset(catalog, "old-sol").id, "codex-6.1-quebec");
+});
+
 test("defaults may name an alias without a reference error", () => {
   const catalog = ModelCatalogSchema.parse(document({
     preset_aliases: [alias()],

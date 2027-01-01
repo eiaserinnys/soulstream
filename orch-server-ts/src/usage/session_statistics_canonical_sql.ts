@@ -1,3 +1,4 @@
+import { usagePredicate } from "./usage_access.js";
 import type { FactDraft } from "./session_statistics_normalizer.js";
 import type {
   EventIngressQuerySql,
@@ -156,9 +157,24 @@ export async function createCanonicalSessionStatisticsFacts(
     await sql`ANALYZE pg_temp.material_scope_facts`;
   }
   const materialCtes = createSessionStatisticsMaterialCtes(fragment, options);
+  const scopeFilter = options?.usageScope;
+  // Supporting events can precede the day and have no account. Match the
+  // terminal owner first, then associate its command (legacy input if unkeyed).
+  const matchingOwners = scopeFilter?.query.account ? fragment`,
+    matching_owners AS MATERIALIZED (
+      SELECT DISTINCT s.session_id, s.accounting_key, s.input_id
+      FROM labeled_usage_selections s JOIN scoped_facts f
+        ON f.session_id=s.session_id AND f.event_id=s.owner_event_id
+      WHERE s.state='owned' AND ${usagePredicate(fragment, scopeFilter.query, scopeFilter.viewer)}
+    )` : fragment``;
+  const visibleRow = scopeFilter ? fragment`EXISTS (
+    SELECT 1 FROM session_statistics_facts f WHERE f.session_id=canonical_rows.session_id
+      AND f.event_id=COALESCE(canonical_rows.owner_event_id, canonical_rows.selection_event_id)
+      AND ${usagePredicate(fragment, scopeFilter.query, scopeFilter.viewer)}
+  )` : fragment`true`;
   const rows = await sql<readonly CanonicalSqlRow[]>`
     WITH ${usageCtes},
-      ${materialCtes}
+      ${materialCtes} ${matchingOwners}
     SELECT * FROM (
       SELECT row_kind, session_id, selection_event_id, input_id, missing_identity, accounting_key,
         owner_event_id, candidate_event_id, candidate_type, representation,
@@ -185,6 +201,11 @@ export async function createCanonicalSessionStatisticsFacts(
         state, selection_quality, owner_recorded_at, fact
       FROM unmatched_incomplete_owner_rows
     ) AS canonical_rows
+    WHERE ${scopeFilter?.query.account ? fragment`CASE WHEN row_kind IN ('input_material','tool_call','boundary')
+      THEN CASE WHEN accounting_key IS NOT NULL
+        THEN (session_id, accounting_key) IN (SELECT session_id, accounting_key FROM matching_owners)
+        ELSE (session_id, input_id) IN (SELECT session_id, input_id FROM matching_owners) END
+      ELSE ${visibleRow} END` : visibleRow}
     ORDER BY session_id, row_kind, accounting_key NULLS FIRST,
       coalesce(candidate_event_id, owner_event_id, 0),
       coalesce(fact ->> 'part_key', '')

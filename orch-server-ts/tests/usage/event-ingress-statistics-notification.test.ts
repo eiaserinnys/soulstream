@@ -159,8 +159,9 @@ function fakeSql(
 ): EventIngressSql {
   const json = (value: unknown) => value;
   const query = (async (strings: TemplateStringsArray) =>
+    strings.join("?").includes("SELECT s.pas_kind='team' AS team") ? [] :
     await execute(strings.join("?"))) as EventIngressQuerySql;
-  const transactionSql = Object.assign(query, { json }) as EventIngressQuerySql;
+  const transactionSql = Object.assign(query, { json, fragment: (strings: TemplateStringsArray) => strings.join("?") }) as EventIngressQuerySql;
   const begin = async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) => {
     const result = await callback(transactionSql);
     observeTransaction?.(result);

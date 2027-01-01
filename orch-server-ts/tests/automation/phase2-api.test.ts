@@ -1,6 +1,16 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { buildPublishGate, buildRequireReviewPass, buildSpawnPublishCard, buildThreeFailures } from "../../src/automation/presets.js";
+import {
+  buildNodeResourceCpuAlert,
+  buildNodeResourceDiskAlert,
+  buildNodeResourceLowLoad,
+  buildNodeResourceMemoryAlert,
+  buildNodeResourceRecovered,
+  buildPublishGate,
+  buildRequireReviewPass,
+  buildSpawnPublishCard,
+  buildThreeFailures,
+} from "../../src/automation/presets.js";
 import { registerAutomationSettingsRoutes, type AutomationSettingsRouteOptions } from "../../src/automation/routes.js";
 import type {
   AutomationSettings,
@@ -673,6 +683,8 @@ describe("Phase 2 automation REST API", () => {
     expect(body.bindingRoles).toEqual(["triage", "advisor", "implementer", "repoPusher"]);
     expect(body.presets).toEqual([
       "three-failures@1", "librarian@1", "require-review-pass@1", "publish-gate@1", "spawn-publish-card@1",
+      "node-resource-cpu-alert@1", "node-resource-memory-alert@1", "node-resource-disk-alert@1",
+      "node-resource-recovered@1", "node-resource-low-load@1",
     ]);
     expect(body.planes).toEqual(["guard", "automation"]);
     expect(body.processStages).toEqual([
@@ -1583,6 +1595,220 @@ describe("Phase 2 automation REST API", () => {
     });
     expect(unavailable.statusCode).toBe(503);
     await withoutService.app.close();
+    await app.close();
+  });
+
+  it("rejects folder-scoped node_resource rules on create, update, and proposal", async () => {
+    const { app, state } = createHarness();
+    await app.ready();
+    seedFolder(state, "folder-1");
+    seedRule(state, {
+      ruleId: "folder-rule",
+      definition: buildSpawnPublishCard(),
+      scopeKind: "folder",
+      folderId: "folder-1",
+    });
+
+    const invalidShape = {
+      detail: "Invalid rule definition",
+      errors: [{ path: expect.any(String), message: expect.any(String) }],
+    };
+    const created = await app.inject({
+      method: "POST",
+      url: `${base}/rules`,
+      headers: browser,
+      payload: {
+        name: "Folder CPU", preset: "node-resource-cpu-alert@1",
+        scopeKind: "folder", folderId: "folder-1",
+      },
+    });
+    expect(created.statusCode).toBe(422);
+    expect(created.json()).toMatchObject(invalidShape);
+
+    const updated = await app.inject({
+      method: "PUT",
+      url: `${base}/rules/folder-rule`,
+      headers: browser,
+      payload: { expectedVersion: 1, definition: buildNodeResourceCpuAlert() },
+    });
+    expect(updated.statusCode).toBe(422);
+    expect(updated.json()).toMatchObject(invalidShape);
+
+    const proposed = await app.inject({
+      method: "POST",
+      url: `${base}/rules/folder-rule/proposals`,
+      headers: browser,
+      payload: { preset: "node-resource-cpu-alert@1" },
+    });
+    expect(proposed.statusCode).toBe(422);
+    expect(proposed.json()).toMatchObject(invalidShape);
+
+    await app.close();
+  });
+
+  it("simulates node_resource presets with matching events and metrics", async () => {
+    const { app, state } = createHarness();
+    await app.ready();
+    seedFolder(state, "folder-1");
+    const cases = [
+      {
+        definition: buildNodeResourceCpuAlert(),
+        eventType: "node.resource_threshold_exceeded",
+        metric: "cpu",
+        triggerReason: "threshold_exceeded",
+      },
+      {
+        definition: buildNodeResourceMemoryAlert(),
+        eventType: "node.resource_threshold_exceeded",
+        metric: "memory",
+        triggerReason: "threshold_exceeded",
+      },
+      {
+        definition: buildNodeResourceDiskAlert(),
+        eventType: "node.resource_threshold_exceeded",
+        metric: "disk",
+        triggerReason: "threshold_exceeded",
+      },
+      {
+        definition: buildNodeResourceRecovered(),
+        eventType: "node.resource_recovered",
+        metric: "any",
+        triggerReason: "recovered",
+      },
+      {
+        definition: buildNodeResourceLowLoad(),
+        eventType: "node.resource_low_load",
+        metric: "any",
+        triggerReason: "low_load",
+      },
+    ];
+    for (const entry of cases) {
+      const response = await app.inject({
+        method: "POST",
+        url: `${base}/simulate`,
+        headers: browser,
+        payload: {
+          definition: entry.definition,
+          eventType: entry.eventType,
+          facts: {
+            "node.id": "node-1",
+            "node.metric": entry.metric,
+            "node.triggerReason": entry.triggerReason,
+          },
+          killSwitchActive: false,
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().results[0]).toMatchObject({ decision: "match", matched: true });
+    }
+
+    const wrongEvent = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildNodeResourceCpuAlert(),
+        eventType: "node.resource_recovered",
+        facts: { "node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "recovered" },
+        killSwitchActive: false,
+      },
+    });
+    expect(wrongEvent.json().results[0]).toMatchObject({ decision: "no_match", matched: false });
+
+    const wrongMetric = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildNodeResourceCpuAlert(),
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.metric": "memory", "node.triggerReason": "threshold_exceeded" },
+        killSwitchActive: false,
+      },
+    });
+    expect(wrongMetric.json().results[0]).toMatchObject({ decision: "no_match", matched: false });
+
+    const noMetricFact = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildNodeResourceCpuAlert(),
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.triggerReason": "threshold_exceeded" },
+        killSwitchActive: false,
+      },
+    });
+    expect(noMetricFact.json().results[0]).toMatchObject({ decision: "match", matched: true });
+
+    const anyMetricIgnored = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildNodeResourceRecovered(),
+        eventType: "node.resource_recovered",
+        facts: { "node.id": "node-1", "node.metric": "memory", "node.triggerReason": "recovered" },
+        killSwitchActive: false,
+      },
+    });
+    expect(anyMetricIgnored.json().results[0]).toMatchObject({ decision: "match", matched: true });
+
+    const lowLoadMetricIgnored = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildNodeResourceLowLoad(),
+        eventType: "node.resource_low_load",
+        facts: { "node.id": "node-1", "node.metric": "disk", "node.triggerReason": "low_load" },
+        killSwitchActive: false,
+      },
+    });
+    expect(lowLoadMetricIgnored.json().results[0]).toMatchObject({ decision: "match", matched: true });
+
+    seedRule(state, { ruleId: "rule-node-cpu", definition: buildNodeResourceCpuAlert() });
+    const folderMatch = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        folderId: "folder-1",
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.metric": "cpu", "node.triggerReason": "threshold_exceeded" },
+        killSwitchActive: false,
+      },
+    });
+    expect(folderMatch.json().results.find((entry: { ruleId: string }) => entry.ruleId === "rule-node-cpu"))
+      .toMatchObject({ decision: "match", matched: true });
+
+    const folderMismatch = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        folderId: "folder-1",
+        eventType: "node.resource_threshold_exceeded",
+        facts: { "node.id": "node-1", "node.metric": "memory", "node.triggerReason": "threshold_exceeded" },
+        killSwitchActive: false,
+      },
+    });
+    expect(folderMismatch.json().results.find((entry: { ruleId: string }) => entry.ruleId === "rule-node-cpu"))
+      .toBeUndefined();
+
+    const threshold = await app.inject({
+      method: "POST",
+      url: `${base}/simulate`,
+      headers: browser,
+      payload: {
+        definition: buildThreeFailures(),
+        eventType: "card.work_failed",
+        facts: { "card.linkedAs": null },
+        killSwitchActive: false,
+      },
+    });
+    expect(threshold.json().results[0]).toMatchObject({ decision: "match", matched: true });
+
     await app.close();
   });
 });

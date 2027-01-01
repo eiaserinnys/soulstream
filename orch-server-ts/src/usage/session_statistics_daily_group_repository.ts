@@ -47,7 +47,7 @@ export class SessionStatisticsDailyGroupRepository {
         SELECT g.payload, 'group' AS kind FROM session_statistics_daily_groups AS g
         WHERE g.day = batch.day AND g.aggregation_version = batch.aggregation_version
           AND NOT (batch.day = ANY(${this.sql.array(stale)}::date[]))
-          AND (NOT ${input.access.restricted} OR g.folder_id = ANY(${this.sql.array(input.visibleFolders.map(folder => folder.id))}::text[]))
+          AND (NOT ${input.access.restricted && !input.viewer?.all} OR g.folder_id = ANY(${this.sql.array(input.visibleFolders.map(folder => folder.id))}::text[]))
         UNION ALL
         SELECT s.payload, 'session' AS kind FROM session_statistics_daily_sessions AS s
         WHERE s.day = batch.day AND s.aggregation_version = batch.aggregation_version

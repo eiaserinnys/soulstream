@@ -2,12 +2,13 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type {
   ModelCatalog,
 } from "../model_catalog.js";
-import { UnknownModelPresetError, type ModelPreset } from "@soulstream/model-catalog";
+import { isRetiredPresetId, UnknownModelPresetError, type ModelPreset } from "@soulstream/model-catalog";
 
 import type { CreateTaskParams } from "./task_creation.js";
 import type { Task } from "./task_models.js";
 
 export type ModelPresetResolver = Pick<ModelCatalog, "resolve">;
+export type ModelPresetRuntimeCatalog = Pick<ModelCatalog, "resolve" | "snapshot">;
 
 export class UntrustedExecutionPresetError extends Error {
   constructor(agentId: string, untrustedIds: string[], trustedIds: string[]) {
@@ -118,16 +119,18 @@ function resolveRequiredPreset(
 }
 
 /**
- * Rebuilds non-persisted preset runtime state for hydrated sessions.
+ * Rebuilds preset runtime state for hydrated sessions.
  *
- * The resolved model stored with the session is authoritative across catalog
- * changes. The runtime backend and env are reloaded from the node-local catalog;
- * only the backend is also recorded, never the env.
+ * A stored preset that still resolves under the same id adopts the catalog
+ * model, replacing the stored one. An alias keeps the stored model unless it
+ * matches `retired_model`; sessions without a preset and removed presets keep
+ * the stored model. The backend and env are reloaded from the node-local
+ * catalog; only the backend is also recorded, never the env.
  */
 export function applyModelPresetRuntime(
   task: Task,
   agent: AgentProfile,
-  modelCatalog?: ModelPresetResolver,
+  modelCatalog?: ModelPresetRuntimeCatalog,
 ): "applied" | "not_selected" | "preset_unavailable" {
   if (task.modelPresetBackend) return "applied";
   let preset: ModelPreset | undefined;
@@ -141,6 +144,18 @@ export function applyModelPresetRuntime(
   }
   if (!preset) return "not_selected";
 
+  const storedPresetId = normalizeOptionalString(task.modelPreset);
+  if (storedPresetId === preset.id) {
+    task.model = preset.model;
+  } else {
+    const aliases = storedPresetId ? modelCatalog?.snapshot().preset_aliases : undefined;
+    const retiredModel = storedPresetId && isRetiredPresetId(aliases, storedPresetId)
+      ? aliases?.find((alias) => alias.id === storedPresetId)?.retired_model
+      : undefined;
+    if (retiredModel !== undefined && task.model === retiredModel) {
+      task.model = preset.model;
+    }
+  }
   task.modelPreset = preset.id;
   task.model ??= preset.model;
   task.modelPresetBackend = preset.backend;

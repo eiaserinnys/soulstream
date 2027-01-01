@@ -10,6 +10,7 @@ import { HttpError, parseOrThrow, zodIssues, type AutomationServiceContext } fro
 import { normalizeUnitKey } from "./subject.js";
 import {
   listDefinitionTriggers,
+  nodeResourceEventType,
   type Predicate,
   type RevisionRow,
   type RuleDefinition,
@@ -51,8 +52,20 @@ const simulateSchema = z.strictObject({
   scenarioId: z.string().optional(),
 });
 
-function triggerMatchesEvent(trigger: Trigger, eventType: string): boolean {
-  return trigger.type !== "interval" && trigger.event === eventType;
+function triggerMatchesEvent(
+  trigger: Trigger,
+  eventType: string,
+  facts: Record<string, unknown>,
+): boolean {
+  if (trigger.type === "interval") return false;
+  if (trigger.type === "node_resource") {
+    if (eventType !== nodeResourceEventType(trigger.condition)) return false;
+    const metric = trigger.metric;
+    if (metric !== "cpu" && metric !== "memory" && metric !== "disk") return true;
+    const factMetric = facts["node.metric"];
+    return factMetric === undefined || factMetric === metric;
+  }
+  return trigger.event === eventType;
 }
 
 function tracePredicate(node: Predicate, facts: Record<string, unknown>, trace: SimulationTrace[]): void {
@@ -135,7 +148,7 @@ function simulateRule(
   },
 ) {
   const triggers = listDefinitionTriggers(rule.definition);
-  const trigger = triggers.find((candidate) => triggerMatchesEvent(candidate, eventType)) ?? null;
+  const trigger = triggers.find((candidate) => triggerMatchesEvent(candidate, eventType, baseFacts)) ?? null;
   if (!trigger && options.requireTriggerMatch) return null;
   const facts: Record<string, unknown> = { ...baseFacts };
   if (trigger) facts["trigger.id"] = trigger.id;

@@ -1,12 +1,30 @@
 import { errorResult, jsonResult } from "@soulstream/mcp-contract";
 import { summarizeTurnUsage } from "./turn_usage_summary.js";
 import { parseOffsetTimestamp } from "./session_query_values.js";
-import type { McpToolHandler } from "./types.js";
+import { visibleSessionResults } from "./owner_access.js";
+import type { McpCallContext, McpHostOptions, McpToolHandler } from "./types.js";
+
+async function usageScope(options: McpHostOptions, args: Record<string,unknown>, context: McpCallContext) {
+  const session = !context.systemCaller && context.callerSessionId
+    ? await options.resolveSessionOwner?.(context.callerSessionId) : null;
+  const viewerEmail = context.systemCaller ? undefined :
+    context.oauthPerson?.email ?? context.ownedAgent?.ownerEmail ?? session?.ownerEmail;
+  if (session?.access?.restricted || (!context.systemCaller && !viewerEmail && (context.callerSessionId || context.principal === "external"))) {
+    throw new Error("Usage access denied");
+  }
+  return {
+    ...(viewerEmail && { viewerEmail }),
+    ...(context.oauthPerson && { requireUsageViewer: (await options.cards.resolveAccess()).restricted }),
+    ...(typeof args.payer === "string" && {payer:args.payer}),
+    ...(typeof args.group === "string" && {group:args.group}),
+    ...(typeof args.account === "string" && {account:args.account}),
+  };
+}
 
 const MAX_PERIOD_MS = 31 * 24 * 60 * 60 * 1000;
 
 export const turnUsageHandlers = {
-  list_turn_usage: async (options, args) => {
+  list_turn_usage: async (options, args, context) => {
     if (!options.sessions) throw new Error("session MCP dependencies are required");
     const sessionId = typeof args.session_id === "string" ? args.session_id : undefined;
     const sinceText = typeof args.since === "string" ? args.since : undefined;
@@ -38,6 +56,7 @@ export const turnUsageHandlers = {
     const limit = typeof args.limit === "number" ? args.limit : 100;
     const repositories = await options.sessions.repositoryProvider();
     const page = await repositories.eventReads.listTurnUsage({
+      ...await usageScope(options,args,context),
       sessionId,
       since,
       until,
@@ -46,7 +65,8 @@ export const turnUsageHandlers = {
     });
 
     const sessions: Record<string, Record<string, string>> = {};
-    for (const row of page.rows) {
+    const visible = new Set(await visibleSessionResults(options, page.rows));
+    for (const row of visible) {
       const metadata: Record<string, string> = {};
       if (row.name !== undefined && row.name !== null) metadata.name = row.name;
       if (row.agent_id !== undefined && row.agent_id !== null) metadata.agent_id = row.agent_id;
@@ -68,8 +88,9 @@ export const turnUsageHandlers = {
       next_cursor: cursor + limit < page.total ? cursor + limit : null,
       sessions,
       turns: page.rows.map((row) => ({
-        session_id: row.session_id,
-        event_id: row.event_id,
+        ...row.attribution,
+        session_id: visible.has(row) ? row.session_id : null,
+        event_id: visible.has(row) ? row.event_id : null,
         at: toIsoString(row.at),
         kind: row.kind,
         ...(row.model === undefined ? {} : { model: row.model }),
@@ -80,8 +101,8 @@ export const turnUsageHandlers = {
         ...(row.cost_usd === undefined ? {} : { cost_usd: row.cost_usd }),
         ...(row.first_call_input_tokens === undefined ? {} : { first_call_input_tokens: row.first_call_input_tokens }),
         ...(row.first_call_cached_tokens === undefined ? {} : { first_call_cached_tokens: row.first_call_cached_tokens }),
-        ...(row.injection_chars === undefined ? {} : { injection_chars: row.injection_chars }),
-        ...(row.kind !== "no_usage" || row.ended === undefined ? {} : { ended: row.ended }),
+        ...(!visible.has(row) || row.injection_chars === undefined ? {} : { injection_chars: row.injection_chars }),
+        ...(!visible.has(row) || row.kind !== "no_usage" || row.ended === undefined ? {} : { ended: row.ended }),
         ...(row.kind !== "no_usage" || row.tool_calls === undefined ? {} : { tool_calls: row.tool_calls }),
         ...(row.subagent_input_tokens === undefined ? {} : { subagent_input_tokens: row.subagent_input_tokens }),
         ...(row.subagent_cached_input_tokens === undefined
@@ -97,7 +118,7 @@ export const turnUsageHandlers = {
     });
   },
 
-  summarize_turn_usage: async (options, args) => {
+  summarize_turn_usage: async (options, args, context) => {
     if (!options.sessions) throw new Error("session MCP dependencies are required");
     const sinceText = typeof args.since === "string" ? args.since : "";
     const since = parseOffsetTimestamp(sinceText);
@@ -117,11 +138,12 @@ export const turnUsageHandlers = {
     }
 
     const repositories = await options.sessions.repositoryProvider();
-    const rows = await repositories.eventReads.summarizeTurnUsage({ since, until });
+    const rows = await repositories.eventReads.summarizeTurnUsage({ since, until, ...await usageScope(options,args,context) });
+    const visible = new Set(await visibleSessionResults(options, rows));
     return jsonResult({
       since: since.toISOString(),
       until: until.toISOString(),
-      ...summarizeTurnUsage(rows, since.toISOString(), until.toISOString()),
+      ...summarizeTurnUsage(rows, since.toISOString(), until.toISOString(), visible),
     });
   },
 } satisfies Record<"list_turn_usage" | "summarize_turn_usage", McpToolHandler>;

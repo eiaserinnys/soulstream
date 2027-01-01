@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { ThinkingOrb } from "@seosoyoung/soul-ui/components/chat/WorkingOrb";
+import { WorkingOrb } from "@seosoyoung/soul-ui/components/chat/WorkingOrb";
 import type { PersistentReportEntry } from "../../../packages/wire-schema/src/persistent_report";
 import { Badge, Button, MarkdownContent, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { isPlainLeftClick } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
@@ -173,7 +173,7 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
       </li>)}
       {view.awaitingAgent ? <li data-author="agent" data-waiting="true" aria-label={t("cards.waitingForAssignee")}>
         <ProfileAvatar role="assistant" hasPortrait fallbackEmoji="🤖" portraitUrl={portraitUrl} />
-        <div className="v3-card-question-turn"><ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" /><span className="v3-card-question-meta">{t("cards.chronicleQuestionWaitingReply")}</span></div>
+        <div className="v3-card-question-turn"><WorkingOrb state="working" size={20} theme="auto" aria-hidden="true" /><span className="v3-card-question-meta">{t("cards.chronicleQuestionWaitingReply")}</span></div>
       </li> : null}
     </ol> : null}
     {choices.length && readOnly && view.open ? <ul className="v3-card-question-options" aria-label={t("cards.options")} data-v3-selectable-content="true" hidden={bodyHidden || undefined}>

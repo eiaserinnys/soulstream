@@ -28,7 +28,9 @@ async function resolveReferencesForExternal(options: McpHostOptions, refs: strin
 export function buildExternalMcpServer(options: McpHostOptions, context: McpCallContext) {
   const server = new McpServer({ name: "soul-server-ts", version: "0.0.1" });
   for (const definition of mcpToolDefinitions) {
-    if (definition.audience !== "all" && !(context.ownedAgent && definition.name in recurringJobTools)) continue;
+    const personUsage = context.oauthPerson &&
+      (definition.name === "list_turn_usage" || definition.name === "summarize_turn_usage");
+    if (definition.audience !== "all" && !personUsage && !(context.ownedAgent && definition.name in recurringJobTools)) continue;
     const externalInputSchema = "externalInputSchema" in definition ? definition.externalInputSchema : undefined;
     const inputSchema = externalInputSchema ?? definition.config.inputSchema;
     const config = definition.name in recurringJobTools

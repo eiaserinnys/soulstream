@@ -103,7 +103,7 @@ function fixture() {
   const waitForNode = vi.fn(async (_nodeId: string) => {});
   const options = { cluster: {
     sessions: { router: { createSession, selectLaunchNode, waitForNode }, bridge: { sendPendingCommand: send }, createSessionLifecycle: { prepare } },
-    nodeAgentProfiles: { provider: profiles, modelPresetProvider: { listForNode: vi.fn(() => undefined) } },
+    nodeAgentProfiles: { provider: profiles, modelPresetProvider: { listForNode: vi.fn(() => undefined), isRetiredPreset: () => false } },
     centralAgentProfiles: central.deps,
     readSession, logger: { warn: vi.fn() },
   } } as unknown as McpHostOptions;
@@ -121,7 +121,7 @@ describe("list_node_model_presets", () => {
         { role_id: "member", resource_id: "caller-folder", level: "use" },
       ]),
     });
-    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => fullPresets() as never };
+    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => fullPresets() as never, isRetiredPreset: () => false };
     const result = await f.call("list_node_model_presets", { node_id: "node-remote", detail });
     expect(JSON.stringify(result)).toContain("claude-sigma");
     expect(JSON.stringify(result)).not.toMatch(/account_pool|x@y|total_count/);
@@ -133,7 +133,7 @@ describe("list_node_model_presets", () => {
   const compactOpus = { id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3 } };
   const listPresets = async (presets: unknown[], args: Record<string, unknown>) => {
     const f = fixture();
-    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => presets as never };
+    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => presets as never, isRetiredPreset: () => false };
     const result = await f.call("list_node_model_presets", { node_id: "node-remote", ...args });
     return "structuredContent" in result ? result.structuredContent : result;
   };
@@ -199,7 +199,7 @@ describe("list_node_model_presets", () => {
     let connected = false;
     const presets = [{ id: "late-preset" }];
     const listForNode = vi.fn(() => connected ? presets as never : undefined);
-    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode };
+    f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode, isRetiredPreset: () => false };
     f.waitForNode.mockImplementation(() => new Promise<void>((resolve) => {
       registerNode = () => { connected = true; resolve(); };
     }));

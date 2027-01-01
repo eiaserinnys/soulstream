@@ -211,6 +211,11 @@ test("phase 2 guard and automation catalog rules", () => {
     "require-review-pass@1",
     "publish-gate@1",
     "spawn-publish-card@1",
+    "node-resource-cpu-alert@1",
+    "node-resource-memory-alert@1",
+    "node-resource-disk-alert@1",
+    "node-resource-recovered@1",
+    "node-resource-low-load@1",
   ]);
   expect(actions.deny.terminal).toBe(true);
   expect(actions.reassign_card.terminal).toBe(false);

@@ -75,7 +75,7 @@ export function normalizeIncomingFileDir(value: string | undefined): string | un
   return trimmed ? resolve(trimmed) : undefined;
 }
 
-interface SpawnDependencies {
+export interface SpawnDependencies {
   prepareDatabase(path: string): Promise<void>;
   validateEntry(path: string): Promise<void>;
   spawnProcess(entry: string, args: string[], options: {
@@ -97,12 +97,13 @@ interface SpawnDependencies {
   now(): number;
   delay(ms: number): Promise<void>;
   inspectWriterLock?(path: string): Promise<RunnerWriterLockState>;
+  placeWorkload?(pid: number): Promise<void>;
 }
 
 export class RunnerProcessSpawner {
   constructor(
-    private readonly deps: SpawnDependencies = defaultDependencies(),
-    private readonly logger?: Pick<Logger, "info">,
+    private readonly deps: SpawnDependencies = defaultRunnerProcessSpawnDependencies(),
+    private readonly logger?: Pick<Logger, "info" | "warn">,
   ) {}
   async spawn(input: SpawnRunnerProcessInput): Promise<SpawnedRunnerProcess> {
     const paths = runnerProcessPaths(input.stateDirectory, input.sessionId);
@@ -220,10 +221,13 @@ export class RunnerProcessSpawner {
       }
       throw new Error("detached runner spawn returned no pid");
     }
+    const workloadPlacement = this.deps.placeWorkload?.(child.pid).catch((err) =>
+      this.logger?.warn({ err, pid: child.pid! }, "Failed to place runner in workload cgroup"));
     let childProcessProof: ExactRunnerProcess | undefined;
     let childAbsenceProven = false;
     try {
       await log.close();
+      await workloadPlacement;
       const childIdentity = await this.deps.waitForChildRegistrationIdentity?.(
         paths,
         registrationIdentity,
@@ -458,7 +462,7 @@ export class RunnerProcessSpawner {
 
 }
 
-function defaultDependencies(): SpawnDependencies {
+export function defaultRunnerProcessSpawnDependencies(): SpawnDependencies {
   const delay = async (ms: number) => await new Promise<void>(
     (resolveDelay) => setTimeout(resolveDelay, ms),
   );

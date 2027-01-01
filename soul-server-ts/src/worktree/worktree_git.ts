@@ -289,7 +289,6 @@ export class WorktreeGit {
 
   async moveToTrash(input: {
     repoId: string; path: string; worktreeId: string;
-    managedPaths: Array<{ path: string; target: string }>;
   }): Promise<string> {
     const path = realpathSync(input.path);
     this.assertPathInsideProjectsRoot(path);
@@ -298,28 +297,7 @@ export class WorktreeGit {
       throw new WorktreeGitError("WORKTREE_IDENTITY_CHANGED", `Expected worktree ${input.worktreeId}, found ${admin?.identity || "unmanaged"}`);
     }
     const destination = await newTrashPath(this.projectsRoot);
-    const links: Array<{ path: string; target: string }> = [];
-    for (const managed of input.managedPaths) {
-      const managedPath = safeManagedPath(path, managed.path);
-      if (!existsSync(managedPath)) continue;
-      if (!lstatSync(managedPath).isSymbolicLink()) throw new WorktreeGitError("MANAGED_PATH_CHANGED", managed.path);
-      const target = realpathSync(managedPath);
-      if (target !== realpathSync(managed.target)) throw new WorktreeGitError("MANAGED_PATH_CHANGED", managed.path);
-      links.push({ path: managedPath, target });
-    }
-    for (const link of links) rmSync(link.path, { force: true });
-    try {
-      await fs.rename(path, destination);
-    } catch (error) {
-      try {
-        for (const link of links) {
-          if (!existsSync(link.path)) symlinkSync(link.target, link.path, process.platform === "win32" ? "junction" : "dir");
-        }
-      } catch (restoreError) {
-        throw new WorktreeGitError("MANAGED_LINK_RESTORE_FAILED", `Rename failed and shared dependency links could not be restored: ${String(restoreError)}`, error);
-      }
-      throw error;
-    }
+    await fs.rename(path, destination);
     return destination;
   }
 
@@ -508,9 +486,23 @@ export class WorktreeGit {
   async lastWorktreeActivityMs(repoId: string, path: string): Promise<number> {
     const admin = await this.registrationAdmin(repoId, path);
     if (!admin) return 0;
-    const stats = await Promise.all(["HEAD", "index", "logs/HEAD"].map(async (file) =>
+    const stats = await Promise.all(["HEAD", "index"].map(async (file) =>
       await lstatIfPresentAsync(join(admin.path, file))));
-    return Math.max(0, ...stats.map((stat) => stat?.mtimeMs ?? 0));
+    let reflogActivityMs = 0;
+    try {
+      const content = await readFile(join(admin.path, "logs", "HEAD"), "utf8");
+      const lines = content.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+      const lastEntry = lines[lines.length - 1];
+      if (lastEntry) {
+        const header = lastEntry.split("\t", 1)[0] ?? "";
+        const tokens = header.trim().split(/\s+/);
+        const timestamp = Number(tokens[tokens.length - 2]);
+        if (Number.isFinite(timestamp)) reflogActivityMs = timestamp * 1000;
+      }
+    } catch {
+      reflogActivityMs = 0;
+    }
+    return Math.max(0, ...stats.map((stat) => stat?.mtimeMs ?? 0), reflogActivityMs);
   }
 
   async fetchOrigin(repoId: string): Promise<void> {
@@ -604,6 +596,27 @@ export class WorktreeGit {
     }
   }
 
+  async registeredWorktree(input: {
+    repoId: string;
+    path: string;
+  }): Promise<{ head: string; branch?: string } | undefined> {
+    const repo = this.resolveRepository(input.repoId);
+    return await this.rawRegistration(repo, this.canonicalInputPath(input.path));
+  }
+
+  async assertCommitPreserved(input: {
+    repoId: string;
+    sha: string;
+    branch: string;
+  }): Promise<void> {
+    const repo = this.resolveRepository(input.repoId);
+    if (await this.isCommitPreserved(input.repoId, repo, input.sha, input.branch)) return;
+    throw new WorktreeGitError(
+      "UNPRESERVED_COMMITS",
+      `Branch "${input.branch}" has commits that are not preserved on the remote or another ref; push or merge the branch before removing the worktree or deleting it`,
+    );
+  }
+
   async removalHead(input: {
     repoId: string;
     path: string;
@@ -620,10 +633,19 @@ export class WorktreeGit {
     if (!entry || (input.partial ? admin?.identity !== input.worktreeId : !("identity" in entry) || entry.identity !== input.worktreeId)) {
       throw new WorktreeGitError("WORKTREE_UNAVAILABLE", path);
     }
+    if (entry.branch === undefined) {
+      if (!await this.isDetachedHeadPreserved(input.repoId, input.branch, entry.head)) {
+        throw new WorktreeGitError(
+          "UNPRESERVED_COMMITS",
+          `Worktree is on a detached HEAD (${entry.head}) that is not preserved on the remote; check out a branch, push it, and retry removing the worktree`,
+        );
+      }
+      return entry.head;
+    }
     if (entry.branch !== input.branch) {
       throw new WorktreeGitError(
         "WORKTREE_BRANCH_MISMATCH",
-        `${entry.branch ?? "detached"} != ${input.branch}`,
+        `${entry.branch} != ${input.branch}`,
       );
     }
     const branchHead = await this.branchHead(input.repoId, input.branch);
@@ -665,12 +687,7 @@ export class WorktreeGit {
     if (current !== input.expectedSha) {
       throw new WorktreeGitError("REF_REUSED", `${current ?? "missing"} != ${input.expectedSha}`);
     }
-    if (!await this.isCommitPreserved(input.repoId, repo, input.expectedSha, input.branch)) {
-      throw new WorktreeGitError(
-        "UNPRESERVED_COMMITS",
-        `Branch "${input.branch}" has commits that are not preserved on the remote or another ref; refusing to delete it`,
-      );
-    }
+    await this.assertCommitPreserved({ repoId: input.repoId, sha: input.expectedSha, branch: input.branch });
     const checkedOut = (await this.list(input.repoId)).some(
       (entry) => entry.branch === input.branch,
     );
@@ -1035,6 +1052,15 @@ export class WorktreeGit {
       rethrowProcessTimeout(error);
       throw new WorktreeGitError("INVALID_BRANCH", branch);
     }
+  }
+
+  private async isDetachedHeadPreserved(repoId: string, branch: string, head: string): Promise<boolean> {
+    const repo = this.resolveRepository(repoId);
+    const refs = (await this.git(repo, [
+      "for-each-ref", `--contains=${head}`, "--format=%(refname)", "refs/remotes/origin/",
+    ])).stdout.trim();
+    if (refs.length > 0) return true;
+    return await this.isCommitPreserved(repoId, repo, head, branch);
   }
 
   private async isCommitPreserved(repoId: string, repo: string, sha: string, branch: string): Promise<boolean> {

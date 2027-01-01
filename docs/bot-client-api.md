@@ -190,14 +190,15 @@ curl --no-buffer \
 
 ## POST /api/llm/ephemeral
 
-Runs one Codex request without creating a durable Soulstream session. The
-orchestrator uses a temporary working directory for the CLI call and removes it
-when execution finishes. Send a service bearer token in `Authorization`.
+Runs one ephemeral model request without creating a durable Soulstream session.
+The orchestrator uses a temporary working directory for the CLI call and removes
+it when execution finishes. Send a service bearer token in `Authorization`.
 
 ```json
 {
+  "backend": "codex",
   "prompt": "Translate this message.",
-  "model": "gpt-6-luna",
+  "model": "preset-or-alias",
   "reasoning_effort": "max",
   "output_schema": {
     "type": "object",
@@ -210,10 +211,16 @@ when execution finishes. Send a service bearer token in `Authorization`.
 }
 ```
 
-`reasoning_effort` accepts `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or
-`ultra`; it defaults to `medium`. `timeout_ms` defaults to 120000 and cannot
-exceed 120000. `max_attempts` defaults to 1 and cannot exceed 3. `output_schema`
-and `purpose` are optional.
+`backend` accepts `codex` (the default), `antigravity`, or `claude`. `model` may
+be a model preset id or a preset alias; when the preset belongs to the requested
+backend, the request runs with that preset's current model name, otherwise
+`model` is passed through unchanged.
+
+`reasoning_effort` accepts `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`
+for `codex`; `low`, `medium`, or `high` for `antigravity`; and `low`, `medium`,
+`high`, `xhigh`, or `max` for `claude`. It defaults to `medium`. `timeout_ms`
+defaults to 120000 and cannot exceed 120000. `max_attempts` defaults to 1 and
+cannot exceed 3. `output_schema` and `purpose` are optional.
 
 The successful response contains `content`, `model`, `latency_ms`, `attempts`,
 and optional `usage`. Invalid requests return `422`; missing or rejected

@@ -134,10 +134,11 @@ export function buildSessionStatisticsMaterial(
     const fact = row.fact!;
     const measurement = fact.approximate_tokens === null ? "unobserved" : "estimate";
     const category = fact.category ?? "unknown";
-    const key = JSON.stringify([category, fact.source_key, measurement]);
+    const sourceKey = read.hiddenSessions?.has(row.session_id) ? null : fact.source_key;
+    const key = JSON.stringify([category, sourceKey, measurement]);
     const group = grouped.get(key) ?? {
       category,
-      sourceKey: fact.source_key,
+      sourceKey,
       measurement,
       chars: null,
       tokens: 0,

@@ -33,6 +33,24 @@ export async function removeWorktreeLocked(options: {
   let precheckFinished = false;
   let outcome = "failed";
   try {
+    let branch = record.branch;
+    let branchChanged = false;
+    const registration = await options.git.registeredWorktree({
+      repoId: record.repoId,
+      path: record.canonicalPath,
+    });
+    if (registration?.branch && registration.branch !== branch) {
+      branch = registration.branch;
+      branchChanged = true;
+      record = { ...record, branch };
+      if (existsSync(record.canonicalPath)) {
+        await options.git.assertCommitPreserved({
+          repoId: record.repoId,
+          sha: registration.head,
+          branch,
+        });
+      }
+    }
     const missing = !existsSync(record.canonicalPath);
     const sweeper = "sweeperNodeId" in actor;
     if (!(sweeper && missing)) {
@@ -49,13 +67,13 @@ export async function removeWorktreeLocked(options: {
       }
     }
     if (sweeper && missing && !record.branchDeleteExpectedSha) {
-      record = { ...record, branchDeleteExpectedSha: await options.git.branchHead(record.repoId, record.branch) };
+      record = { ...record, branchDeleteExpectedSha: await options.git.branchHead(record.repoId, branch) };
     }
     const workspaceState = await options.git.removalWorkspaceState({
       repoId: record.repoId,
       path: record.canonicalPath,
       worktreeId: record.worktreeIdentity,
-      branch: record.branch,
+      branch,
       expectedSha: record.branchDeleteExpectedSha,
       ...(sweeper && missing ? { allowMissingBranch: true } : {}),
     });
@@ -71,6 +89,7 @@ export async function removeWorktreeLocked(options: {
       record = await timed(timings, "beginRemove", () => options.host.beginRemove({
         ...actor, worktreeId: record.id,
         expectedSha,
+        ...(branchChanged ? { branch } : {}),
       }));
       if (workspaceState === "registered_missing") {
         await timed(timings, "prune", () => options.git.pruneMissingWorktree({
@@ -82,7 +101,7 @@ export async function removeWorktreeLocked(options: {
         await options.git.finishPartialRemoval({
           repoId: record.repoId,
           path: record.canonicalPath,
-          branch: record.branch,
+          branch,
           expectedSha,
         });
       }
@@ -104,20 +123,26 @@ export async function removeWorktreeLocked(options: {
         },
       );
     }
-    const expectedSha = await options.git.removalHead({
+    const removalHead = await options.git.removalHead({
       repoId: record.repoId,
       path: record.canonicalPath,
       worktreeId: record.worktreeIdentity,
-      branch: record.branch,
+      branch,
       partial: workspaceState === "registered_partial",
     });
+    const detached = registration !== undefined && registration.branch === undefined;
+    const expectedSha = detached
+      ? (await options.git.branchHead(record.repoId, branch)) ?? removalHead
+      : removalHead;
     timings.precheck += Date.now() - precheckStart; precheckFinished = true;
-    record = await timed(timings, "beginRemove", () => options.host.beginRemove({ ...actor, worktreeId: record.id, expectedSha }));
+    record = await timed(timings, "beginRemove", () => options.host.beginRemove({
+      ...actor, worktreeId: record.id, expectedSha,
+      ...(branchChanged ? { branch } : {}),
+    }));
     const trashPath = await timed(timings, "rename", () => options.git.moveToTrash({
       repoId: record.repoId,
       path: record.canonicalPath,
       worktreeId: record.worktreeIdentity,
-      managedPaths: record.managedPaths,
     }));
     await timed(timings, "prune", () => options.git.pruneMissingWorktree({
       repoId: record.repoId, path: record.canonicalPath, worktreeId: record.worktreeIdentity,
@@ -138,10 +163,6 @@ export async function removeWorktreeLocked(options: {
       errorCode: error instanceof WorktreeServiceError || error instanceof WorktreeGitError ? error.code : "WORKTREE_REMOVE_FAILED",
       errorMessage: error instanceof Error ? error.message : String(error),
     });
-    if ("actorSessionId" in actor && error instanceof WorktreeGitError && error.code === "MANAGED_LINK_RESTORE_FAILED") {
-      await options.host.updateSetup({ actorSessionId: actor.actorSessionId, worktreeId: record.id,
-        setupStatus: "failed", managedPaths: record.managedPaths });
-    }
     throw error;
   } finally {
     if (!precheckFinished) timings.precheck += Date.now() - precheckStart;

@@ -106,4 +106,29 @@ describePostgres("WorktreeRepository.list in PostgreSQL", () => {
     expect((await repository.list({ ...input, excludeRemoved: true })).map(row => row.id))
       .toEqual(["wt-filter-ready"]);
   }, 30_000);
+
+  it("keeps the old branch name on beginRemove when another live row uses the new name", async () => {
+    const sha = "b".repeat(40);
+    await harness.sql`
+      INSERT INTO worktrees (
+        id, node_id, repo_id, canonical_path, branch, created_from_sha,
+        created_by_session_id, worktree_identity, state
+      ) VALUES
+        ('wt-rename-conflict', 'node-rename', 'demo', '/projects/rename-conflict', 'feature/old', ${sha}, 'actor', 'wt-rename-conflict', 'ready'),
+        ('wt-rename-holder', 'node-rename', 'demo', '/projects/rename-holder', 'feature/taken', ${sha}, 'actor', 'wt-rename-holder', 'ready'),
+        ('wt-rename-removed-holder', 'node-rename', 'demo', '/projects/rename-removed-holder', 'feature/reusable', ${sha}, 'actor', 'wt-rename-removed-holder', 'removed'),
+        ('wt-rename-reuse', 'node-rename', 'demo', '/projects/rename-reuse', 'feature/reuse-old', ${sha}, 'actor', 'wt-rename-reuse', 'ready'),
+        ('wt-rename-free', 'node-rename', 'demo', '/projects/rename-free', 'feature/free-old', ${sha}, 'actor', 'wt-rename-free', 'ready')
+    `;
+
+    await expect(repository.beginRemove({
+      actorSessionId: "actor", worktreeId: "wt-rename-conflict", expectedSha: sha, branch: "feature/taken",
+    })).resolves.toMatchObject({ state: "removing", branch: "feature/old" });
+    await expect(repository.beginRemove({
+      actorSessionId: "actor", worktreeId: "wt-rename-reuse", expectedSha: sha, branch: "feature/reusable",
+    })).resolves.toMatchObject({ state: "removing", branch: "feature/reusable" });
+    await expect(repository.beginRemove({
+      actorSessionId: "actor", worktreeId: "wt-rename-free", expectedSha: sha, branch: "feature/unclaimed",
+    })).resolves.toMatchObject({ state: "removing", branch: "feature/unclaimed" });
+  }, 30_000);
 });

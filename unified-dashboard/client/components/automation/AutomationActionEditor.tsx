@@ -151,6 +151,7 @@ export function AutomationActionEditor({
                   { value: "card.assignee_session", label: t("automation.editor.targetBindingAssigneeSession") },
                   { value: "folder.advisor", label: t("automation.editor.targetBindingFolderAdvisor") },
                   { value: "librarian.team", label: t("automation.editor.targetBindingLibrarianTeam") },
+                  { value: "pas.node_alerts", label: t("automation.editor.targetBindingNodeAlertsPas") },
                 ]}
                 onChange={targetBinding => updateAction({ targetBinding: targetBinding as AutomationAction["targetBinding"] })} />
               {fieldError("definition.then.0.targetBinding")}

@@ -11,6 +11,7 @@ import {
   WORKTREE_CREATE_TIMEOUT_MAX_MS,
 } from "./worktree/worktree_timeouts.js";
 import { collectWorkerEnvCrossIssues } from "./runtime/worker_env_cross_validation.js";
+import { isValidWorkloadMemoryMax } from "./runner/workload_cgroup.js";
 
 /**
  * 환경 변수 스키마. design-principles §4(명시적 실패) — 필수 키 default 없음.
@@ -91,6 +92,16 @@ const WorkerEnvFieldsSchema = z
     /** Retention window before fully ACKed terminal session state is deleted. */
     SOUL_RUNNER_TERMINAL_RETENTION_MS: z.coerce
       .number().int().positive().default(86_400_000),
+    /** Optional memory limit for the session workload cgroup; positive integer with optional K, M, or G suffix. */
+    SESSION_WORKLOAD_MEMORY_MAX: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string()
+        .refine(
+          isValidWorkloadMemoryMax,
+          "SESSION_WORKLOAD_MEMORY_MAX must be a positive integer with optional K, M, or G suffix",
+        )
+        .optional(),
+    ),
     AGENTS_CONFIG_PATH: z.string().default("config/agents.yaml"),
     /** Last-known-good central agent profiles. */
     AGENT_PROFILE_CACHE_PATH: z.string().default(".local/cache/agent-profiles.json"),

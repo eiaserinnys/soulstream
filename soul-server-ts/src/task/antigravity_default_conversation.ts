@@ -2,6 +2,7 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { effectiveTaskBackend } from "./task_model_preset.js";
 import type { Task } from "./task_models.js";
 
+export const ANTIGRAVITY_MISSING_REASON = "auto:antigravity_conversation_missing";
 export const ANTIGRAVITY_LEGACY_RESUME = "antigravity_legacy_resume";
 export const ANTIGRAVITY_DEFAULT_CONVERSATION = "antigravity_default_conversation";
 
@@ -16,12 +17,16 @@ export function prepareAntigravityResume(task: Task, agent: AgentProfile, worksp
     if (!workspace?.instructionsPresent) task.needsFullContextReinjection = true;
     return;
   }
+  queueAntigravityRollover(task, ANTIGRAVITY_LEGACY_RESUME);
+}
+
+export function queueAntigravityRollover(task: Task, reason: string): void {
   const generation = task.persistentGeneration ?? { number: 1 };
   task.persistentGeneration = {
     ...generation,
     pending: {
       number: generation.number + 1,
-      reason: ANTIGRAVITY_LEGACY_RESUME,
+      reason,
       requestedAt: new Date().toISOString(),
       targetModelPreset: task.modelPreset ?? "",
       ...(task.reasoningEffort === undefined ? {} : { targetReasoningEffort: task.reasoningEffort }),

@@ -1,3 +1,5 @@
+import { cardLaunchJoins, launchParentId } from "../session/agent_effective_permission.js";
+import { effectiveSessionPerson } from "../session/effective_session_person.js";
 import {
   normalizeSessionStatisticsEvent,
   type FactDraft,
@@ -5,6 +7,14 @@ import {
 import type { EventIngressQuerySql } from "../node/event_ingress_repository.js";
 import type { EventIngressEnvelope } from "../node/event_ingress_types.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+
+type UsageAttribution = {
+  payer_kind: "user" | "system";
+  payer_id: string | null;
+  account_id: string | null;
+  account_kind: "team" | null;
+};
 
 export type ApplySessionStatisticsProjectionInput = {
   eventId: number;
@@ -25,16 +35,63 @@ export async function applySessionStatisticsProjection(
     createdAt: input.envelope.created_at,
     payload: input.envelope.payload,
   }, input.modelCatalog.snapshot());
-  return await insertSessionStatisticsFacts(sql, normalized.facts);
+  if (normalized.facts.length === 0) return false;
+  const payerId = await launchPayer(sql, input.envelope.session_id);
+  const payload = input.envelope.payload;
+  const accountId = isRecord(payload) && typeof payload.usage_account_id === "string"
+    ? payload.usage_account_id : null;
+  return await insertSessionStatisticsFacts(sql, normalized.facts, {
+    payer_kind: payerId === null ? "system" : "user",
+    payer_id: payerId,
+    account_id: accountId,
+    account_kind: accountId === null ? null : "team",
+  });
+}
+
+// A profile owner limits access, but only a person who launched the work pays.
+async function launchPayer(sql: EventIngressQuerySql, sessionId: string): Promise<string | null> {
+  const fragment = (sql.fragment ?? sql) as Parameters<typeof cardLaunchJoins>[0];
+  const seen = new Set<string>();
+  while (!seen.has(sessionId)) {
+    seen.add(sessionId);
+    const [row] = await sql<{team: boolean; payer: string | null; parent: string | null; starter: string | null}[]>`
+      SELECT s.pas_kind='team' AS team, ${launchParentId(fragment)} AS parent,
+        CASE WHEN c.id IS NOT NULL THEN c.actor_user_id::text
+          ELSE COALESCE(q.actor_user_id::text, j.owner_user_id::text) END AS payer,
+        CASE WHEN s.pas_kind IN ('main','extra') THEN s.agent_owner_user_id
+          WHEN s.registered_starter_user_id IS NOT NULL THEN ${effectiveSessionPerson(fragment)}
+        END AS starter
+      FROM sessions s
+      ${cardLaunchJoins(fragment)}
+      LEFT JOIN LATERAL (
+        SELECT job.owner_user_id FROM recurring_job_runs r
+        JOIN recurring_jobs job ON job.job_id=r.job_id
+        WHERE r.session_id=s.session_id ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1
+      ) j ON true
+      WHERE s.session_id=${sessionId}`;
+    if (!row || row.team) return null;
+    if (row.payer) {
+      const [person] = await sql<{ id: string }[]>`
+        SELECT id FROM users WHERE id::text=${row.payer} OR email=${row.payer}
+          OR id IN (SELECT user_id FROM user_email_aliases WHERE email=${row.payer})
+        ORDER BY disabled, (id::text=${row.payer}) DESC LIMIT 1`;
+      return person?.id ?? null;
+    }
+    if (!row.parent) return row.starter;
+    sessionId = row.parent;
+  }
+  return null;
 }
 
 export async function insertSessionStatisticsFacts(
   sql: EventIngressQuerySql,
   facts: readonly FactDraft[],
+  attribution?: UsageAttribution,
 ): Promise<boolean> {
   if (facts.length === 0) return false;
   const rows = facts.map((fact) => ({
     ...fact,
+    ...attribution,
     event_id: String(fact.event_id),
   }));
   await sql`
@@ -46,7 +103,7 @@ export async function insertSessionStatisticsFacts(
       cache_write, reasoning_output, known_cost_usd, priced_tokens,
       unpriced_tokens, pricing_complete, pricing_version, raw_numeric,
       category, source_key, estimate_source, raw_chars_utf16,
-      approximate_tokens, boundary_type
+      approximate_tokens, boundary_type, payer_kind, payer_id, account_id, account_kind
     )
     SELECT
       fact.session_id, fact.event_id, fact.part_key, fact.fact_kind,
@@ -58,7 +115,8 @@ export async function insertSessionStatisticsFacts(
       fact.reasoning_output, fact.known_cost_usd, fact.priced_tokens,
       fact.unpriced_tokens, fact.pricing_complete, fact.pricing_version,
       fact.raw_numeric, fact.category, fact.source_key, fact.estimate_source,
-      fact.raw_chars_utf16, fact.approximate_tokens, fact.boundary_type
+      fact.raw_chars_utf16, fact.approximate_tokens, fact.boundary_type,
+      fact.payer_kind, fact.payer_id, fact.account_id, fact.account_kind
     FROM jsonb_to_recordset(${sql.json(rows)}::jsonb) AS fact(
       session_id TEXT,
       event_id BIGINT,
@@ -93,7 +151,11 @@ export async function insertSessionStatisticsFacts(
       estimate_source TEXT,
       raw_chars_utf16 BIGINT,
       approximate_tokens BIGINT,
-      boundary_type TEXT
+      boundary_type TEXT,
+      payer_kind TEXT,
+      payer_id TEXT,
+      account_id TEXT,
+      account_kind TEXT
     )
     ON CONFLICT (session_id, event_id, part_key) DO NOTHING
   `;

@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { startUiRest } from "../hooks/useUiRest";
 import { SwayCharacter } from "./SwayCharacter";
 
 describe("SwayCharacter", () => {
@@ -48,6 +49,20 @@ describe("SwayCharacter", () => {
       ...props,
     })));
   }
+
+  it("쉴 때 같은 iframe에 활성 상태만 전한다", () => {
+    vi.useFakeTimers();
+    startUiRest();
+    render();
+    const frame = container!.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    flushSync(() => vi.advanceTimersByTime(60000));
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ active: false }), window.location.origin);
+    flushSync(() => window.dispatchEvent(new Event("keydown")));
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ active: true }), window.location.origin);
+    expect(container!.querySelector("iframe")).toBe(frame);
+    vi.useRealTimers();
+  });
 
   it("shows still art until the same-origin host reports its first frame", () => {
     render();

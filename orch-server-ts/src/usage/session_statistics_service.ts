@@ -286,7 +286,7 @@ export function buildOverview(
   catalog: ModelCatalogConfig,
   view = directView(read, catalog),
 ): UsageStatsOverview {
-  const options = view.options;
+  const options = read.attribution ? { ...view.options, attribution: read.attribution } : view.options;
   const models = modelTargets(read, options, catalog);
   const projects = projectTargets(read, options, view);
   return {
@@ -394,6 +394,7 @@ export class SessionStatisticsService {
   }
 
   private cachedResponse<T>(kind: "overview" | "day", input: SessionStatisticsReadRequest, load: () => Promise<T>): Promise<T> {
+    if ((input.viewer && !input.viewer.all) || input.query.group) return load();
     const { asOf, ...scope } = input;
     const key = JSON.stringify([kind, scope]);
     const requestedAt = Date.parse(asOf);

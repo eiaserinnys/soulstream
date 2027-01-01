@@ -919,6 +919,9 @@ describe("ClaudeEngineAdapter options parity", () => {
         expect(executionError).toBeUndefined();
         expect(decisions[0]?.kind).toBe("switch");
         expect(attempts).toHaveLength(2);
+        expect(enginePayloads(frames)).toContainEqual(expect.objectContaining({
+          type: "complete", usage_account_id: "account-b",
+        }));
         expect(attempts[1]?.prompt).toBe("original first-turn input");
         expect(attempts[1]?.inputUuid).toBe("first-turn");
         expect(attempts[1]).not.toHaveProperty("resumeSessionId");
