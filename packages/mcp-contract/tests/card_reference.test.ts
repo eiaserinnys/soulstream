@@ -239,3 +239,40 @@ test("destructive tools refuse references without lookup or call", async () => {
   assert.equal(calls.length, 0);
   assert.equal(received.length, 0);
 });
+
+const bareCard = { ...CARD, ref: "#3325", id: "card-uuid-3325" };
+
+test("bare card numbers resolve as hash references", async () => {
+  const { lookup, calls } = resolved({ "#3325": bareCard });
+  const { call, received } = recorder();
+  const result = await callWithReferenceTranslation({ card_id: "3325" }, lookup, call);
+  assert.deepEqual(calls, [["#3325"]]);
+  assert.deepEqual(received, [{ card_id: bareCard.id }]);
+  assert.equal(result.content[0]!.text, `번호 참조 #3325 → 카드 「${bareCard.title}」`);
+});
+
+test("dependencies resolve mixed bare and hash references", async () => {
+  const other = { ...CARD, ref: "#12", id: "card-uuid-12" };
+  const { lookup } = resolved({ "#3325": bareCard, "#12": other });
+  const { call, received } = recorder();
+  await callWithReferenceTranslation({ depends_on: ["3325", "#12"] }, lookup, call);
+  assert.deepEqual(received, [{ depends_on: [bareCard.id, other.id] }]);
+});
+
+test("numeric session ids pass through without lookup", async () => {
+  const { lookup, calls } = resolved({});
+  const { call, received } = recorder();
+  await callWithReferenceTranslation({ session_id: "3325" }, lookup, call);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(received, [{ session_id: "3325" }]);
+});
+
+test("deletion rejects bare card numbers", async () => {
+  const { lookup, calls } = resolved({});
+  const { call, received } = recorder();
+  const result = await callWithReferenceTranslation({ card_id: "3325" }, lookup, call, { rejectReferences: true });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0]!.text, "지우는 도구는 번호 참조를 받지 않습니다. 전체 ID로 부릅니다. 받은 값: #3325");
+  assert.deepEqual(calls, []);
+  assert.deepEqual(received, []);
+});

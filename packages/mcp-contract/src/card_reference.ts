@@ -2,9 +2,8 @@
  * Card number references: `#412` is a card, `#412.s2` the second session attached to it.
  *
  * This file owns the notation and the one translation rule shared by both MCP servers.
- * A tool call is translated only when an identifier argument starts with `#`; every other
- * call goes straight through untouched. Resolving a number needs the database, so the
- * caller supplies `lookup`.
+ * Identifier arguments accept hash references. Card slots also accept bare positive
+ * numbers of up to nine digits without leading zeros. The caller supplies database lookup.
  */
 import { errorResult, type CallToolResult } from "./result.js";
 
@@ -55,7 +54,10 @@ interface ReferenceSlot { name: string; kind: "card" | "session"; path: (string 
 function collectReferenceSlots(args: Record<string, unknown>): ReferenceSlot[] {
   const slots: ReferenceSlot[] = [];
   const add = (name: string, kind: "card" | "session", path: (string | number)[], value: unknown) => {
-    if (typeof value === "string" && value.trim().startsWith("#")) slots.push({ name, kind, path, ref: value.trim() });
+    if (typeof value !== "string") return;
+    const trimmed = value.trim();
+    const ref = kind === "card" && /^[1-9][0-9]{0,8}$/.test(trimmed) ? `#${trimmed}` : trimmed;
+    if (ref.startsWith("#")) slots.push({ name, kind, path, ref });
   };
   for (const [name, kind] of Object.entries(REFERENCE_ARGUMENT_SLOTS)) {
     const path = name.split(".");
