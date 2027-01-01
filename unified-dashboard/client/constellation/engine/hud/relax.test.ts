@@ -45,7 +45,12 @@ it("격자 후보의 힘과 위치가 전체 쌍 비교와 같다", () => {
   const tags = Array.from({ length: 350 }, (_, i) => ({
     ...box(), i, priority: i % 11, ax: random() * 1800, ay: random() * 900, vx: 0, vy: 0,
   })) as SpringTag[];
-  const hud = { width: 1800, height: 900, selected: 3, models: [], landmarks: tags.slice(0, 10) } as unknown as HudState;
+  const landmarks = tags.map((tag, i) => ({
+    ...box(), i: i % 2 ? i + tags.length : i, z: 1,
+    x: i % 2 ? random() * 2400 - 300 : tag.x + 12,
+    y: i % 2 ? random() * 900 : tag.y - 8,
+  }));
+  const hud = { width: 1800, height: 900, selected: 3, models: [], landmarks } as unknown as HudState;
   const obstacles = [box(), box()] as Obstacle[];
   for (const steps of [5, 32]) {
     const expected = structuredClone(tags), actual = structuredClone(tags);
