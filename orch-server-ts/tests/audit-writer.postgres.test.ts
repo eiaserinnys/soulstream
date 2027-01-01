@@ -62,6 +62,33 @@ it("expires old partitions, keeps the current one and logs the run", async () =>
   }
 });
 
+it("opens and expires partitions for a role that may not create tables", async () => {
+  const db = await openIsolatedPostgres();
+  const role = `audit_app_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  try {
+    await db.sql.unsafe(`CREATE ROLE ${role} NOLOGIN`);
+    await db.sql.unsafe(`GRANT USAGE ON SCHEMA ${db.schema} TO ${role}`);
+    await db.sql.unsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON audit_entries TO ${role}`);
+    const seen = await db.sql.begin(async (tx) => {
+      await tx.unsafe(`SET LOCAL ROLE ${role}`);
+      await expect(tx.savepoint((sp) => sp.unsafe("CREATE TABLE audit_probe (id int)")))
+        .rejects.toMatchObject({ code: "42501" });
+      await tx`SELECT ensure_audit_entries_partition('2000-01-01T00:00:00Z')`;
+      await tx`INSERT INTO audit_entries (occurred_at, entry_type, action, result, channel)
+        VALUES ('2000-01-15T00:00:00Z', 'change', 'test.old', 'allowed', 'system')`;
+      const [opened] = await tx`SELECT to_regclass('audit_entries_2000_01')::text AS name`;
+      await tx`SELECT expire_audit_entries_partitions(30)`;
+      const [expired] = await tx`SELECT to_regclass('audit_entries_2000_01')::text AS name`;
+      return { opened: opened?.name, expired: expired?.name };
+    });
+    expect(seen).toEqual({ opened: "audit_entries_2000_01", expired: null });
+  } finally {
+    await db.sql.unsafe(`DROP OWNED BY ${role}`).catch(() => undefined);
+    await db.sql.unsafe(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined);
+    await db.cleanup();
+  }
+});
+
 it("fails audit expiry on lock contention without logging a run or blocking writes", async () => {
   const db = await openIsolatedPostgres({ max: 3 });
   const sql = db.sql as unknown as LivePostgresSql;
