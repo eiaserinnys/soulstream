@@ -1,5 +1,7 @@
 mod desktop_login;
 mod external_nav;
+#[cfg(any(windows, test))]
+mod host_visibility;
 mod server_check;
 mod settings_menu;
 
@@ -117,7 +119,7 @@ pub fn run() {
                 .expect("main window config missing");
 
             let handle = app.handle().clone();
-            WebviewWindowBuilder::from_config(app, &main_window_config)?
+            let _main_window = WebviewWindowBuilder::from_config(app, &main_window_config)?
                 .initialization_script(DEPRECATED_API_HARD_RELOAD_SCRIPT)
                 .on_navigation(move |url| {
                     let allowed = snapshot_allowed(&origin_state_nav);
@@ -164,6 +166,8 @@ pub fn run() {
                     NewWindowResponse::Deny
                 })
                 .build()?;
+            #[cfg(windows)]
+            host_visibility::attach(_main_window);
             Ok(())
         })
         .run(tauri::generate_context!())
