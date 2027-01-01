@@ -44,7 +44,8 @@ def new_requests():
         {'request_id': 'req-5f2a9c1e-2222-4a11-9e33-0d0f2c7d9a02', 'status': 'processing', 'session': {'state': 'running'}, 'received_at': iso(0, -18)},
         {'request_id': 'req-5f2a9c1e-3333-4a11-9e33-0d0f2c7d9a03', 'status': 'processing', 'session': {'state': 'stopped'}, 'received_at': iso(0, -95)},
         {'request_id': 'req-5f2a9c1e-4444-4a11-9e33-0d0f2c7d9a04', 'status': 'completed', 'session': {'state': 'idle'}, 'received_at': iso(-1)},
-        {'request_id': 'req-5f2a9c1e-5555-4a11-9e33-0d0f2c7d9a05', 'status': 'failed', 'session': {'state': 'error'}, 'received_at': iso(-2)},
+        {'request_id': 'req-5f2a9c1e-5555-4a11-9e33-0d0f2c7d9a05', 'status': 'failed', 'session': {'state': 'error'}, 'received_at': iso(-2),
+         'last_error': 'Execution admission failed and running transition compensation failed.', 'can_replay': True},
     ]
 
 
@@ -129,6 +130,17 @@ def make_route(state):
             if state['inboundList'] == 'empty':
                 return route.fulfill(json=[])
             return route.fulfill(json=state['inbound'])
+        if path.startswith('/api/webhooks/inbound/') and path.endswith('/rules') and method == 'GET':
+            return route.fulfill(json={'keys': [], 'new_rows_enabled': True, 'rows': []})
+        if path.startswith('/api/webhooks/inbound/') and path.endswith('/requests/replay') and method == 'POST':
+            request_id = request.post_data_json['request_id']
+            item = next((entry for entry in state['requests'] if entry['request_id'] == request_id and entry.get('can_replay')), None)
+            if item is None:
+                return fail(409)
+            item.update(status='accepted')
+            item.pop('can_replay')
+            item.pop('last_error')
+            return route.fulfill(status=202, json={'request_id': request_id})
         if path.startswith('/api/webhooks/inbound/') and path.endswith('/requests'):
             if state['requestsState'] == 'error':
                 return fail(503)

@@ -65,11 +65,17 @@ export class TaskExecutorFinalizer {
      * true를 돌려주면 이번 실행의 완료 통지만 건너뛴다(다음 세대가 이어감).
      */
     beforeNotify?: (terminalTransitionApplied: boolean) => Promise<boolean>,
+    waitingForWebhookRetry = false,
+    refusedWebhookIds: readonly string[] = [],
   ): Promise<void> {
     // Snapshot before closeEngine can terminalize the remaining background
     // work: the completion notice reports what was still running at turn end.
     task.backgroundRuntimeAtTurnEnd = countPendingClaudeBackgroundRuntimeWork(task);
-    const persistence = await this.deps.lifecycleTransition.persistExecutorFinalState(task, true, { settleCompletion: true });
+    const persistence = await this.deps.lifecycleTransition.persistExecutorFinalState(task, true, {
+      settleCompletion: true,
+      ...(waitingForWebhookRetry ? { waitingForWebhookRetry } : {}),
+      ...(refusedWebhookIds.length ? { refusedWebhookIds } : {}),
+    });
     try {
       // The sessions-row release ACK is the durable terminal/owner boundary. Keep
       // the runner handle until it commits so the same owner can retry on failure.

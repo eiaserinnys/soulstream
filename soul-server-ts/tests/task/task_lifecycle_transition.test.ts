@@ -290,6 +290,7 @@ describe("TaskLifecycleTransition.cancelRunningTask", () => {
         lateFatalEngineErrors: new WeakMap(),
         fatalReadEnded: new WeakMap(),
         turnAccessFailures: new WeakMap(),
+        localWebhookRefusals: new WeakMap(),
       }),
       task,
       finalizer.finalize(task, consumeSuccessfulDeliveries),

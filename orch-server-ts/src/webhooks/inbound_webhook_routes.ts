@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { AdminAccessProvider } from "../admin/admin_access.js";
 import type { ExternalAccessGrantRepository } from "../external_access/external_access_grant_repository.js";
-import type { ExternalInputDispatchLogger } from "../external_access/external_input_service.js";
+import type { ExternalInputDispatchLogger, ExternalInputService } from "../external_access/external_input_service.js";
 import {
   inboundWebhookIdSchema,
   inboundWebhookIssueSchema,
@@ -12,6 +12,7 @@ import {
   listInboundWebhookRequests,
   listInboundWebhooks,
   normalizeWebhookOwnerEmail,
+  replayInboundWebhookRequest,
   revokeInboundWebhook,
   type InboundWebhookManagement,
 } from "./webhook_management.js";
@@ -31,6 +32,7 @@ export const inboundWebhookRouteAuthRequirements = {
   "POST /api/webhooks/inbound": true,
   "GET /api/webhooks/inbound": true,
   "GET /api/webhooks/inbound/:id/requests": true,
+  "POST /api/webhooks/inbound/:id/requests/replay": true,
   "DELETE /api/webhooks/inbound/:id": true,
   "GET /api/webhooks/inbound/:id/rules": true,
   "PATCH /api/webhooks/inbound/:id/rules": true,
@@ -43,6 +45,7 @@ export type InboundWebhookRouteOptions =
   & {
     /** Test seam: production logs through the request logger. */
     logger?: ExternalInputDispatchLogger;
+    replayRequests?: Pick<ExternalInputService, "replayUnacceptedWebhook">;
   };
 
 class InboundWebhookRouteError extends Error {
@@ -110,6 +113,25 @@ export function registerInboundWebhookRoutes(
         const listed = await listInboundWebhookRequests(options, email, id, limit);
         if (!listed.ok) throw new InboundWebhookRouteError(404, "Inbound webhook not found");
         return listed.value;
+      } catch (error) {
+        return sendRouteError(options, request, reply, error);
+      }
+    });
+
+    instance.post("/api/webhooks/inbound/:id/requests/replay", async (request, reply) => {
+      try {
+        const email = await requireEmail(options, request);
+        const { id } = inboundWebhookIdSchema.parse(request.params);
+        const { request_id } = z.object({
+          request_id: z.string().min(1).max(200).refine(value => value.trim().length > 0),
+        }).strict().parse(request.body);
+        if (!options.replayRequests) throw new InboundWebhookRouteError(404, "Inbound replay unavailable");
+        const result = await replayInboundWebhookRequest(options, options.replayRequests, email, id, request_id);
+        if (!result.ok) {
+          if (result.code === "not_found") throw new InboundWebhookRouteError(404, "Inbound webhook not found");
+          throw new InboundWebhookRouteError(409, "Request cannot be safely replayed");
+        }
+        return reply.code(202).send(result.value);
       } catch (error) {
         return sendRouteError(options, request, reply, error);
       }

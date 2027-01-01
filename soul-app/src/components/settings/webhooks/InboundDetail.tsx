@@ -12,7 +12,7 @@ import { SettingsSection } from '../SettingsSection';
 import { ConnectionRecord } from '../connections/ConnectionRow';
 import { ConnectionValue, connectionValueIds } from '../connections/ConnectionValue';
 import { formatClock } from '../connections/connectionsText';
-import { focusNode, focusSoon } from '../connections/focus';
+import { buttonIn, focusNode, focusSoon } from '../connections/focus';
 import { InboundReactionRules } from './InboundReactionRules';
 import { RefreshButton } from './RefreshButton';
 import { useRecordList } from './useRecordList';
@@ -28,11 +28,35 @@ export function InboundDetail({ flattened, serverUrl, item, onRemoved }: { flatt
   const requests = useRecordList(() => createApiClient(serverUrl).listInboundWebhookRequests(id, REQUESTS), [serverUrl, id]);
   const [revoking, setRevoking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [replaying, setReplaying] = useState<string | null>(null);
+  const [replayFailed, setReplayFailed] = useState<string | null>(null);
   const revokeButton = useRef<View>(null);
+  const refreshButton = useRef<View>(null);
   const addressCopy = useRef<View>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   useEffect(() => { if (item) focusSoon(() => item.state === 'active' ? addressCopy.current : null); }, [id]);
+
+  async function replay(requestId: string) {
+    if (replaying || requests.refreshing) return;
+    setReplaying(requestId);
+    setReplayFailed(null);
+    let refreshed = false;
+    try {
+      await createApiClient(serverUrl).replayInboundWebhookRequest(id, requestId);
+      if (alive.current) {
+        await requests.refresh();
+        refreshed = true;
+      }
+    } catch {
+      if (alive.current) setReplayFailed(requestId);
+    } finally {
+      if (alive.current) {
+        setReplaying(null);
+        if (refreshed) focusSoon(() => buttonIn(refreshButton.current));
+      }
+    }
+  }
 
   async function revoke() {
     if (revoking || !item) return;
@@ -66,7 +90,7 @@ export function InboundDetail({ flattened, serverUrl, item, onRemoved }: { flatt
         <View style={{ gap: t.spacing.sm }}>
           <View style={[form.headerRow, { flexWrap: 'nowrap', justifyContent: 'space-between' }]}>
             <Text style={form.heading}>{translate('webhooks:inbound.recentRequests')}</Text>
-            <RefreshButton testID="inbound-requests-refresh" busy={requests.refreshing} onPress={() => void requests.refresh()} />
+            <View ref={refreshButton}><RefreshButton testID="inbound-requests-refresh" busy={requests.refreshing || replaying !== null} onPress={() => void requests.refresh()} /></View>
           </View>
           {requests.failed ? <View testID="inbound-requests-error" style={{ gap: t.spacing.sm }}>
             <Text accessibilityRole="alert" selectable style={form.errorHelp}>{translate('webhooks:inbound.requestsError')}</Text>
@@ -74,7 +98,13 @@ export function InboundDetail({ flattened, serverUrl, item, onRemoved }: { flatt
           </View> : requests.items === null ? <FrameLoading testID="inbound-requests-loading" inline text={translate('webhooks:common.loading')} />
             : !requests.items.length ? <SettingsNotice text={translate('webhooks:inbound.noRequests')} />
               : <View>{requests.items.map((request, index) => <ConnectionRecord key={request.request_id} testID={`inbound-request-${request.request_id}`}
-                title={requestStatusLabel(request)} danger={request.status === 'failed'} pieces={[{ text: formatClock(request.received_at) }]} identifier={request.request_id} last={index === requests.items!.length - 1} />)}</View>}
+                title={requestStatusLabel(request)} danger={request.status === 'failed'}
+                pieces={[{ text: formatClock(request.received_at) }, ...(request.last_error ? [{ text: request.last_error }] : [])]}
+                identifier={request.request_id} last={index === requests.items!.length - 1}
+                notice={replayFailed === request.request_id ? translate('webhooks:outbound.redeliveryError') : undefined}
+                action={request.can_replay ? <SettingsAction testID={`inbound-replay-${request.request_id}`}
+                  busy={replaying === request.request_id} label={translate(replaying === request.request_id ? 'webhooks:outbound.sending' : 'webhooks:outbound.resend')}
+                  onPress={() => void replay(request.request_id)} /> : undefined} />)}</View>}
         </View>
         {item.state === 'active' ? <View style={{ gap: t.spacing.sm }}>
           <View style={form.actions}><SettingsAction actionRef={revokeButton} testID="inbound-revoke" busy={revoking} label={translate('webhooks:common.revoke')} onPress={confirm} /></View>

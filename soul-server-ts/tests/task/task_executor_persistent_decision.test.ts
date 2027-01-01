@@ -20,6 +20,7 @@ import { buildInterventionSentEvent } from "../../src/task/task_intervention_eve
 import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
 import type { EngineFactory } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
@@ -1061,6 +1062,151 @@ describe("TaskExecutor persistent decision wiring", () => {
       expect(task.error).toContain(message);
       expect(delivery.recordConsumed).not.toHaveBeenCalled();
       expect(delivery.recordAdmissionFailure).toHaveBeenCalledExactlyOnceWith(input, expect.any(String));
+    }
+  });
+
+  it("switches models while leaving a refused webhook with the delivery queue", async () => {
+    const task = makeTask();
+    const runtime = makeRuntime(task, []);
+    rememberProviderUsageObservation("claude", makeUsage());
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const notice: InterventionMessage = {
+      text: "webhook notice", user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook" },
+      deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
+    };
+    task.interventionQueue.push(notice);
+    const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* () {
+      yield {
+        type: "error", error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account refused the input", fatal: true, account_input_not_sent: true,
+        timestamp: 1,
+      } as SSEEventPayload;
+      throw new Error("Claude account refused the input");
+    }, { workspaceDir: "/tmp/claude-default" }), undefined, undefined, undefined, delivery);
+
+    await runTurn(executor, task);
+
+    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
+    expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(
+      notice, "Claude account refused the input", "before_model",
+    );
+    expect(delivery.recordConsumed).not.toHaveBeenCalled();
+    expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+  });
+
+  it.each(["switch", "wait", "unknown reset", "schedule failure", "rollover failure", "login"] as const)("preserves the mixed-turn outcome on %s", async (outcome) => {
+    const task = makeTask();
+    if (outcome === "wait" || outcome === "unknown reset") {
+      task.metadata = [{ type: "persistent_settings", value: {
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" }, fallback_models: [],
+      } }];
+    }
+    const runtime = makeRuntime(task, []);
+    const schedule = makeResumeScheduleRuntime(runtime.persistenceDouble.persistence);
+    if (outcome === "schedule failure") {
+      runtime.scheduleService.scheduleResumeAfterLimit.mockRejectedValueOnce(new Error("schedule unavailable"));
+    } else if (outcome === "rollover failure") {
+      vi.spyOn(runtime.persistentSessions, "requestGenerationRollover").mockRejectedValueOnce(new Error("rollover unavailable"));
+    } else {
+      runtime.scheduleService.scheduleResumeAfterLimit.mockImplementation((...args) => schedule.service.scheduleResumeAfterLimit(...args));
+    }
+    rememberProviderUsageObservation("claude", makeUsage());
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const human: InterventionMessage = {
+      text: "user request", user: "Alice", source: "user_message", callerInfo: { source: "browser" },
+      deliveryId: "human-1", deliveryIntent: "human_live_steer",
+    };
+    const notice: InterventionMessage = {
+      text: "webhook notice: " + "x".repeat(96 * 1024), user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook", display_name: "GitHub" },
+      deliveryId: "hook-1", deliveryIntent: "human_live_steer",
+    };
+    task.interventionQueue.push(human, notice);
+    const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+    const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    const prompts: string[] = [];
+    const executor = taskExecutor(task, runtime, () => makeClaudeEngine(async function* ({ prompt }) {
+      prompts.push(prompt);
+      if (prompts.length > 1) {
+        yield { type: "session", session_id: "native-old" } as SSEEventPayload;
+        yield firstCallComplete(1_000, 0);
+        return;
+      }
+      yield {
+        type: "error", error_code: outcome === "login" ? "claude_accounts_need_relogin" : "claude_rate_limit_stop_failure",
+        message: "refused", fatal: true, account_input_not_sent: true, timestamp: 1,
+        ...(outcome === "wait" ? { resets_at: resetAt } : {}),
+      } as SSEEventPayload;
+      throw new Error("refused");
+    }, { workspaceDir: "/tmp/claude-default" }), undefined, undefined, undefined, delivery);
+
+    await runTurn(executor, task);
+
+    if (outcome === "login") {
+      expect(delivery.recordAdmissionFailure).toHaveBeenCalledExactlyOnceWith(human, expect.any(String));
+      expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
+      expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+      expect(runtime.persistenceDouble.enqueueTerminalTransitionAndWaitForApplication)
+        .toHaveBeenCalledWith(task.agentSessionId, expect.objectContaining({
+          termination_reason: "auth_required",
+        }), expect.anything(), expect.anything());
+      const [, ended] = runtime.persistenceDouble.enqueueTerminalTransitionAndWaitForApplication.mock.calls.at(-1)!;
+      expect(ended).not.toHaveProperty("waiting_for_webhook_retry");
+    } else {
+      expect(runtime.scheduleService.scheduleResumeAfterLimit)
+        .toHaveBeenCalledTimes(outcome === "unknown reset" || outcome === "rollover failure" ? 0 : 1);
+      if (outcome === "wait") {
+        expect(runtime.scheduleService.scheduleResumeAfterLimit.mock.calls[0]?.[2]).toEqual(new Date(resetAt));
+      }
+      expect(delivery.recordConsumed.mock.calls.map(([message]) => message))
+        .toEqual([human]);
+      expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
+      if (outcome === "switch") {
+        expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
+        const addIntervention = vi.fn(async (..._args: unknown[]) => ({ autoResumed: true }));
+        const dispatcher = new ScheduleDispatcher(
+          { nodeId: "owner-node", startedAt: new Date(0) }, schedule.service,
+          { getTask: vi.fn(() => undefined), addIntervention } as never, vi.fn(), logger,
+        );
+        await dispatcher.runOnce(new Date(Date.now() + 1_000));
+        expect(addIntervention).toHaveBeenCalledOnce();
+        const switched = taskExecutor(task, runtime, () => makeCodexEngine(async function* ({ prompt }) {
+          prompts.push(prompt);
+          yield { type: "session", session_id: "native-next" } as SSEEventPayload;
+          yield firstCallComplete(1_000, 0);
+        }, { backendId: "codex" }), makeContextBuilder(),
+        { setModelSelection: vi.fn(async () => undefined) }, undefined, delivery);
+        prepareTaskForAutoResume(task, addIntervention.mock.calls[0]![0] as InterventionMessage, "initializing");
+        await runTurn(switched, task);
+        expect(prompts[1]).not.toContain(notice.text);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId]);
+        const [retry] = delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+        prepareTaskForAutoResume(task, retry, "initializing");
+        await runTurn(switched, task);
+        expect(prompts.slice(1).filter(prompt => prompt.includes(notice.text))).toHaveLength(1);
+        expect(delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === notice.deliveryId))
+          .toHaveLength(1);
+      }
+      if (outcome === "wait") {
+        const checkpointGeneration = task.persistentGeneration?.number;
+        prepareTaskForAutoResume(task, { text: schedule.getSchedule()!.prompt, user: "Scheduler" }, "initializing");
+        await runTurn(executor, task);
+        expect(task.persistentGeneration?.number).toBe(checkpointGeneration);
+        expect(prompts[1]).not.toContain(notice.text);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId]);
+
+        // Exercise what the next ledger dispatch hands to the executor.
+        const [retry] = delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+        prepareTaskForAutoResume(task, retry, "initializing");
+        await runTurn(executor, task);
+        expect(prompts.slice(1).filter(prompt => prompt.includes(notice.text))).toHaveLength(1);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId, notice.deliveryId]);
+      }
     }
   });
 

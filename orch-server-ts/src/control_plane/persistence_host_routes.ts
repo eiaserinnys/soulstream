@@ -69,6 +69,7 @@ const deliveryOperations = {
   claim_recoverable_completion_deliveries: ["deliveries", null, "claimRecoverableCompletionDeliveries"],
   defer_pending: ["deliveries", null, "deferPending"],
   retry_delivery_attempt: ["deliveries", null, "retryDeliveryAttempt"],
+  defer_unstarted_webhook: ["deliveries", null, "deferUnstartedWebhook"],
   mark_pending_superseded: ["deliveries", null, "markPendingSuperseded"],
   expire_stale_delivery_attempts: ["deliveries", null, "expireStaleDeliveryAttempts"],
   mark_queued: ["deliveries", null, "markQueued"],

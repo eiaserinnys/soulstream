@@ -1,6 +1,7 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { NodeRegistryEvent } from "../node/registry.js";
 import type { PushNotifier } from "../push/push_notifier.js";
+import { DELIVERY_MAX_AGE_MS } from "../control_plane/repositories/session_delivery_retry_policy.js";
 
 type SessionRecipient = {
   email: string | null;
@@ -15,6 +16,7 @@ export function createSessionNotificationSink(options: {
   findFolder(sessionId: string): Promise<string | null | undefined> | string | null | undefined;
   notifier: Pick<PushNotifier, "notifySession">;
 }) {
+  const recentWebhookFailures = new Map<string, number>();
   return async (events: readonly NodeRegistryEvent[]): Promise<void> => {
     for (const event of events) {
       if (event.type !== "node_session_session_updated" || !event.committedIngress) continue;
@@ -22,7 +24,8 @@ export function createSessionNotificationSink(options: {
       if (typeof sessionId !== "string" || typeof eventId !== "number") continue;
       const delta = asRecord(event.data.pending_attentions_delta);
       const terminationId = event.data.termination_event_id;
-      const error = status === "error" && event.data.termination_reason !== "limit_hit" &&
+      const error = status === "error" && (event.refusedWebhookIds?.length ||
+        (!event.waitingForWebhookRetry && event.data.termination_reason !== "limit_hit")) &&
         typeof terminationId === "number" && terminationId === event.appliedEventId;
       const complete = status === "completed" && typeof terminationId === "number" && terminationId === event.appliedEventId;
       if (!delta && !error && !complete && !event.activity) continue;
@@ -56,10 +59,27 @@ export function createSessionNotificationSink(options: {
         });
       }
       if (!error || recipient.ownsFailure) continue;
-      await options.notifier.notifySession({
-        ...target, kind: "session_error", dedupeKey: `session-error:${sessionId}:${terminationId}`,
-        title: "Session failed", body: "Open Soulstream for details.",
-      });
+      if (event.refusedWebhookIds?.length) {
+        const now = Date.now();
+        for (const [key, expires] of recentWebhookFailures) {
+          if (expires > now) break;
+          recentWebhookFailures.delete(key);
+        }
+        for (const deliveryId of event.refusedWebhookIds) {
+          const key = JSON.stringify([recipient.email, deliveryId]);
+          if (recentWebhookFailures.has(key)) continue;
+          recentWebhookFailures.set(key, now + DELIVERY_MAX_AGE_MS);
+          await options.notifier.notifySession({
+            ...target, kind: "session_error", dedupeKey: `webhook-failure:${deliveryId}`,
+            title: "Session failed", body: "Open Soulstream for details.",
+          });
+        }
+      } else {
+        await options.notifier.notifySession({
+          ...target, kind: "session_error", dedupeKey: `session-error:${sessionId}:${terminationId}`,
+          title: "Session failed", body: "Open Soulstream for details.",
+        });
+      }
     }
   };
 }

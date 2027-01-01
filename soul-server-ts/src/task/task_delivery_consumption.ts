@@ -14,7 +14,7 @@ type ConsumptionRecorder = Pick<
   | "recordConsumptionFailure"
   | "recordAdmissionFailure"
   | "recordRuntimeFollowupRelationConsumed"
->;
+> & Partial<Pick<TaskDeliveryLedgerGate, "deferWebhookBeforeTurn">>;
 
 export class TaskDeliveryConsumption {
   constructor(
@@ -56,6 +56,23 @@ export class TaskDeliveryConsumption {
         { err, sessionId: task.agentSessionId, deliveryId: intervention.deliveryId },
         "delivery ledger admission-failure update failed",
       );
+    }
+  }
+
+  async deferWebhookBeforeTurn(
+    task: Task,
+    message: InterventionMessage,
+    reason: string,
+    phase: "before_runner" | "before_model",
+  ): Promise<boolean> {
+    try {
+      return await this.recorder?.deferWebhookBeforeTurn?.(message, reason, phase) ?? false;
+    } catch (err) {
+      this.logger.warn(
+        { err, sessionId: task.agentSessionId, deliveryId: message.deliveryId },
+        "webhook delivery could not be returned to the durable queue",
+      );
+      return false;
     }
   }
 

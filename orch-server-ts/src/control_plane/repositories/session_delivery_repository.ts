@@ -24,6 +24,7 @@ import { appendSessionDeliveryAttempt, appendSessionDeliveryAttempts } from
   "./session_delivery_attempt_repository.js";
 import {
   attemptOutcomeFor,
+  DELIVERY_MAX_AGE_MS,
   deliveryRetryOrDeadLetterSet,
 } from "./session_delivery_retry_policy.js";
 import { settleTerminalTargetCompletionDeliveries } from
@@ -38,6 +39,49 @@ import {
 } from "./session_delivery_relation_repository.js";
 
 const DEFAULT_DISPATCH_LEASE_MS = 120_000;
+
+/** Shared by the owner history projection and the atomic replay transition. */
+export function unacceptedWebhookDeadLetter(sql: SqlClient) {
+  return sql`
+    delivery.state = 'uncertain' AND delivery.aggregate_state = 'dead_letter'
+    AND delivery.attempt_token IS NULL
+    AND delivery.target_receipt_id IS NULL AND delivery.queued_at IS NULL
+    AND delivery.dispatching_at IS NULL
+    AND delivery.last_error IS DISTINCT FROM 'runner_receipt_unknown'
+    AND delivery.dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
+    AND EXISTS (SELECT 1 FROM sessions WHERE session_id = delivery.target_session_id)
+    AND EXISTS (
+      SELECT 1 FROM external_access_grants AS grant_row
+      WHERE grant_row.id = receipt.grant_id AND grant_row.revoked_at IS NULL
+        AND (grant_row.expires_at IS NULL OR grant_row.expires_at > NOW())
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM session_delivery_attempts AS attempt
+      WHERE attempt.delivery_id = delivery.delivery_id
+        AND (attempt.outcome = 'accepted' OR attempt.target_receipt_id IS NOT NULL
+          OR attempt.reason = 'runner_receipt_unknown')
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM external_replies AS reply
+      WHERE reply.grant_id = receipt.grant_id AND reply.request_id = receipt.request_id
+    )
+  `;
+}
+
+export async function replayUnacceptedWebhook(sql: SqlClient, grantId: string, requestId: string): Promise<boolean> {
+  const rows = await sql<{ delivery_id: string }[]>`
+    UPDATE session_deliveries AS delivery
+    SET state = 'pending', aggregate_state = 'pending', attempt_count = 0,
+        created_at = NOW(), next_attempt_at = NOW(), updated_at = NOW(),
+        last_error = NULL, dead_letter_reason = NULL, dead_lettered_at = NULL
+    FROM external_input_receipts AS receipt
+    WHERE receipt.grant_id = ${grantId}::uuid AND receipt.request_id = ${requestId}
+      AND receipt.filtered = FALSE AND delivery.delivery_id = receipt.delivery_id
+      AND ${unacceptedWebhookDeadLetter(sql)}
+    RETURNING delivery.delivery_id
+  `;
+  return rows.length === 1;
+}
 
 /**
  * 만료 sweep이 닫은 행의 투영. 이 메서드는 반환형이 개수(number)라 결과 행을
@@ -149,6 +193,7 @@ export class SessionDeliveryRepository {
       SET
         state = 'claimed',
         claimed_at = NOW(),
+        dispatching_at = CASE WHEN source = 'external' AND payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE dispatching_at END,
         attempt_token = ${attemptToken},
         attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
         updated_at = NOW()
@@ -170,6 +215,7 @@ export class SessionDeliveryRepository {
         target_session_id = ${targetSessionId},
         state = 'claimed',
         claimed_at = NOW(),
+        dispatching_at = CASE WHEN state = 'pending' AND source = 'external' AND payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE dispatching_at END,
         attempt_token = ${attemptToken},
         attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
         updated_at = NOW()
@@ -244,6 +290,7 @@ export class SessionDeliveryRepository {
           reason: error,
           retryState: "pending",
           retryDelayMs,
+          keepUnstartedWebhooks: true,
         })}
         WHERE delivery_id = ${deliveryId}
           AND state = 'pending'
@@ -266,6 +313,26 @@ export class SessionDeliveryRepository {
     error: string,
     retryDelayMs: number,
   ): Promise<SessionDeliveryRow | null> {
+    return this.releaseDeliveryAttempt(deliveryId, attemptToken, error, retryDelayMs);
+  }
+
+  async deferUnstartedWebhook(
+    deliveryId: string,
+    attemptToken: string,
+    error: string,
+    phase: "before_runner" | "before_model",
+  ): Promise<SessionDeliveryRow | null> {
+    if (phase !== "before_runner" && phase !== "before_model") return null;
+    return this.releaseDeliveryAttempt(deliveryId, attemptToken, error, undefined, phase);
+  }
+
+  private async releaseDeliveryAttempt(
+    deliveryId: string,
+    attemptToken: string,
+    error: string,
+    retryDelayMs: number | undefined,
+    webhookFailure?: "before_runner" | "before_model",
+  ): Promise<SessionDeliveryRow | null> {
     return await withDeliveryTransaction(this.sql, async (transaction) => {
       const rows = await transaction<SessionDeliveryRow[]>`
         UPDATE session_deliveries
@@ -273,10 +340,22 @@ export class SessionDeliveryRepository {
           reason: error,
           retryState: "pending",
           retryDelayMs,
-        })}
+          keepUnstartedWebhooks: true,
+          provenBeforeModel: webhookFailure === "before_model",
+        })},
+        queued_at = CASE WHEN ${webhookFailure !== undefined} THEN NULL ELSE queued_at END,
+        dispatching_at = CASE WHEN ${webhookFailure === "before_model"} THEN NULL ELSE dispatching_at END
         WHERE delivery_id = ${deliveryId}
           AND attempt_token = ${attemptToken}
           AND state IN ('claimed', 'dispatching', 'queued')
+          AND (${webhookFailure === undefined} OR (
+            source = 'external'
+            AND payload #>> '{caller_info,transport}' = 'webhook'
+            AND target_receipt_id IS NULL
+            AND last_error IS DISTINCT FROM 'runner_receipt_unknown'
+            AND dead_letter_reason IS DISTINCT FROM 'runner_receipt_unknown'
+            AND (dispatching_at IS NULL OR ${webhookFailure === "before_model"})
+          ))
         RETURNING *
       `;
       const row = rows[0];
@@ -329,8 +408,10 @@ export class SessionDeliveryRepository {
         WITH candidate AS MATERIALIZED (
           SELECT delivery_id, attempt_token AS attempt_token_snapshot
           FROM session_deliveries
-          WHERE state IN ('claimed', 'dispatching')
-            AND attempt_expires_at <= NOW()
+          WHERE (state IN ('claimed', 'dispatching') AND attempt_expires_at <= NOW())
+            OR (state = 'pending' AND source = 'external'
+              AND payload #>> '{caller_info,transport}' = 'webhook'
+              AND created_at <= NOW() - (${DELIVERY_MAX_AGE_MS}::double precision * INTERVAL '1 millisecond'))
           FOR UPDATE
         )
         UPDATE session_deliveries AS delivery
@@ -338,6 +419,8 @@ export class SessionDeliveryRepository {
           reason: "delivery attempt expired",
           retryState: "pending",
           preserveExistingError: true,
+          keepUnstartedWebhooks: true,
+          aliasedDelivery: true,
         })}
         FROM candidate
         WHERE delivery.delivery_id = candidate.delivery_id

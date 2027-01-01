@@ -1517,6 +1517,7 @@ export async function createLiveProductionApplication(
       inboundWebhookRoutes: {
         currentEmail: providers.adminUsersRoutes.provider.currentEmail,
         ...inboundWebhookManagement,
+        replayRequests: inboundWebhookManagement.requests,
       },
     }),
     ...(externalAccessGrants === undefined
@@ -2220,6 +2221,10 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     const row = claimed[0];
     if (!row) return;
     attemptedDeliveryIds.push(row.delivery_id);
+    if (row.webhook_retry_expired) {
+      await input.deliveries.retryDeliveryAttempt(row.delivery_id, attemptToken, "webhook retry age limit reached", 0);
+      continue;
+    }
     if (isRemovedTargetWorktree(row.target_worktree_id, row.target_worktree_state)) {
       const failure = `target session worktree removed: ${row.target_worktree_id}`;
       await input.deliveries.markUncertain(row.delivery_id, attemptToken, failure);

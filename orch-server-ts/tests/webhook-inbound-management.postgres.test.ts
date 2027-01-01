@@ -6,10 +6,15 @@
  */
 import { createHash } from "node:crypto";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import { deliveryRetryOrDeadLetterSet } from "../src/control_plane/repositories/session_delivery_retry_policy.js";
+import { replayPendingImmediateDeliveriesForNode } from "../src/production.js";
+import { settleInterventionDelivery } from "../src/session/session_action_command_delivery.js";
+import { TaskDeliveryLedgerGate } from "../../soul-server-ts/src/task/task_delivery_ledger_gate.js";
 import {
   ExternalAccessGrantRepository,
 } from "../src/external_access/external_access_grant_repository.js";
@@ -22,7 +27,6 @@ import type { InboundWebhookRouteOptions } from
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
 import { createTestOrchConfig } from "./orch_test_config.js";
-import { EXTERNAL_DELIVERY_SCHEMA_BLOCKS, applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const OTHER_EMAIL = "other@example.com";
@@ -38,15 +42,12 @@ describe("inbound webhook management", () => {
   let dispatched: Array<{ targetSessionId: string; body: Record<string, unknown> }>;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
-    await applyUsersAndSchemaBlocks(harness.sql, EXTERNAL_DELIVERY_SCHEMA_BLOCKS);
-    await harness.sql.unsafe(
-      `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER`,
-    );
+    harness = await createPagePostgresHarness({ currentSchema: true });
   }, 60_000);
 
   beforeEach(async () => {
     dispatched = [];
+    targetAccessDenied = false;
     await harness.sql`DELETE FROM session_delivery_attempts`;
     await harness.sql`DELETE FROM session_delivery_relation_consumptions`;
     await harness.sql`DELETE FROM session_deliveries`;
@@ -68,8 +69,9 @@ describe("inbound webhook management", () => {
     await harness?.cleanup();
   });
 
+  let targetAccessDenied = false;
   function judgeSessionAccess(sessionId: string): void {
-    if (sessionId === DENIED_SESSION) {
+    if (sessionId === DENIED_SESSION || (targetAccessDenied && sessionId === TARGET_SESSION)) {
       throw new SessionResourceAccessError(
         "SESSION_ACCESS_DENIED",
         "Session access denied",
@@ -119,6 +121,7 @@ describe("inbound webhook management", () => {
         },
         grants: repository,
         requests: overrides.requests ?? service,
+        replayRequests: service,
         requireSessionAccess: async (input) => judgeSessionAccess(input.sessionId),
         publicUrl: PUBLIC_URL,
         ...(overrides.logger === undefined ? {} : { logger: overrides.logger }),
@@ -516,9 +519,17 @@ describe("inbound webhook management", () => {
       `;
       await harness.sql`
         UPDATE session_deliveries
-        SET state = 'uncertain', aggregate_state = 'dead_letter'
+        SET state = 'uncertain', aggregate_state = 'dead_letter',
+            last_error = 'execution admission failed'
         WHERE delivery_id = ${deliveries[0]!.delivery_id}
       `;
+      const history = await requestsRequest(app, target.id);
+      expect(history.statusCode).toBe(200);
+      expect(history.json().items).toContainEqual(expect.objectContaining({
+        request_id: deliveries[0]!.request_id,
+        status: "failed",
+        last_error: "execution admission failed",
+      }));
 
       // A receipt older than the window is neither counted nor the last time.
       await harness.sql`
@@ -556,6 +567,179 @@ describe("inbound webhook management", () => {
         last_received_at: null,
       });
       expect(summarizeCalls).toBe(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each(["worker", "deferred acknowledgement"])("fences unknown webhook handoff from the %s path", async (path) => {
+    const { app, service } = createManagementApp();
+    const repository = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
+    const gate = new TaskDeliveryLedgerGate(true, repository);
+    try {
+      const grant = (await issueRequest(app, {
+        target_session_id: TARGET_SESSION, label: "Unknown handoff", auth_mode: "key",
+      })).json();
+      const post = () => receiveKey(app, grant.id, grant.secret, '{"text":"notice"}', { "idempotency-key": "unknown" });
+      expect((await post()).statusCode).toBe(202);
+      await service.settleDispatches();
+      const [receipt] = await harness.sql<{ delivery_id: string }[]>`
+        SELECT delivery_id FROM external_input_receipts WHERE grant_id = ${grant.id}
+      `;
+      const deliveryId = receipt!.delivery_id;
+      const claimed = (await repository.claimAttemptForTarget(deliveryId, TARGET_SESSION, "unknown-token"))!;
+      if (path === "worker") {
+        const admission = await gate.beginDispatch({ kind: "admitted", deliveryId, row: claimed });
+        await gate.recordResult(admission, { delivered: null, reason: "verdict_unknown", consumeWhen: null });
+      } else {
+        await settleInterventionDelivery({
+          verdict: { deferredAck: { status: "ok", outcome: "unknown", delivered: null } as never },
+          preClaim: { repository, deliveryId, attemptToken: "unknown-token" },
+          agentSessionId: TARGET_SESSION, deliveryId, detached: false, warn: () => {},
+        });
+      }
+      await expect(repository.get(deliveryId)).resolves.toMatchObject({
+        aggregate_state: "dead_letter", last_error: "runner_receipt_unknown",
+        queued_at: null, dispatching_at: null,
+      });
+      const [history] = (await requestsRequest(app, grant.id)).json().items;
+      expect(history).toMatchObject({ request_id: "unknown", status: "failed", last_error: "runner_receipt_unknown" });
+      expect(history).toHaveProperty("can_replay", false);
+      expect((await app.inject({
+        method: "POST", url: `/api/webhooks/inbound/${grant.id}/requests/replay`,
+        headers: { "x-user-email": OWNER_EMAIL }, payload: { request_id: "unknown" },
+      })).statusCode).toBe(409);
+      expect((await post()).json()).toMatchObject({ request_id: "unknown" });
+      await service.settleDispatches();
+      expect(dispatched).toHaveLength(1);
+      const duplicate = dispatched.at(-1)!.body;
+      await expect(gate.admit({
+        agentSessionId: TARGET_SESSION, text: String(duplicate.text), user: String(duplicate.user),
+        callerInfo: duplicate.caller_info as never, context: duplicate.context_items as never,
+        source: "external", deliveryId, deliveryIntent: "human_live_steer",
+        completionId: String(duplicate.completion_id), relationKey: String(duplicate.relation_key),
+        deliveryCreatedAt: String(duplicate.created_at),
+      })).resolves.toMatchObject({ kind: "suppressed", reason: "delivery_dead_letter" });
+      await harness.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+      const send = vi.fn();
+      await replayPendingImmediateDeliveriesForNode({
+        nodeId: "node-1", connectionId: "fixture", deliveries: repository,
+        sessionRouter: { routeExistingSessionPendingCommand: vi.fn() } as never,
+        sessionBridge: { sendPendingCommand: send } as never, warn: () => {},
+      });
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("shows a genuinely exhausted notice and only replays it with no worker receipt", async () => {
+    const { app, service } = createManagementApp();
+    const repository = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
+    try {
+      const grant = (await issueRequest(app, {
+        target_session_id: TARGET_SESSION,
+        label: "Replay fixture",
+        auth_mode: "key",
+      })).json();
+      const received = await receiveKey(app, grant.id, grant.secret, '{"text":"saved notice"}');
+      expect(received.statusCode).toBe(202);
+      await service.settleDispatches();
+      const { request_id } = received.json();
+      const [receipt] = await harness.sql<{ delivery_id: string }[]>`
+        SELECT delivery_id FROM external_input_receipts WHERE grant_id = ${grant.id}
+      `;
+      const deliveryId = receipt!.delivery_id;
+      await harness.sql`
+        UPDATE session_deliveries SET attempt_count = 15 WHERE delivery_id = ${deliveryId}
+      `;
+      // Exhaust the final attempt under the original policy to exercise
+      // replay of rows written by older orchestrators.
+      await repository.claimAttemptForTarget(deliveryId, TARGET_SESSION, "last-attempt", 15_000);
+      await repository.beginDispatch(deliveryId, "last-attempt");
+      const sql = harness.sql as unknown as SqlClient;
+      await sql`
+        UPDATE session_deliveries
+        SET ${deliveryRetryOrDeadLetterSet(sql, {
+          reason: "execution admission failed",
+          retryState: "pending",
+        })}
+        WHERE delivery_id = ${deliveryId} AND attempt_token = 'last-attempt'
+      `;
+      await expect(repository.get(deliveryId)).resolves.toMatchObject({
+        aggregate_state: "dead_letter",
+        attempt_count: 16,
+      });
+      const replay = (email: string | null = OWNER_EMAIL, id = request_id) => app.inject({
+        method: "POST",
+        url: `/api/webhooks/inbound/${grant.id}/requests/replay`,
+        headers: email === null ? {} : { "x-user-email": email },
+        payload: { request_id: id },
+      });
+      expect((await replay(null)).statusCode).toBe(401);
+      expect((await replay(OTHER_EMAIL)).statusCode).toBe(404);
+      expect((await replay(OWNER_EMAIL, "")).statusCode).toBe(422);
+      expect((await requestsRequest(app, grant.id)).json().items).toContainEqual(
+        expect.objectContaining({ request_id, status: "failed", last_error: "execution admission failed", can_replay: true }),
+      );
+      await harness.sql`
+        UPDATE session_deliveries SET queued_at = NOW() WHERE delivery_id = ${deliveryId}
+      `;
+      expect((await replay()).statusCode).toBe(409);
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+      await harness.sql`
+        UPDATE session_deliveries SET queued_at = NULL, target_session_id = NULL
+        WHERE delivery_id = ${deliveryId}
+      `;
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toMatchObject({
+        status: "failed", last_error: "execution admission failed",
+      });
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+      await harness.sql`
+        UPDATE session_deliveries SET target_session_id = ${TARGET_SESSION} WHERE delivery_id = ${deliveryId}
+      `;
+      await harness.sql`UPDATE sessions SET node_id = 'node-1' WHERE session_id = ${TARGET_SESSION}`;
+      targetAccessDenied = true;
+      expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+      expect((await replay()).statusCode).toBe(404);
+      targetAccessDenied = false;
+      for (const inactive of ["revoked", "expired"]) {
+        const prior = inactive === "revoked" ? new Date() : null;
+        const past = inactive === "expired" ? new Date(Date.now() - 1000) : null;
+        await harness.sql`UPDATE external_access_grants SET revoked_at = ${prior}, expires_at = ${past} WHERE id = ${grant.id}`;
+        expect((await requestsRequest(app, grant.id)).json().items[0]).toHaveProperty("can_replay", false);
+        expect((await replay()).statusCode).toBe(404);
+      }
+      await harness.sql`UPDATE external_access_grants SET revoked_at = NULL, expires_at = NULL WHERE id = ${grant.id}`;
+      await harness.sql`UPDATE session_deliveries SET created_at = NOW() - INTERVAL '2 days' WHERE delivery_id = ${deliveryId}`;
+      expect((await Promise.all([replay(), replay()])).map(result => result.statusCode).sort())
+        .toEqual([202, 409]);
+      const [age] = await harness.sql<{ fresh: boolean }[]>`
+        SELECT created_at > NOW() - INTERVAL '1 minute' AS fresh FROM session_deliveries WHERE delivery_id = ${deliveryId}
+      `;
+      expect(age?.fresh).toBe(true);
+
+      const route = vi.fn().mockResolvedValue({
+        command: { commandType: "intervene", requestId: "replay" },
+      });
+      const send = vi.fn(async () => {
+        await repository.markConsumed(deliveryId, "event:1");
+        return { status: "ok" };
+      });
+      const recover = () => replayPendingImmediateDeliveriesForNode({
+        nodeId: "node-1",
+        connectionId: "conn-1",
+        deliveries: repository,
+        sessionRouter: { routeExistingSessionPendingCommand: route } as never,
+        sessionBridge: { sendPendingCommand: send } as never,
+        warn: () => {},
+      });
+      await recover();
+      expect((await replay()).statusCode).toBe(409);
+      await recover();
+      expect(route).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ delivery_id: deliveryId }));
+      expect(send).toHaveBeenCalledOnce();
+      await expect(repository.get(deliveryId)).resolves.toMatchObject({ state: "consumed" });
     } finally {
       await app.close();
     }

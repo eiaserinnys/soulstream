@@ -47,6 +47,8 @@ describe("an answer that leaves the card status unchanged survives an unavailabl
     await prepareCardReminderSchema(h);
     const schema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
     await h.sql.unsafe(schema.match(/CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/)![0]);
+    await h.sql.unsafe(schema.match(/CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/)![0]);
+    await h.sql.unsafe(schema.match(/CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/)![0]);
     await h.sql`INSERT INTO folders(id,name) VALUES('answer-folder','답변')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     deliveries = new SessionDeliveryRepository(h.liveSql as never);

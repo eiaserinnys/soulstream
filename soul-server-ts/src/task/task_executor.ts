@@ -138,6 +138,7 @@ import {
   prependCarriedDeliveries,
   requeueAfterHandoffAttempt,
   isRuntimeFollowup,
+  matchesIntervention,
   rejoinUnstartedInterventions,
   removeInterventionMessage,
   sortInterventionsByPriority,
@@ -379,7 +380,7 @@ export interface TaskExecutorOptions {
     | "recordConsumptionFailure"
     | "recordAdmissionFailure"
     | "recordRuntimeFollowupRelationConsumed"
-  >;
+  > & Partial<Pick<TaskDeliveryLedgerGate, "deferWebhookBeforeTurn">>;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
   runnerProcessFactory?: RunnerProcessRuntimeFactory;
   transientEventLogAggregator?: TransientEventLogAggregator;
@@ -440,6 +441,10 @@ export class TaskExecutor {
   private readonly turnInputBuilder: TaskTurnInputBuilder;
   private readonly deliveryConsumption?: TaskDeliveryConsumption;
   // Each entry identifies the failed execution that scheduled the next restart.
+  private readonly localWebhookRefusals = new WeakMap<Task, {
+    count: number;
+    messages: InterventionMessage[];
+  }>();
   private readonly turnAccessFailures = new WeakMap<Task, { count: number }>();
   private readonly queuedTerminalResume: TaskExecutorOptions["queuedTerminalResume"];
   private readonly suspendedRecoveredExecutions =
@@ -510,7 +515,10 @@ export class TaskExecutor {
   ): Promise<void> {
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
-    if (!activation?.queuedTerminalResume) this.turnAccessFailures.delete(task);
+    if (!activation?.queuedTerminalResume) {
+      this.turnAccessFailures.delete(task);
+      this.localWebhookRefusals.delete(task);
+    }
     task.queuedTerminalResumeBlocked = undefined;
     const turnStartSignal = beginTurnStartSignal(task);
     let started: Promise<void>;
@@ -953,7 +961,7 @@ export class TaskExecutor {
     }
   }
 
-  private async decidePersistentLimitHit(task: Task): Promise<void> {
+  private async decidePersistentLimitHit(task: Task, webhookOwnsRetry: boolean): Promise<void> {
     const runtime = this.options.persistentDecisionRuntime;
     if (
       !runtime
@@ -986,7 +994,7 @@ export class TaskExecutor {
       : decision.action === "wait_until" && decision.wake_at
         ? new Date(decision.wake_at)
         : undefined;
-    if (scheduleAt && task.terminalEventId !== undefined) {
+    if (!webhookOwnsRetry && scheduleAt && task.terminalEventId !== undefined) {
       const scheduleArgs = [task.agentSessionId, task.terminalEventId, scheduleAt, now] as const;
       if (decision.action === "new_generation") {
         await runtime.scheduleService.scheduleResumeAfterLimit(
@@ -1246,6 +1254,11 @@ export class TaskExecutor {
   ): Promise<void> {
     if (await this.abandonRejectedAttempt(task, activation, error, runner)) return;
     let exhaustedTurnAccess = false;
+    const admission = activation?.admissionMessage;
+    if (error instanceof TurnAccessUnavailableError && admission &&
+      await this.deliveryConsumption?.deferWebhookBeforeTurn(task, admission, error.message, "before_runner")) {
+      removeInterventionMessage(task, admission);
+    }
     if (error instanceof TurnAccessUnavailableError && task.interventionQueue.length > 0) {
       const count = (this.turnAccessFailures.get(task)?.count ?? 0) + 1;
       this.turnAccessFailures.set(task, { count });
@@ -1411,12 +1424,18 @@ export class TaskExecutor {
   }
 
   private async driveQueuedAfterTerminal(task: Task): Promise<void> {
-    const failure = this.turnAccessFailures.get(task);
+    const accessFailure = this.turnAccessFailures.get(task);
+    const refusal = this.localWebhookRefusals.get(task);
+    const onlyRefused = refusal && task.interventionQueue.length > 0 &&
+      task.interventionQueue.every(message => refusal.messages.some(refused => matchesIntervention(message, refused)));
+    if (onlyRefused && refusal.count > TURN_ACCESS_RETRY_DELAYS_MS.length) return;
+    const failure = accessFailure ?? (onlyRefused ? refusal : undefined);
     const delayMs = failure && TURN_ACCESS_RETRY_DELAYS_MS[failure.count - 1];
     if (delayMs !== undefined && this.queuedTerminalResume && task.interventionQueue.length > 0) {
       await new Promise<void>(resolve => setTimeout(resolve, delayMs).unref());
       // An explicit start or newer failure supersedes this scheduled restart.
-      if (this.turnAccessFailures.get(task) !== failure) return;
+      if (this.turnAccessFailures.get(task) !== accessFailure ||
+        this.localWebhookRefusals.get(task) !== refusal) return;
     }
     const interventionBarrier = task.interruptRequest;
     if (interventionBarrier) {
@@ -2234,10 +2253,7 @@ export class TaskExecutor {
       throw error;
     } finally {
       if (task.terminationEventRecorded !== true) task.completedAt = new Date();
-      await this._finalize(
-        task,
-        () => this.settleEndedTurnReceipts(task, endedTurnReceipts),
-      );
+      await this._finalize(task, endedTurnReceipts);
     }
   }
 
@@ -3010,10 +3026,7 @@ export class TaskExecutor {
         this.warnTask(task, error, "runner recovery ACK drain failed");
       }
       if (task.terminationEventRecorded !== true) task.completedAt = new Date();
-      await this._finalize(
-        task,
-        () => this.settleEndedTurnReceipts(task, terminalTurnReceipts),
-      );
+      await this._finalize(task, terminalTurnReceipts);
       if (recoveryFailure?.preparation !== undefined) {
         await this.settlePreparationFailure(task, undefined, recoveryFailure.preparation);
       }
@@ -3317,27 +3330,41 @@ export class TaskExecutor {
 
   private async _finalize(
     task: Task,
-    settleEndedTurnDeliveries?: () => Promise<void>,
+    receipts: readonly TaskDeliveryTurnReceipt[] = [],
   ): Promise<void> {
     // 일반 세션의 다음 모델 pending은 terminal 저장보다 먼저 내구 기록되어야
     // 재개 뒤 첫 실행이 새 세대로 시작한다. 저장에 실패하면 기존 종료로 둔다.
     const replay = this.generationReplay.get(task);
     const fallbackPrepared = !replay && await this.prepareSessionModelFallback(task);
     this.generationReplay.delete(task);
+    const lastReceipt = receipts.at(-1);
+    const webhookOwnsRetry = lastReceipt?.hasOnlyUnstartedWebhooks() ?? false;
+    const refusedWebhookIds = lastReceipt?.refusedWebhookDeliveryIds() ?? [];
     await this.executorFinalizer.finalize(
       task,
-      replay
-        ? async () => {
-            await this.recoverFailedTurn(task, replay.reason, replay.inputs);
-            await settleEndedTurnDeliveries?.();
-          }
-        : settleEndedTurnDeliveries,
-      fallbackPrepared
-        ? async (terminalTransitionApplied: boolean) =>
-            await this.finishSessionModelFallback(task, terminalTransitionApplied)
-        : undefined,
+      async () => {
+        // Enqueue generation replay first so the next turn owns those receipts.
+        if (replay) await this.recoverFailedTurn(task, replay.reason, replay.inputs);
+        const retained: InterventionMessage[] = [];
+        for (const receipt of new Set(receipts)) retained.push(...await receipt.settleEndedTurn(task));
+        if (retained.length === 0) {
+          this.localWebhookRefusals.delete(task);
+        } else {
+          const prior = this.localWebhookRefusals.get(task);
+          const repeated = prior && retained.some(message =>
+            prior.messages.some(refused => matchesIntervention(message, refused)));
+          this.localWebhookRefusals.set(task, { count: repeated ? prior.count + 1 : 1, messages: retained });
+        }
+      },
+      webhookOwnsRetry
+        ? async (terminalApplied) => terminalApplied
+        : fallbackPrepared
+          ? async (terminalApplied) => this.finishSessionModelFallback(task, terminalApplied)
+          : undefined,
+      webhookOwnsRetry,
+      refusedWebhookIds,
     );
-    await this.decidePersistentLimitHit(task);
+    await this.decidePersistentLimitHit(task, webhookOwnsRetry);
   }
 
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
@@ -3409,14 +3436,6 @@ export class TaskExecutor {
     }
   }
 
-  private async settleEndedTurnReceipts(
-    task: Task,
-    receipts: readonly TaskDeliveryTurnReceipt[],
-  ): Promise<void> {
-    // A completed turn can be collected both by settleDeliveryTurn and by the
-    // turn loop's finally; settle each receipt once.
-    for (const receipt of new Set(receipts)) await receipt.settleEndedTurn(task);
-  }
 }
 
 /** 시동 장벽을 task에 세운다. 거절이 처리기 없이 새지 않게 처리됨으로 표시한다. */

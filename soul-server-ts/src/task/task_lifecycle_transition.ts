@@ -565,7 +565,7 @@ export class TaskLifecycleTransition {
   async persistExecutorFinalState(
     task: Task,
     retryUnrecordedTerminal = false,
-    options: { settleCompletion?: boolean; registrationId?: string } = {},
+    options: { settleCompletion?: boolean; registrationId?: string; waitingForWebhookRetry?: boolean; refusedWebhookIds?: readonly string[] } = {},
   ): Promise<TaskFinalStatePersistenceResult> {
     return await this.persistFinalState(task, retryUnrecordedTerminal, options);
   }
@@ -591,7 +591,7 @@ export class TaskLifecycleTransition {
   private async persistFinalState(
     task: Task,
     retryUnrecordedTerminal = false,
-    options: { settleCompletion?: boolean; registrationId?: string } = {},
+    options: { settleCompletion?: boolean; registrationId?: string; waitingForWebhookRetry?: boolean; refusedWebhookIds?: readonly string[] } = {},
   ): Promise<TaskFinalStatePersistenceResult> {
     const termination = finalizeTaskTermination(task);
     if (termination.newlyFinalized) {
@@ -628,12 +628,16 @@ export class TaskLifecycleTransition {
     task: Task,
     terminationReason: string,
     terminationDetail: string | null,
-    options: { settleCompletion?: boolean; registrationId?: string },
+    options: { settleCompletion?: boolean; registrationId?: string; waitingForWebhookRetry?: boolean; refusedWebhookIds?: readonly string[] },
   ): Promise<{ applied: boolean; settlementHold?: CompletionSettlementHold }> {
     if (!this.deps.persistence) {
       throw new Error("session_ended durable event persistence is required");
     }
-    const event = buildSessionEndedEvent(task);
+    const event = {
+      ...buildSessionEndedEvent(task),
+      ...(options.waitingForWebhookRetry ? { waiting_for_webhook_retry: true } : {}),
+      ...(options.refusedWebhookIds?.length ? { refused_webhook_ids: options.refusedWebhookIds } : {}),
+    };
     const common = {
       termination_detail: terminationDetail,
       review_state: task.reviewState ?? "not_required",

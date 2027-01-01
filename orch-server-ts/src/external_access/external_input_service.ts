@@ -9,6 +9,8 @@ import { deliveryVisibleStatus } from "../control_plane/delivery_visible_status.
 import type { DeliveryAggregateState, DeliveryState } from "@soulstream/wire-schema/session-delivery";
 import { registerSessionDelivery } from
   "../control_plane/repositories/session_delivery_relation_repository.js";
+import { replayUnacceptedWebhook, unacceptedWebhookDeadLetter } from
+  "../control_plane/repositories/session_delivery_repository.js";
 import { registerDurableHumanIntervention } from
   "../session/session_action_command_delivery.js";
 import {
@@ -87,6 +89,8 @@ export interface ExternalRequestStatus {
 
 /** A request of one webhook as the owner's management screen lists it. */
 export type ExternalRequestRecentItem = ExternalRequestStatus & {
+  last_error?: string;
+  can_replay?: boolean;
   /** Receipt creation time (ISO): when the request was admitted. */
   received_at: string;
 };
@@ -160,6 +164,8 @@ interface ExternalRequestStatusRow {
 
 interface ExternalRequestRecentRow extends ExternalRequestStatusRow {
   created_at: Date | string;
+  last_error: string | null;
+  can_replay: boolean | null;
 }
 
 interface ExternalGrantRecentSummaryRow {
@@ -285,7 +291,7 @@ export class ExternalInputService {
           }
         }
       }
-      if (receipt.filtered) return { conflict: false, receipt };
+      if (receipt.filtered) return { conflict: false, receipt, dispatch: false };
       // Same assembly as the HTTP intervention path: the retry after this
       // commit must produce the same normalized payload hash.
       const actor = { actorUserId: grant.owner_email };
@@ -310,7 +316,10 @@ export class ExternalInputService {
           createdAt: receipt.payload.created_at,
         },
       );
-      return { conflict: registered.conflict, receipt };
+      return {
+        conflict: registered.conflict, receipt,
+        dispatch: inserted.length > 0 || grant.kind !== "inbound_webhook",
+      };
     });
     if (admitted.conflict) return { ok: false, reason: "conflict" };
 
@@ -318,7 +327,7 @@ export class ExternalInputService {
     // Admission is the durable point: the caller gets the accepted answer
     // now and the delivery runs behind it. A failed or interrupted dispatch
     // is retried by the ledger recovery, not by this caller.
-    if (!admitted.receipt.filtered) this.startDispatch(admitted.receipt);
+    if (admitted.dispatch) this.startDispatch(admitted.receipt);
     return {
       ok: true,
       request_id: admitted.receipt.request_id,
@@ -397,6 +406,8 @@ export class ExternalInputService {
         receipt.filtered,
         delivery.state AS delivery_state,
         delivery.aggregate_state AS delivery_aggregate_state,
+        delivery.last_error,
+        (${unacceptedWebhookDeadLetter(this.options.sql)}) AS can_replay,
         target.status AS session_status,
         target.termination_event_id,
         COALESCE((
@@ -419,10 +430,21 @@ export class ExternalInputService {
       ORDER BY receipt.created_at DESC, receipt.request_id DESC
       LIMIT ${limit}
     `;
-    return rows.map((row) => ({
-      ...externalRequestStatus(row),
-      received_at: isoDateString(row.created_at),
-    }));
+    return rows.map((row) => {
+      const status = externalRequestStatus(row);
+      return {
+        ...status,
+        received_at: isoDateString(row.created_at),
+        ...(status.status === "failed" ? { can_replay: row.can_replay === true } : {}),
+        ...((status.status === "failed" || status.status === "accepted") && row.last_error
+          ? { last_error: row.last_error }
+          : {}),
+      };
+    });
+  }
+
+  async replayUnacceptedWebhook(grantId: string, requestId: string): Promise<boolean> {
+    return replayUnacceptedWebhook(this.options.sql, grantId, requestId);
   }
 
   /**

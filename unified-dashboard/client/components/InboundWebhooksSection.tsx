@@ -87,6 +87,8 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
   const [requests, setRequests] = useState<InboundRequest[] | null>(null);
   const [requestsError, setRequestsError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const [replayError, setReplayError] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [revokeError, setRevokeError] = useState(false);
   const addressCopy = useRef<HTMLButtonElement>(null);
@@ -114,6 +116,23 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
   useEffect(() => { if (issued) secretCopy.current?.focus(); }, [issued]);
   useEffect(() => { if (confirming) cancelButton.current?.focus(); }, [confirming]);
 
+  async function replay(requestId: string) {
+    if (!selected || replaying) return;
+    setReplaying(true);
+    setReplayError(false);
+    try {
+      await api.replayInboundRequest(selected.id, requestId);
+      await loadRequests(selected.id, true);
+    } catch {
+      if (alive.current) setReplayError(true);
+    } finally {
+      if (alive.current) {
+        setReplaying(false);
+        requestAnimationFrame(() => refreshButton.current?.focus());
+      }
+    }
+  }
+
   function openCreate() {
     setTarget(''); setManualId(''); setIdTouched(false); setLabel(''); setAuthMode('key'); setDuration('none'); setPreamble('');
     setTargetError(false); setFormError(null); setIssued(null); setCopied(null); setCopyError(false);
@@ -124,6 +143,7 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
     returnFocus.current = item.id; setConfirming(false); setRevokeError(false);
     setCopied(null); setCopyError(false); setRequests(null); setRequestsError(false);
     setSelected(item);
+    setReplayError(false);
   }
   function closeDetail() { setSelected(null); setConfirming(false); }
 
@@ -214,12 +234,16 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
     : requests.length === 0
       ? <p className="access-links-empty">{t('webhooks.inbound.noRequests')}</p>
       : <>{requests.map(item => <div className="owned-agents-block" key={item.request_id}>
-        <div className="access-links-copy">
-          <p className={`webhooks-record-title${item.status === 'failed' ? ' webhooks-danger' : ''}`}>{inboundRequestStatusLabel(item, t)}</p>
-          <p className="owned-agents-meta access-links-meta" data-v3-selectable-content="true">
-            <span>{formatClock(item.received_at, locale)}</span>
-            <span className="webhooks-request-id" title={item.request_id}>{item.request_id}</span>
-          </p>
+        <div className="owned-agents-key-row">
+          <div className="access-links-copy">
+            <p className={`webhooks-record-title${item.status === 'failed' ? ' webhooks-danger' : ''}`}>{inboundRequestStatusLabel(item, t)}</p>
+            <p className="owned-agents-meta access-links-meta" data-v3-selectable-content="true">
+              <span>{formatClock(item.received_at, locale)}</span>
+              <span className={item.status === 'failed' || item.last_error ? 'webhooks-request-id webhooks-request-id--wrap' : 'webhooks-request-id'} title={item.request_id}>{item.request_id}</span>
+            </p>
+            {item.last_error && <p className="owned-agents-meta access-links-meta" data-v3-selectable-content="true">{item.last_error}</p>}
+          </div>
+          {item.can_replay && <Button variant="outline" disabled={replaying || refreshing} onClick={() => void replay(item.request_id)}>{t('webhooks.outbound.resend')}</Button>}
         </div>
       </div>)}</>;
 
@@ -269,8 +293,8 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
       </DialogPopup>
     </Dialog>
 
-    <Dialog open={selected !== null} onOpenChange={open => { if (!open && !busy) closeDetail(); }} onOpenChangeComplete={open => { if (!open) (rowButtons.current.get(returnFocus.current) ?? createButton.current)?.focus(); }}>
-      <DialogPopup className="approved-dialog webhooks-dialog" closeProps={{ disabled: busy }} initialFocus={selected?.state === 'active' ? addressCopy : refreshButton}>
+    <Dialog open={selected !== null} onOpenChange={open => { if (!open && !busy && !replaying) closeDetail(); }} onOpenChangeComplete={open => { if (!open) (rowButtons.current.get(returnFocus.current) ?? createButton.current)?.focus(); }}>
+      <DialogPopup className="approved-dialog webhooks-dialog" closeProps={{ disabled: busy || replaying }} initialFocus={selected?.state === 'active' ? addressCopy : refreshButton}>
         {confirming ? <>
           <DialogHeader><DialogTitle>{t('webhooks.inbound.revokeTitle')}</DialogTitle><DialogDescription className="access-links-revoke-description">{t('webhooks.inbound.revokeHelp', { label: selected?.label ?? '' })}</DialogDescription></DialogHeader>
           {revokeError && <DialogPanel><SettingsAlert><span data-v3-selectable-content="true">{t('webhooks.common.revokeError')}</span></SettingsAlert></DialogPanel>}
@@ -285,13 +309,14 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
             <div className="webhooks-records">
               <div className="owned-agents-row">
                 <p className="webhooks-records-head">{t('webhooks.inbound.recentRequests')}</p>
-                <DashboardIconCap ref={refreshButton} size="small" label={t('webhooks.common.refresh')} disabled={refreshing} onClick={() => void loadRequests(selected.id, true)}><RotateCw className="size-4"/></DashboardIconCap>
+                <DashboardIconCap ref={refreshButton} size="small" label={t('webhooks.common.refresh')} disabled={refreshing || replaying} onClick={() => void loadRequests(selected.id, true)}><RotateCw className="size-4"/></DashboardIconCap>
               </div>
               {requestList()}
+              {replayError && <SettingsAlert>{t('webhooks.outbound.redeliveryError')}</SettingsAlert>}
             </div>
             {copyError && <SettingsAlert><span data-v3-selectable-content="true">{t('webhooks.common.copyValueError')}</span></SettingsAlert>}
           </DialogPanel>
-          <DialogFooter>{selected.state === 'active' && <Button ref={revokeButton} variant="destructive-outline" className="sm:mr-auto" disabled={busy} onClick={() => { setRevokeError(false); setConfirming(true); }}>{t('webhooks.common.revoke')}</Button>}<Button variant="outline" onClick={closeDetail}>{t('webhooks.common.close')}</Button></DialogFooter>
+          <DialogFooter>{selected.state === 'active' && <Button ref={revokeButton} variant="destructive-outline" className="sm:mr-auto" disabled={busy || replaying} onClick={() => { setRevokeError(false); setConfirming(true); }}>{t('webhooks.common.revoke')}</Button>}<Button variant="outline" disabled={replaying} onClick={closeDetail}>{t('webhooks.common.close')}</Button></DialogFooter>
         </> : null}
       </DialogPopup>
     </Dialog>

@@ -21,7 +21,9 @@ import type { ScheduleCreateInput, SoulstreamSchedule } from "@soulstream/wire-s
 import { SoulstreamScheduleService } from "../../src/schedule/schedule_service.js";
 import type { CompletionNotifier } from "../../src/task/completion_notifier.js";
 import { PersistentSessionControl } from "../../src/task/persistent_session_control.js";
-import { prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
+import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
+import { PersistenceHostRequestError } from "../../src/control_plane/persistence_host_clients.js";
+import { AutoResumeTransition, prepareTaskForAutoResume } from "../../src/task/task_auto_resume_transition.js";
 import {
   SESSION_MODEL_FALLBACK_RESUME_PROMPT,
   chooseSessionModelFallbackTarget,
@@ -30,7 +32,7 @@ import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeCodexEngine } from "../helpers/task_fixture.js";
+import { makeCodexEngine, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -102,8 +104,16 @@ function stubAdvertisedPresets(): void {
   )));
 }
 
-function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
+function limitEngine(backendId: EnginePort["backendId"], refusedWebhook = false): EnginePort {
   return makeCodexEngine(async function* () {
+    if (refusedWebhook) {
+      yield {
+        type: "error", error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account refused the input", fatal: true, account_input_not_sent: true,
+        timestamp: 1,
+      } as SSEEventPayload;
+      throw new Error("Claude account refused the input");
+    }
     const mapper = new AntigravityEventMapper("quota-turn");
     mapper.accept({ event: "result", result: {
       status: "ERROR",
@@ -125,6 +135,7 @@ function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
 function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: string): EnginePort {
   return makeCodexEngine(async function* () {
     yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
+    yield { type: "assistant_message", content: "completed", timestamp: 1 } as SSEEventPayload;
     yield {
       type: "complete",
       result: "다이제스트 완료",
@@ -144,6 +155,7 @@ function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: s
 
 function makeContextBuilder() {
   return {
+    buildSystemPrompt: vi.fn(async () => undefined),
     // 첫 턴은 일반 조립(여기서는 task.prompt 그대로), 이어 받은 세대는 세대 조립을 쓴다.
     build: vi.fn(async () => undefined),
     buildGenerationContext: vi.fn(async () => ({
@@ -230,7 +242,7 @@ function makeResumeScheduleRuntime(
   return { db, service, getSchedule: () => schedule };
 }
 
-function makeHarness(task: Task) {
+function makeHarness(task: Task, refusedWebhook = false, retry?: { refusing(): boolean }) {
   const persistenceDouble = makeEventPersistenceTestDouble();
   const modelCatalog = makeModelCatalog();
   const db = {
@@ -258,12 +270,24 @@ function makeHarness(task: Task) {
   const notify = vi.fn(async () => undefined);
   const contextBuilder = makeContextBuilder();
   const requestedBackends: Array<string | undefined> = [];
+  const delivery = makeDeliveryRecorder({ deferWebhookBeforeTurn: vi.fn().mockResolvedValue(true) });
+  const resumeTimes: number[] = [];
+  const transition = new AutoResumeTransition({ persistence: persistenceDouble.persistence, logger });
+  if (retry) {
+    const gate = new TaskDeliveryLedgerGate(true, {
+      deferUnstartedWebhook: vi.fn().mockRejectedValue(
+        new PersistenceHostRequestError("session-deliveries", "defer_unstarted_webhook", "unknown operation", 404),
+      ),
+      get: vi.fn().mockResolvedValue({ state: "queued", attempt_token: "old-host" }),
+    } as never);
+    delivery.deferWebhookBeforeTurn.mockImplementation(gate.deferWebhookBeforeTurn.bind(gate));
+  }
   // 첫 실행은 한도로 끝나고, 이어 받은 세대는 결과를 낸다.
   const executor = makeTaskExecutor({
     engineFactory: (_profile, backend) => {
       requestedBackends.push(backend);
-      return requestedBackends.length === 1
-        ? limitEngine(backend ?? "antigravity")
+      return (retry ? retry.refusing() : requestedBackends.length === 1)
+        ? limitEngine(backend ?? "antigravity", refusedWebhook)
         : completingEngine(backend ?? "claude", "native-next");
     },
     db,
@@ -272,6 +296,13 @@ function makeHarness(task: Task) {
     logger,
     contextBuilder: contextBuilder as never,
     completionNotifier: { notify } as unknown as CompletionNotifier,
+    deliveryConsumptionRecorder: delivery,
+    ...(retry ? { queuedTerminalResume: async (resumed: Task) => {
+      resumeTimes.push(Date.now());
+      await transition.resumeQueuedAfterTerminal(resumed, (next, activation) => {
+        executor.startNewExecution(next, agent, activation);
+      });
+    } } : {}),
     modelCatalog,
     sessionMutations: { setModelSelection: vi.fn(async () => undefined) },
     sessionModelFallbackRuntime: {
@@ -294,6 +325,8 @@ function makeHarness(task: Task) {
     notify,
     contextBuilder,
     requestedBackends,
+    resumeTimes,
+    delivery,
   };
 }
 
@@ -312,6 +345,90 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
+  it.each(["webhook only", "mixed", "no fallback", "schedule failure"] as const)("assigns one fallback owner for a %s refusal", async (input) => {
+    stubAdvertisedPresets();
+    const task = makeTask(input === "no fallback" ? "codex-6.1-quebec" : undefined);
+    const human: InterventionMessage = {
+      text: "user request", user: "Alice", source: "user_message", callerInfo: { source: "browser" },
+      deliveryId: "human-1", deliveryIntent: "human_live_steer",
+    };
+    if (input !== "webhook only") task.interventionQueue.push(human);
+    task.interventionQueue.push({
+      text: "webhook notice: " + "x".repeat(96 * 1024), user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook" },
+      deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
+    });
+    const harness = makeHarness(task, true);
+    if (input === "schedule failure") harness.scheduleResumeAfterLimit.mockRejectedValueOnce(new Error("schedule unavailable"));
+    await run(harness, task);
+    expect(task.persistentGeneration?.pending?.targetModelPreset)
+      .toBe(input === "no fallback" || input === "schedule failure" ? undefined : "claude-sigma");
+    if (input === "mixed") {
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human]);
+      expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
+      const addIntervention = vi.fn(async (..._args: unknown[]) => ({ autoResumed: true }));
+      const dispatcher = new ScheduleDispatcher(
+        { nodeId: "node-m", startedAt: new Date(0) }, harness.resumeSchedule.service,
+        { getTask: vi.fn(() => undefined), addIntervention } as never, vi.fn(), logger,
+      );
+      await dispatcher.runOnce(new Date(Date.now() + 1_000));
+      expect(addIntervention).toHaveBeenCalledOnce();
+      prepareTaskForAutoResume(task, addIntervention.mock.calls[0]![0] as InterventionMessage, "running");
+      await run(harness, task);
+      expect(harness.requestedBackends).toEqual(["antigravity", "claude"]);
+      expect(harness.delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === "refused-webhook"))
+        .toHaveLength(0);
+      const [notice] = harness.delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+      prepareTaskForAutoResume(task, notice, "running");
+      await run(harness, task);
+      expect({ status: task.status, error: task.error, backends: harness.requestedBackends }, task.error).toMatchObject({ status: "completed", backends: ["antigravity", "claude", "claude"] });
+      const receipts = harness.delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === notice.deliveryId);
+      expect(receipts.map(([message]) => message)).toEqual([notice]);
+    } else if (input === "webhook only") {
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
+      expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    } else {
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human]);
+      expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledTimes(input === "no fallback" ? 0 : 1);
+    }
+    expect(harness.notify).toHaveBeenCalledTimes(input === "mixed" ? 2 : input === "no fallback" || input === "schedule failure" ? 1 : 0);
+  });
+  it("paces and bounds old-host webhook retries, then consumes the retained notice once", async () => {
+    vi.useFakeTimers();
+    try {
+      stubAdvertisedPresets();
+      const task = makeTask();
+      const message: InterventionMessage = {
+        text: "saved webhook notice", user: "", source: "external",
+        callerInfo: { source: "external", transport: "webhook" },
+        deliveryId: "refused-webhook", deliveryAttemptToken: "old-host", deliveryIntent: "human_live_steer",
+      };
+      task.interventionQueue.push(message);
+      let refusing = true;
+      const harness = makeHarness(task, true, { refusing: () => refusing });
+      const start = Date.now();
+      await run(harness, task);
+      expect(harness.resumeTimes).toEqual([]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(harness.resumeTimes.map(time => time - start)).toEqual([1000, 3000, 7000]);
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledTimes(4);
+      expect(task.interventionQueue).toEqual([message]);
+      expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
+
+      refusing = false;
+      await run(harness, task);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(harness.delivery.recordConsumed.mock.calls.map(([input]) => input)).toEqual([message]);
+      expect(task.interventionQueue).toEqual([]);
+      expect(harness.resumeTimes).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
     const task = makeTask("codex-6.1-quebec");
     task.codexThreadId = "native-old";

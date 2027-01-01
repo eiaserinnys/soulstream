@@ -109,6 +109,30 @@ test('행이 없으면 빈 문구를 보이고 폐기된 웹훅 상세에는 구
   expect(sent('GET /api/webhooks/inbound/in-2/rules')).toHaveLength(0);
 });
 
+test('shows failed inbound notices and only offers server-approved replay', async () => {
+  const history = 'GET /api/webhooks/inbound/in-1/requests';
+  const replay = 'POST /api/webhooks/inbound/in-1/requests/replay';
+  const failed = {
+    request_id: 'failed-request', status: 'failed', session: { state: 'error' },
+    received_at: '2026-01-02T03:04:00.000Z', last_error: 'Execution admission failed',
+  };
+  routes[history] = () => ({ body: { items: [
+    { ...failed, can_replay: true },
+    { ...failed, request_id: 'unknown-request', last_error: 'runner_receipt_unknown' },
+  ] } });
+  routes[replay] = () => {
+    routes[history] = () => ({ body: { items: [{ ...failed, status: 'accepted', last_error: undefined }] } });
+    return { status: 202 };
+  };
+  const screen = await openDetail();
+  expect(screen.getByText(/Execution admission failed/)).toBeTruthy();
+  expect(screen.getByText(/runner_receipt_unknown/)).toBeTruthy();
+  expect(screen.queryByTestId('inbound-replay-unknown-request')).toBeNull();
+  await press(screen, 'inbound-replay-failed-request');
+  expect(sent(replay)).toEqual([{ route: replay, body: { request_id: 'failed-request' } }]);
+  expect(screen.queryByTestId('inbound-replay-failed-request')).toBeNull();
+});
+
 test('조합 행 스위치는 응답 전에 꺼지고, PATCH가 실패하면 다시 켜지며 오류 문구가 보인다', async () => {
   const gate = deferred();
   routes[CHANGE] = () => gate.promise;

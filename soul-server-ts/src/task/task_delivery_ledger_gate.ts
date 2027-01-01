@@ -52,7 +52,7 @@ type LedgerRepository = Pick<
   | "markUncertain" | "markConsumed" | "markConsumedByRelation"
   | "recordRelationConsumed"
   | "retryDeliveryAttempt" | "markPendingSuperseded"
-> & {
+> & Partial<Pick<SessionDeliveryHostClient, "deferUnstartedWebhook">> & {
   notifications: Pick<
     SessionDeliveryHostClient["notifications"],
     "stageWithQueuedDelivery" | "get" | "markPublished" | "retry"
@@ -473,6 +473,37 @@ export class TaskDeliveryLedgerGate {
       undefined,
       `delivery consumption bookkeeping failed: ${detail}`,
     );
+  }
+
+  async deferWebhookBeforeTurn(
+    message: InterventionMessage,
+    reason: string,
+    phase: "before_runner" | "before_model",
+  ): Promise<boolean> {
+    if (!this.enabled || message.source !== "external"
+      || message.callerInfo?.transport !== "webhook"
+      || !message.deliveryId || !message.deliveryAttemptToken) return false;
+    const { deliveryId, deliveryAttemptToken } = message;
+    const repository = this.requireRepository();
+    try {
+      if (repository.deferUnstartedWebhook) {
+        const deferred = await repository.deferUnstartedWebhook(deliveryId, deliveryAttemptToken, reason, phase);
+        if (deferred?.state === "pending" || deferred?.aggregate_state === "dead_letter") return true;
+      }
+    } catch (error) {
+      this.logger?.warn({ err: error, deliveryId }, "Webhook refusal could not be acknowledged");
+    }
+    // A missing response can mean the write committed. The same-token
+    // transitions park an outstanding claim on older hosts without spending
+    // its retry budget, and cannot touch a committed or later attempt.
+    const current = await repository.get(deliveryId);
+    if (current?.state === "pending" || current?.aggregate_state === "dead_letter") return true;
+    if (current?.attempt_token === deliveryAttemptToken &&
+      (current.state === "claimed" || current.state === "dispatching")) {
+      await repository.beginDispatch(deliveryId, deliveryAttemptToken);
+      await repository.markQueued(deliveryId, deliveryAttemptToken);
+    }
+    return false;
   }
 
   /**

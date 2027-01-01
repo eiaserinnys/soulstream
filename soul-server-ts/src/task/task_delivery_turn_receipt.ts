@@ -12,6 +12,7 @@ import {
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import { TaskDeliveryConsumption } from "./task_delivery_consumption.js";
 import {
+  enqueueInterventionOnce,
   isRuntimeFollowup,
   matchesIntervention,
 } from "./task_intervention_queue.js";
@@ -31,6 +32,7 @@ interface DeliveryReceipt {
   recorded: boolean;
   consumed: boolean;
   consumedTurnId?: string;
+  accountWaitReason?: string;
   recording?: Promise<void>;
 }
 
@@ -102,9 +104,18 @@ export class TaskDeliveryTurnReceipt {
   async observe(task: Task, event: SSEEventPayload): Promise<void> {
     await this.observeExplicitBackgroundResult(task, event);
     const payload = event as Record<string, unknown>;
+    const stoppedBeforeModel = event.type === "error" && payload.account_input_not_sent === true;
     const isUsageLimitFatalError = event.type === "error" &&
       payload.fatal === true &&
       isUsageLimitStopErrorCode(payload.error_code);
+    if (stoppedBeforeModel && this.observedTurnId === undefined) {
+      for (const receipt of this.receipts) {
+        if (isInitialWebhook(receipt)) {
+          receipt.accountWaitReason = typeof payload.message === "string"
+            ? payload.message : "Claude account unavailable";
+        }
+      }
+    }
     if (
       event.type === "session"
       || (event.type === "error" && !isUsageLimitFatalError)
@@ -117,6 +128,7 @@ export class TaskDeliveryTurnReceipt {
     const resultReceipt = readClaudeResultReceiptMetadata(event);
     if (resultReceipt) this.exactResultInputUuids.add(resultReceipt.inputUuid);
     for (const receipt of this.receipts) {
+      if (stoppedBeforeModel && receipt.accountWaitReason !== undefined) continue;
       if (isRuntimeFollowup(receipt.intervention)) {
         const hasExactInputReceipt = resultReceipt &&
           receipt.intervention.deliveryId &&
@@ -221,7 +233,8 @@ export class TaskDeliveryTurnReceipt {
    * recovery cannot replay it after a node reconnect. A delivery that is back in
    * the intervention queue belongs to the next turn and is left alone.
    */
-  async settleEndedTurn(task: Task): Promise<void> {
+  async settleEndedTurn(task: Task): Promise<InterventionMessage[]> {
+    const retained: InterventionMessage[] = [];
     for (const receipt of this.receipts) {
       if (receipt.consumed) continue;
       // A delivery the next turn took over is settled by that turn's receipt.
@@ -236,12 +249,36 @@ export class TaskDeliveryTurnReceipt {
         continue;
       }
       if (queuedForNextTurn(task, receipt.intervention)) continue;
+      if (receipt.accountWaitReason && !receipt.recordAttempted) {
+        const deferred = await this.consumption.deferWebhookBeforeTurn(
+          task, receipt.intervention, receipt.accountWaitReason, "before_model",
+        );
+        if (!deferred) {
+          enqueueInterventionOnce(task, receipt.intervention);
+          retained.push(receipt.intervention);
+        }
+        receipt.carried = true;
+        continue;
+      }
       await this.consumption.recordAdmissionFailure(
         task,
         receipt.intervention,
         "delivery turn ended without a consumption receipt",
       );
     }
+    return retained;
+  }
+
+  refusedWebhookDeliveryIds(): string[] {
+    return this.receipts.flatMap(receipt => receipt.accountWaitReason !== undefined &&
+      !receipt.recordAttempted && !receipt.carried && receipt.intervention.deliveryId
+      ? [receipt.intervention.deliveryId] : []);
+  }
+
+  hasOnlyUnstartedWebhooks(): boolean {
+    return this.receipts.length > 0 && this.receipts.every(receipt =>
+      receipt.accountWaitReason !== undefined && !receipt.recordAttempted && !receipt.carried,
+    );
   }
 
   /**
@@ -264,6 +301,11 @@ export class TaskDeliveryTurnReceipt {
     }
     return carried;
   }
+}
+
+function isInitialWebhook(receipt: DeliveryReceipt): boolean {
+  return !receipt.activeDelivery && receipt.intervention.source === "external"
+    && receipt.intervention.callerInfo?.transport === "webhook";
 }
 
 function queuedForNextTurn(

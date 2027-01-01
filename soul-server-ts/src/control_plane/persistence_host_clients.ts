@@ -208,7 +208,7 @@ type SessionDeliveryOperation =
   | "register" | "get" | "get_by_relation" | "get_relation_consumption" | "record_relation_consumed"
   | "record_observed_child_completion" | "record_observed_child_completions" | "claim"
   | "claim_attempt_for_target" | "begin_dispatch" | "claim_recoverable_completion_deliveries"
-  | "defer_pending" | "retry_delivery_attempt" | "mark_pending_superseded"
+  | "defer_pending" | "retry_delivery_attempt" | "defer_unstarted_webhook" | "mark_pending_superseded"
   | "expire_stale_delivery_attempts" | "mark_queued" | "mark_runner_handoff" | "mark_delivered"
   | "mark_consumed" | "mark_consumed_by_relation" | "mark_uncertain"
   | "get_notification" | "stage_notification_with_queued_delivery" | "claim_due_notifications"
@@ -351,6 +351,9 @@ export class SessionDeliveryHostClient {
   }
   retryDeliveryAttempt(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
     return this.call("retry_delivery_attempt", [deliveryId, attemptToken, error, retryDelayMs]);
+  }
+  deferUnstartedWebhook(deliveryId: string, attemptToken: string, error: string, phase: "before_runner" | "before_model"): Promise<DeliveryRow | null> {
+    return this.call("defer_unstarted_webhook", [deliveryId, attemptToken, error, phase]);
   }
   markPendingSuperseded(deliveryId: string, supersededTerminalRevision: string): Promise<DeliveryRow | null> {
     return this.call("mark_pending_superseded", [deliveryId, supersededTerminalRevision]);

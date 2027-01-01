@@ -283,6 +283,12 @@ export class NodeEventIngressController {
           for (const event of effectEvents) {
             if (event.type !== "node_session_session_updated") continue;
             if (item.sessionEffectApplication?.applied) event.appliedEventId = item.eventId;
+            if (kind === "session_ended" && raw.waiting_for_webhook_retry === true) {
+              event.waitingForWebhookRetry = true;
+            }
+            if (kind === "session_ended" && Array.isArray(raw.refused_webhook_ids)) {
+              event.refusedWebhookIds = raw.refused_webhook_ids.filter((id): id is string => typeof id === "string");
+            }
             if (notice && (kind === "session_notification" || kind === "intervention_sent" ||
                 (kind === "claude_runtime_notification" && notice.kind === "runtime_notification"))) {
               event.activity = { eventId: item.eventId, body: notice.body,

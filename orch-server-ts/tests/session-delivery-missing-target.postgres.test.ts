@@ -50,6 +50,16 @@ describe("session deliveries whose target session is gone", () => {
         /CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions \([\s\S]*?\n\);/,
       )![0],
     );
+    await harness.sql.unsafe(
+      schemaSql.match(
+        /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
+      )![0],
+    );
+    await harness.sql.unsafe(
+      schemaSql.match(
+        /CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/,
+      )![0],
+    );
     repository = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
   }, 60_000);
 
