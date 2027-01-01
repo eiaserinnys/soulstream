@@ -82,6 +82,7 @@ export class SessionDeliveryRecoveryRepository {
           SET
             state = 'claimed',
             claimed_at = NOW(),
+            dispatching_at = CASE WHEN delivery.source = 'external' AND delivery.payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE delivery.dispatching_at END,
             attempt_token = ${attemptToken},
             attempt_expires_at = NOW()
               + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
@@ -174,6 +175,7 @@ export class SessionDeliveryRecoveryRepository {
         ), claimed AS (
           UPDATE session_deliveries
           SET state = 'claimed', claimed_at = NOW(), attempt_token = ${attemptToken},
+              dispatching_at = CASE WHEN source = 'external' AND payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE dispatching_at END,
               attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
               updated_at = NOW()
           WHERE delivery_id IN (SELECT delivery_id FROM due WHERE target_session_id IS NOT NULL)

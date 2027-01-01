@@ -12,6 +12,7 @@ import {
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import { TaskDeliveryConsumption } from "./task_delivery_consumption.js";
 import {
+  enqueueInterventionOnce,
   isRuntimeFollowup,
   matchesIntervention,
 } from "./task_intervention_queue.js";
@@ -248,7 +249,10 @@ export class TaskDeliveryTurnReceipt {
       }
       if (queuedForNextTurn(task, receipt.intervention)) continue;
       if (receipt.accountWaitReason && !receipt.recordAttempted) {
-        await this.consumption.deferWebhookBeforeTurn(task, receipt.intervention, receipt.accountWaitReason, "before_model");
+        const deferred = await this.consumption.deferWebhookBeforeTurn(
+          task, receipt.intervention, receipt.accountWaitReason, "before_model",
+        );
+        if (!deferred) enqueueInterventionOnce(task, receipt.intervention);
         receipt.carried = true;
         continue;
       }

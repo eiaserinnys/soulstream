@@ -487,8 +487,8 @@ export class TaskDeliveryLedgerGate {
     const repository = this.requireRepository();
     try {
       if (repository.deferUnstartedWebhook) {
-        await repository.deferUnstartedWebhook(deliveryId, deliveryAttemptToken, reason, phase);
-        return true;
+        const deferred = await repository.deferUnstartedWebhook(deliveryId, deliveryAttemptToken, reason, phase);
+        if (deferred?.state === "pending") return true;
       }
     } catch (error) {
       this.logger?.warn({ err: error, deliveryId }, "Webhook refusal could not be acknowledged");
@@ -497,12 +497,13 @@ export class TaskDeliveryLedgerGate {
     // transitions park an outstanding claim on older hosts without spending
     // its retry budget, and cannot touch a committed or later attempt.
     const current = await repository.get(deliveryId);
+    if (current?.state === "pending") return true;
     if (current?.attempt_token === deliveryAttemptToken &&
       (current.state === "claimed" || current.state === "dispatching")) {
       await repository.beginDispatch(deliveryId, deliveryAttemptToken);
       await repository.markQueued(deliveryId, deliveryAttemptToken);
     }
-    return true;
+    return false;
   }
 
   /**

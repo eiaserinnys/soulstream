@@ -72,7 +72,7 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     await harness.cleanup();
   });
 
-  it.each(["ack withheld", "requeue response lost", "old host"])(
+  it.each(["ack withheld", "requeue response lost", "old host", "redispatched"])(
     "settles a proven webhook refusal on the pre-dispatched path with %s",
     async (scenario) => {
       const deliveryId = "refused-webhook";
@@ -129,8 +129,18 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
           }, start);
           return task.interventionQueue.shift()!;
         };
+        if (scenario === "redispatched") {
+          await harness.sql`UPDATE session_deliveries SET dispatching_at = NOW()
+            WHERE delivery_id = ${deliveryId}`;
+        }
         const message = await dispatch("original");
         await expect(repository.get(deliveryId)).resolves.toMatchObject({ state: "claimed" });
+        if (scenario === "redispatched") {
+          await expect(consumption.deferWebhookBeforeTurn(task, message, "turn access unavailable", "before_runner"))
+            .resolves.toBe(true);
+          await expect(repository.get(deliveryId)).resolves.toMatchObject({ state: "pending", attempt_count: 15 });
+          return;
+        }
         const turn = new TaskDeliveryTurnReceipt(consumption, [message]);
         await turn.observe(task, {
           type: "error", fatal: true, error_code: "claude_rate_limit_stop_failure",
@@ -143,7 +153,18 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
         });
         expect(legacyRetry).not.toHaveBeenCalled();
         expect(markUncertain).not.toHaveBeenCalled();
-        if (scenario === "old host") return;
+        if (scenario === "old host") {
+          expect(task.interventionQueue).toEqual([message]);
+          const nextTurn = new TaskDeliveryTurnReceipt(consumption, task.interventionQueue.splice(0));
+          task.lastEventId = 43;
+          await nextTurn.observe(task, { type: "result", timestamp: 2 } as SSEEventPayload);
+          await nextTurn.settleEndedTurn(task);
+          await expect(repository.get(deliveryId)).resolves.toMatchObject({
+            state: "consumed", target_receipt_id: "event:43",
+          });
+          await expect(repository.claimAttemptForTarget(deliveryId, task.agentSessionId, "repeated")).resolves.toBeNull();
+          return;
+        }
 
         // The late pre-dispatch acknowledgement has its original claim token.
         await repository.beginDispatch(deliveryId, "original");

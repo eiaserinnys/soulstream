@@ -187,6 +187,7 @@ export class SessionDeliveryRepository {
       SET
         state = 'claimed',
         claimed_at = NOW(),
+        dispatching_at = CASE WHEN source = 'external' AND payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE dispatching_at END,
         attempt_token = ${attemptToken},
         attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
         updated_at = NOW()
@@ -208,6 +209,7 @@ export class SessionDeliveryRepository {
         target_session_id = ${targetSessionId},
         state = 'claimed',
         claimed_at = NOW(),
+        dispatching_at = CASE WHEN state = 'pending' AND source = 'external' AND payload #>> '{caller_info,transport}' = 'webhook' THEN NULL ELSE dispatching_at END,
         attempt_token = ${attemptToken},
         attempt_expires_at = NOW() + (${attemptTtlMs}::double precision * INTERVAL '1 millisecond'),
         updated_at = NOW()

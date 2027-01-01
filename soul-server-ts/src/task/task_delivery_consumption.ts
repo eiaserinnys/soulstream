@@ -72,9 +72,7 @@ export class TaskDeliveryConsumption {
         { err, sessionId: task.agentSessionId, deliveryId: message.deliveryId },
         "webhook delivery could not be returned to the durable queue",
       );
-      // The fenced write may already have committed. Leave the ledger to
-      // reconcile rather than terminalizing or locally replaying the input.
-      return true;
+      return false;
     }
   }
 

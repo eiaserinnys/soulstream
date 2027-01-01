@@ -982,7 +982,11 @@ describe("NodeEventIngressController", () => {
       });
       controller.enqueue(value as unknown as Record<string, unknown>);
       await controller.drain();
-      expect(events.filter(event => event.type === "node_session_session_updated")).toHaveLength(1);
+      if (webhookWaiting) {
+        expect(events.filter(event => event.type === "node_session_session_updated")).toHaveLength(1);
+      } else {
+        expect(events).toHaveLength(1);
+      }
       await sink(events);
     }
     const id = batch(1).events[0]!.session_id;
