@@ -232,7 +232,7 @@ export class TaskDeliveryTurnReceipt {
    * recovery cannot replay it after a node reconnect. A delivery that is back in
    * the intervention queue belongs to the next turn and is left alone.
    */
-  async settleEndedTurn(task: Task, awaitContinuation = false): Promise<void> {
+  async settleEndedTurn(task: Task): Promise<void> {
     for (const receipt of this.receipts) {
       if (receipt.consumed) continue;
       // A delivery the next turn took over is settled by that turn's receipt.
@@ -248,7 +248,8 @@ export class TaskDeliveryTurnReceipt {
       }
       if (queuedForNextTurn(task, receipt.intervention)) continue;
       if (receipt.accountWaitReason && !receipt.recordAttempted) {
-        if (!awaitContinuation) await this.settleUnstartedWebhook(task, receipt, receipt.accountWaitReason, false);
+        await this.consumption.deferWebhookBeforeTurn(task, receipt.intervention, receipt.accountWaitReason, "before_model");
+        receipt.carried = true;
         continue;
       }
       await this.consumption.recordAdmissionFailure(
@@ -257,26 +258,6 @@ export class TaskDeliveryTurnReceipt {
         "delivery turn ended without a consumption receipt",
       );
     }
-  }
-
-  async settleUnstartedWebhooks(task: Task, continuationCarries: boolean): Promise<void> {
-    for (const receipt of this.receipts) {
-      if (receipt.accountWaitReason && !receipt.recordAttempted && !receipt.carried &&
-        !queuedForNextTurn(task, receipt.intervention)) {
-        await this.settleUnstartedWebhook(task, receipt, receipt.accountWaitReason, continuationCarries);
-      }
-    }
-  }
-
-  private async settleUnstartedWebhook(
-    task: Task, receipt: DeliveryReceipt, reason: string, continuationCarries: boolean,
-  ): Promise<void> {
-    if (continuationCarries) {
-      await this.record(task, receipt, turnReceiptId(task));
-    } else {
-      await this.consumption.deferWebhookBeforeTurn(task, receipt.intervention, reason, "before_model");
-    }
-    receipt.carried = true;
   }
 
   hasOnlyUnstartedWebhooks(): boolean {

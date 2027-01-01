@@ -133,6 +133,7 @@ function limitEngine(backendId: EnginePort["backendId"], refusedWebhook = false)
 function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: string): EnginePort {
   return makeCodexEngine(async function* () {
     yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
+    yield { type: "assistant_message", content: "completed", timestamp: 1 } as SSEEventPayload;
     yield {
       type: "complete",
       result: "다이제스트 완료",
@@ -152,6 +153,7 @@ function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: s
 
 function makeContextBuilder() {
   return {
+    buildSystemPrompt: vi.fn(async () => undefined),
     // 첫 턴은 일반 조립(여기서는 task.prompt 그대로), 이어 받은 세대는 세대 조립을 쓴다.
     build: vi.fn(async () => undefined),
     buildGenerationContext: vi.fn(async () => ({
@@ -332,7 +334,7 @@ describe("TaskExecutor session model fallback flow", () => {
     };
     if (input !== "webhook only") task.interventionQueue.push(human);
     task.interventionQueue.push({
-      text: "webhook notice", user: "", source: "external",
+      text: "webhook notice: " + "x".repeat(96 * 1024), user: "", source: "external",
       callerInfo: { source: "external", transport: "webhook" },
       deliveryId: "refused-webhook", deliveryIntent: "human_live_steer",
     });
@@ -342,10 +344,27 @@ describe("TaskExecutor session model fallback flow", () => {
     expect(task.persistentGeneration?.pending?.targetModelPreset)
       .toBe(input === "no fallback" || input === "schedule failure" ? undefined : "claude-sigma");
     if (input === "mixed") {
-      expect(harness.delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
-      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId))
-        .toEqual(["human-1", "refused-webhook"]);
+      expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
+      expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human]);
       expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledOnce();
+      const addIntervention = vi.fn(async (..._args: unknown[]) => ({ autoResumed: true }));
+      const dispatcher = new ScheduleDispatcher(
+        { nodeId: "node-m", startedAt: new Date(0) }, harness.resumeSchedule.service,
+        { getTask: vi.fn(() => undefined), addIntervention } as never, vi.fn(), logger,
+      );
+      await dispatcher.runOnce(new Date(Date.now() + 1_000));
+      expect(addIntervention).toHaveBeenCalledOnce();
+      prepareTaskForAutoResume(task, addIntervention.mock.calls[0]![0] as InterventionMessage, "running");
+      await run(harness, task);
+      expect(harness.requestedBackends).toEqual(["antigravity", "claude"]);
+      expect(harness.delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === "refused-webhook"))
+        .toHaveLength(0);
+      const [notice] = harness.delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+      prepareTaskForAutoResume(task, notice, "running");
+      await run(harness, task);
+      expect({ status: task.status, error: task.error, backends: harness.requestedBackends }, task.error).toMatchObject({ status: "completed", backends: ["antigravity", "claude", "claude"] });
+      const receipts = harness.delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === notice.deliveryId);
+      expect(receipts.map(([message]) => message)).toEqual([notice]);
     } else if (input === "webhook only") {
       expect(harness.delivery.deferWebhookBeforeTurn).toHaveBeenCalledOnce();
       expect(harness.delivery.recordConsumed).not.toHaveBeenCalled();
@@ -355,7 +374,7 @@ describe("TaskExecutor session model fallback flow", () => {
       expect(harness.delivery.recordConsumed.mock.calls.map(([message]) => message)).toEqual([human]);
       expect(harness.scheduleResumeAfterLimit).toHaveBeenCalledTimes(input === "no fallback" ? 0 : 1);
     }
-    expect(harness.notify).toHaveBeenCalledTimes(input === "no fallback" || input === "schedule failure" ? 1 : 0);
+    expect(harness.notify).toHaveBeenCalledTimes(input === "mixed" ? 2 : input === "no fallback" || input === "schedule failure" ? 1 : 0);
   });
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
     const task = makeTask("codex-6.1-quebec");

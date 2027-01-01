@@ -1119,7 +1119,8 @@ describe("TaskExecutor persistent decision wiring", () => {
       deliveryId: "human-1", deliveryIntent: "human_live_steer",
     };
     const notice: InterventionMessage = {
-      text: "webhook notice", user: "", source: "external", callerInfo: { source: "external", transport: "webhook" },
+      text: "webhook notice: " + "x".repeat(96 * 1024), user: "", source: "external",
+      callerInfo: { source: "external", transport: "webhook", display_name: "GitHub" },
       deliveryId: "hook-1", deliveryIntent: "human_live_steer",
     };
     task.interventionQueue.push(human, notice);
@@ -1160,12 +1161,34 @@ describe("TaskExecutor persistent decision wiring", () => {
         expect(runtime.scheduleService.scheduleResumeAfterLimit.mock.calls[0]?.[2]).toEqual(new Date(resetAt));
       }
       expect(delivery.recordConsumed.mock.calls.map(([message]) => message))
-        .toEqual(outcome === "switch" ? [human, notice] : [human]);
+        .toEqual([human]);
+      expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
       if (outcome === "switch") {
         expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
-        expect(delivery.deferWebhookBeforeTurn).not.toHaveBeenCalled();
-      } else {
-        expect(delivery.deferWebhookBeforeTurn).toHaveBeenCalledExactlyOnceWith(notice, "refused", "before_model");
+        const addIntervention = vi.fn(async (..._args: unknown[]) => ({ autoResumed: true }));
+        const dispatcher = new ScheduleDispatcher(
+          { nodeId: "owner-node", startedAt: new Date(0) }, schedule.service,
+          { getTask: vi.fn(() => undefined), addIntervention } as never, vi.fn(), logger,
+        );
+        await dispatcher.runOnce(new Date(Date.now() + 1_000));
+        expect(addIntervention).toHaveBeenCalledOnce();
+        const switched = taskExecutor(task, runtime, () => makeCodexEngine(async function* ({ prompt }) {
+          prompts.push(prompt);
+          yield { type: "session", session_id: "native-next" } as SSEEventPayload;
+          yield firstCallComplete(1_000, 0);
+        }, { backendId: "codex" }), makeContextBuilder(),
+        { setModelSelection: vi.fn(async () => undefined) }, undefined, delivery);
+        prepareTaskForAutoResume(task, addIntervention.mock.calls[0]![0] as InterventionMessage, "initializing");
+        await runTurn(switched, task);
+        expect(prompts[1]).not.toContain(notice.text);
+        expect(delivery.recordConsumed.mock.calls.map(([message]) => message.deliveryId).filter(Boolean))
+          .toEqual([human.deliveryId]);
+        const [retry] = delivery.deferWebhookBeforeTurn.mock.calls[0]!;
+        prepareTaskForAutoResume(task, retry, "initializing");
+        await runTurn(switched, task);
+        expect(prompts.slice(1).filter(prompt => prompt.includes(notice.text))).toHaveLength(1);
+        expect(delivery.recordConsumed.mock.calls.filter(([message]) => message.deliveryId === notice.deliveryId))
+          .toHaveLength(1);
       }
       if (outcome === "wait") {
         const checkpointGeneration = task.persistentGeneration?.number;

@@ -953,14 +953,14 @@ export class TaskExecutor {
     }
   }
 
-  private async decidePersistentLimitHit(task: Task, webhookOwnsRetry: boolean): Promise<boolean> {
+  private async decidePersistentLimitHit(task: Task, webhookOwnsRetry: boolean): Promise<void> {
     const runtime = this.options.persistentDecisionRuntime;
     if (
       !runtime
       || !this.options.modelCatalog
       || task.persistent !== true
       || task.terminationReason !== "limit_hit"
-    ) return false;
+    ) return;
 
     const now = new Date();
     const limitResetAt = task.rateLimitStopInfo?.resetsAt;
@@ -968,7 +968,7 @@ export class TaskExecutor {
       runtime,
       { task, trigger: "limit_hit", now, ...(limitResetAt !== undefined ? { limitResetAt } : {}) },
     );
-    if (!decision) return false;
+    if (!decision) return;
 
     if (decision.action === "new_generation" && decision.target_preset) {
       await runtime.persistentSessions.requestGenerationRollover(
@@ -989,16 +989,14 @@ export class TaskExecutor {
     if (!webhookOwnsRetry && scheduleAt && task.terminalEventId !== undefined) {
       const scheduleArgs = [task.agentSessionId, task.terminalEventId, scheduleAt, now] as const;
       if (decision.action === "new_generation") {
-        const schedule = await runtime.scheduleService.scheduleResumeAfterLimit(
+        await runtime.scheduleService.scheduleResumeAfterLimit(
           ...scheduleArgs,
           "사용 가능한 대체 모델로 이전 지시와 미완료 작업을 이어서 진행해주세요.",
         );
-        return Boolean(schedule && decision.target_preset);
       } else {
         await runtime.scheduleService.scheduleResumeAfterLimit(...scheduleArgs);
       }
     }
-    return false;
   }
 
   private async recordPersistentDecision(
@@ -3323,33 +3321,21 @@ export class TaskExecutor {
     this.generationReplay.delete(task);
     const lastReceipt = receipts.at(-1);
     const webhookOwnsRetry = lastReceipt?.hasOnlyUnstartedWebhooks() ?? false;
-    let held: TaskDeliveryTurnReceipt | undefined;
-    let continuationCarries = false;
-    try {
-      await this.executorFinalizer.finalize(
-        task,
-        async () => {
-          // Enqueue generation replay first so the next turn owns those receipts.
-          if (replay) await this.recoverFailedTurn(task, replay.reason, replay.inputs);
-          if (!webhookOwnsRetry && task.terminationReason === "limit_hit") held = lastReceipt;
-          // A completed turn may appear in both the turn loop and its finally.
-          for (const receipt of new Set(receipts)) await receipt.settleEndedTurn(task, receipt === held);
-        },
-        webhookOwnsRetry
-          ? async (terminalApplied) => terminalApplied
-          : fallbackPrepared
-            ? async (terminalApplied) => {
-                const result = await this.finishSessionModelFallback(task, terminalApplied);
-                continuationCarries = result === true;
-                return result !== false;
-              }
-            : undefined,
-        webhookOwnsRetry,
-      );
-      if (await this.decidePersistentLimitHit(task, webhookOwnsRetry)) continuationCarries = true;
-    } finally {
-      await held?.settleUnstartedWebhooks(task, continuationCarries);
-    }
+    await this.executorFinalizer.finalize(
+      task,
+      async () => {
+        // Enqueue generation replay first so the next turn owns those receipts.
+        if (replay) await this.recoverFailedTurn(task, replay.reason, replay.inputs);
+        for (const receipt of new Set(receipts)) await receipt.settleEndedTurn(task);
+      },
+      webhookOwnsRetry
+        ? async (terminalApplied) => terminalApplied
+        : fallbackPrepared
+          ? async (terminalApplied) => this.finishSessionModelFallback(task, terminalApplied)
+          : undefined,
+      webhookOwnsRetry,
+    );
+    await this.decidePersistentLimitHit(task, webhookOwnsRetry);
   }
 
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
@@ -3386,7 +3372,7 @@ export class TaskExecutor {
   private async finishSessionModelFallback(
     task: Task,
     terminalTransitionApplied: boolean,
-  ): Promise<boolean | null> {
+  ): Promise<boolean> {
     const runtime = this.options.sessionModelFallbackRuntime;
     const pending = task.persistentGeneration?.pending;
     if (!runtime || pending?.reason !== SESSION_MODEL_FALLBACK_REASON) return false;
@@ -3397,16 +3383,14 @@ export class TaskExecutor {
     }
     try {
       const now = new Date();
-      const schedule = await runtime.scheduleService.scheduleResumeAfterLimit(
+      await runtime.scheduleService.scheduleResumeAfterLimit(
         task.agentSessionId,
         terminalEventId,
         now,
         now,
         SESSION_MODEL_FALLBACK_RESUME_PROMPT,
       );
-      // An existing schedule preserves the notification decision but is not
-      // evidence that this refusal created a new-generation continuation.
-      return schedule ? true : null;
+      return true;
     } catch (err) {
       this.warnTask(task, err, "session model fallback resume schedule failed");
       await this.cancelSessionModelFallback(task);
