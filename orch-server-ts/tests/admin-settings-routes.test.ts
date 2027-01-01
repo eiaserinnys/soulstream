@@ -5,6 +5,8 @@ import {
   SessionReviewPolicyError,
   type AdminUsersRouteProvider,
 } from "../src/index.js";
+import { createAuditRetention } from "../src/audit/audit_retention.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { createTestOrchConfig } from "./orch_test_config.js";
 
 const config = createTestOrchConfig({ authBearerToken: "service-token" });
@@ -152,7 +154,11 @@ function makeProvider(
 }
 
 it("restricts audit retention to at least 30 days", async () => {
-  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(async () => {}) };
+  const auditRetention = {
+    set: vi.fn(async () => {}),
+    expire: vi.fn(async () => {}),
+    prepare: vi.fn(async () => {}),
+  };
   const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
   try {
     const update = (days: number) => app.inject({
@@ -160,6 +166,7 @@ it("restricts audit retention to at least 30 days", async () => {
     });
     await app.ready();
     expect(auditRetention.expire).toHaveBeenCalledOnce();
+    expect(auditRetention.prepare).toHaveBeenCalledOnce();
     expect((await update(29)).statusCode).toBe(422);
     expect(auditRetention.set).not.toHaveBeenCalled();
     expect((await update(30)).statusCode).toBe(200);
@@ -172,7 +179,11 @@ it("restricts audit retention to at least 30 days", async () => {
 it("becomes ready without waiting for a pending audit expiry", async () => {
   let resolveExpire!: () => void;
   const pendingExpire = new Promise<void>((resolve) => { resolveExpire = resolve; });
-  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(() => pendingExpire) };
+  const auditRetention = {
+    set: vi.fn(async () => {}),
+    expire: vi.fn(() => pendingExpire),
+    prepare: vi.fn(async () => {}),
+  };
   const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
   try {
     const outcome = await Promise.race([
@@ -181,6 +192,7 @@ it("becomes ready without waiting for a pending audit expiry", async () => {
     ]);
     expect(outcome).toBe("ready");
     expect(auditRetention.expire).toHaveBeenCalledOnce();
+    expect(auditRetention.prepare).toHaveBeenCalledOnce();
   } finally {
     resolveExpire();
     await app.ready();
@@ -190,16 +202,96 @@ it("becomes ready without waiting for a pending audit expiry", async () => {
 
 it("keeps startup ready and logs the failure when audit expiry rejects", async () => {
   const failure = new Error("audit expiry failed");
-  const auditRetention = { set: vi.fn(async () => {}), expire: vi.fn(async () => { throw failure; }) };
+  const auditRetention = {
+    set: vi.fn(async () => {}),
+    expire: vi.fn(async () => { throw failure; }),
+    prepare: vi.fn(async () => {}),
+  };
   const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
   const errorLog = vi.spyOn(app.log, "error").mockImplementation(() => {});
   try {
     await app.ready();
     expect(auditRetention.expire).toHaveBeenCalledOnce();
+    expect(auditRetention.prepare).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith({ err: failure }, "Audit expiry failed"));
   } finally {
     errorLog.mockRestore();
     await app.close();
+  }
+});
+
+it("logs the failure and still expires when audit partition preparation rejects", async () => {
+  const failure = new Error("audit partition preparation failed");
+  const prepare = vi.fn(async () => { throw failure; });
+  const expire = vi.fn(async () => {});
+  const auditRetention = { set: vi.fn(async () => {}), expire, prepare };
+  const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
+  const errorLog = vi.spyOn(app.log, "error").mockImplementation(() => {});
+  try {
+    await app.ready();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(expire).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith(
+      { err: failure },
+      "Audit partition preparation failed",
+    ));
+  } finally {
+    errorLog.mockRestore();
+    await app.close();
+  }
+});
+
+it("runs audit partition preparation and expiry again after 24 hours", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const prepare = vi.fn(async () => {});
+  const expire = vi.fn(async () => {});
+  const auditRetention = { set: vi.fn(async () => {}), expire, prepare };
+  const app = createApp({ config, adminUsersRoutes: { provider: makeProvider({ auditRetention }) } });
+  try {
+    await app.ready();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(expire).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(expire).toHaveBeenCalledTimes(2);
+  } finally {
+    await app.close();
+    vi.useRealTimers();
+  }
+});
+
+it("notifies Admin once when audit partition preparation fails and rethrows the original error", async () => {
+  const failure = new Error("partition preparation failed");
+  const sql = {
+    json: (value: unknown) => value,
+    begin: async () => { throw failure; },
+  } as unknown as LivePostgresSql;
+  const notifyAdmin = vi.fn(async () => {});
+  const retention = createAuditRetention(
+    { resolveSql: async () => sql, close: async () => {} },
+    notifyAdmin,
+  );
+  await expect(retention.prepare()).rejects.toBe(failure);
+  expect(notifyAdmin).toHaveBeenCalledOnce();
+});
+
+it("keeps the original partition preparation error when the Admin notice fails", async () => {
+  const failure = new Error("partition preparation failed");
+  const sql = {
+    json: (value: unknown) => value,
+    begin: async () => { throw failure; },
+  } as unknown as LivePostgresSql;
+  const notifyAdmin = vi.fn(async () => { throw new Error("notification failed"); });
+  const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const retention = createAuditRetention(
+      { resolveSql: async () => sql, close: async () => {} },
+      notifyAdmin,
+    );
+    await expect(retention.prepare()).rejects.toBe(failure);
+    expect(notifyAdmin).toHaveBeenCalledOnce();
+  } finally {
+    errorLog.mockRestore();
   }
 });
 
