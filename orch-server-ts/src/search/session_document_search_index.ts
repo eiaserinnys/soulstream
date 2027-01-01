@@ -16,6 +16,8 @@ export type SessionDocumentRecord = {
   readonly summary: string | null;
   readonly created_at: string;
   readonly agent_id: string | null;
+  readonly summary_run?: boolean;
+  readonly agent_owner_user_id?: string | null;
 };
 
 export type SessionDocumentCard = {
@@ -32,6 +34,7 @@ export type SessionDocument = {
   readonly codePoints: Uint32Array;
   readonly bigramLength: number;
   readonly card: SessionDocumentCard;
+  readonly summaryOwner?: string | null;
 };
 
 export type SessionDocumentRosterRow = {
@@ -106,7 +109,8 @@ export function assembleSessionDocument(row: SessionDocumentRecord, timezone: st
     date: sessionDate(row.created_at, timezone),
     agent: row.agent_id ?? undefined,
   });
-  return { title, answerPreview, codePoints, bigramLength: Math.max(0, codePoints.length - 1), card };
+  return { title, answerPreview, codePoints, bigramLength: Math.max(0, codePoints.length - 1), card,
+    ...(row.summary_run ? { summaryOwner: row.agent_owner_user_id ?? null } : {}) };
 }
 
 export class SessionDocumentSearchIndex {
@@ -194,8 +198,11 @@ export class SessionDocumentSearchIndex {
     return this.documents.size;
   }
 
-  search(query: string, limit: number): SessionDocumentHit[] {
-    const sessionIds = [...this.documents.keys()];
+  search(query: string, limit: number, summaryViewer?: string): SessionDocumentHit[] {
+    const sessionIds = [...this.documents.keys()].filter(id => {
+      const owner = this.documents.get(id)!.summaryOwner;
+      return summaryViewer === undefined || owner === undefined || owner === summaryViewer;
+    });
     const queryTerms = [...bigramCodePointFrequencies(query).keys()].sort(compareBigramTerms);
     // For unusually long queries, scan each stored term once instead of
     // performing a binary search for every input term in every document.
@@ -247,7 +254,9 @@ export class SessionDocumentSearchIndex {
     }
 
     const scores = new Float64Array(sessionIds.length);
-    const averageLength = sessionIds.length ? this.totalBigramLength / sessionIds.length : 0;
+    const corpusLength = sessionIds.length === this.documents.size ? this.totalBigramLength
+      : sessionIds.reduce((total, id) => total + this.documents.get(id)!.bigramLength, 0);
+    const averageLength = sessionIds.length ? corpusLength / sessionIds.length : 0;
     if (averageLength > 0) {
       for (let ordinal = 0; ordinal < sessionIds.length; ordinal += 1) {
         const document = this.documents.get(sessionIds[ordinal]!)!;

@@ -128,6 +128,10 @@ export const sessionTools = {
     description: "Ask the person receiving this colleague’s question for one optional answer. Only the original ask run can do this, once.",
     inputSchema: {},
   } },
+  invoke_summary_agent: { name: "invoke_summary_agent", audience: "internal", strictInputSchema: true, timeoutMs: 150_000, config: {
+    description: "Ask a summary-enabled agent one question and receive its validated fixed-form result.",
+    inputSchema: { agent_id: z.string().trim().min(1).max(512), request: z.string().trim().min(1).max(16_000).regex(/^[^\0]*$/) },
+  } },
   ask_assistant: { name: "ask_assistant", audience: "internal", strictInputSchema: true, timeoutMs: 35000, config: {
     description: "Ask another person's main assistant using shared access. The recipient sees the question and answer. The answer or failure arrives as a completion notice.",
     inputSchema: { person: z.string().trim().min(1).describe("Exact sign-in email or unique name"), question: z.string().trim().min(1) },

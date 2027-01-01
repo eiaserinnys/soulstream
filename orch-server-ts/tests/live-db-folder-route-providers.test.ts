@@ -86,7 +86,7 @@ describe("live DB folder route providers", () => {
     ]);
     expect(harness.normalizedCalls()).toEqual([
       "SELECT * FROM folder_get_all()",
-      "SELECT session_id, folder_id, display_name FROM sessions",
+      expect.stringContaining("FROM sessions WHERE (?::text IS NULL OR NOT summary_run"),
       "SELECT folder_id FROM sessions WHERE session_id = ? LIMIT 1",
       "SELECT * FROM folder_get_all()",
       expect.stringContaining("GROUP BY folder_id"),

@@ -116,9 +116,9 @@ export function buildClaudeSdkOptions({
   const externalAllowed = options.sandboxAllowedTools;
   const externalDenied = options.disallowedTools;
   const externalPrefixes: string[] = [];
-  if (options.explicitTools) {
+  if (options.explicitTools || options.summaryRun) {
     const servers = (options.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer);
-    const optedIn = options.useMcp !== false && options.isolation?.spec.systemFilesOnly === true
+    const optedIn = !options.summaryRun && options.useMcp !== false && options.isolation?.spec.systemFilesOnly === true
       ? (options.resolvedMcpServers ?? []).filter(server => !isSoulstreamInternalMcpServer(server) &&
           server.type !== "stdio" && server.allow_in_sandbox === true)
       : [];
@@ -126,9 +126,9 @@ export function buildClaudeSdkOptions({
       const toolNamespace = server.name?.trim().replace(/[^A-Za-z0-9_-]/g, "_");
       if (toolNamespace) externalPrefixes.push("mcp__" + toolNamespace + "__");
     }
-    const tools = options.explicitTools;
+    const tools = options.explicitTools ?? [];
     // 내장 도구가 없어도 CLI가 사용자 글의 @경로 파일·폴더를 읽어 대화에 붙이므로 자동 첨부를 끈다.
-    options = { ...options, resolvedMcpServers: [...servers, ...optedIn],
+    options = { ...options, explicitTools: tools, resolvedMcpServers: [...servers, ...optedIn],
       env: { ...(options.env ?? {}), CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
       allowedTools: servers.flatMap(server => tools.map(tool => `mcp__${server.name?.trim()}__${tool}`)) };
   }

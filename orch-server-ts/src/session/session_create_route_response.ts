@@ -10,7 +10,7 @@ export const CREATE_ACK_ERROR_HTTP_STATUS: Readonly<Record<string, number>> = {
   NODE_CONCURRENCY_LIMIT: 429,
 };
 
-export type SessionCreateRouteResponse = { status: number; body: Record<string, unknown> };
+export type SessionCreateRouteResponse = { status: number; body: Record<string, unknown>; creationRejected?: boolean };
 export function sessionCreateBadRequest(message: string): SessionCreateRouteResponse {
   return { status: 400, body: {
     error: {

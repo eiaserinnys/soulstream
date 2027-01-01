@@ -69,6 +69,7 @@ describe("live cogito search access provider", () => {
     expect(repository.listFoldersForAccess).not.toHaveBeenCalled();
     expect(repository.listFoldersForSearchAccess).toHaveBeenCalledWith(500);
     expect(access).toEqual({
+      summaryViewer: "",
       restricted: true,
       allowedFolderIds: ["allowed-root", "allowed-child"],
     });

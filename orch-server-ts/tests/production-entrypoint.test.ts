@@ -71,6 +71,7 @@ describe("production orchestrator entrypoint", () => {
       if (statement.includes("FROM system_settings") && args[0] === "audit_retention_days") return [];
       if (
         statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("DELETE FROM summary_invocations") ||
         statement.includes("set_config('lock_timeout'") ||
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries")
@@ -157,11 +158,12 @@ describe("production orchestrator entrypoint", () => {
       const statement = strings.join(" ");
       return args[0] === "audit_retention_days" ||
         statement.includes("expire_audit_entries_partitions") ||
+        statement.includes("DELETE FROM summary_invocations") ||
         statement.includes("set_config('lock_timeout'") ||
         statement.includes("ensure_audit_entries_partition") ||
         statement.includes("INSERT INTO audit_entries");
     });
-    await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(7));
+    await vi.waitFor(() => expect(auditExpiryCalls()).toHaveLength(8));
     expect(schemaQuery).toHaveBeenCalledTimes(12 + rewrites.length + cleanup.length + auditExpiryCalls().length);
     expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({

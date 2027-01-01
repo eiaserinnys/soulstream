@@ -626,3 +626,98 @@ it.each(["request aborted", "reply destroyed"])("skips search when the %s before
   expect(request.raw.once).not.toHaveBeenCalled();
   expect(reply.raw.once).not.toHaveBeenCalled();
 });
+
+it("applies Owner/Admin privacy before search, folder projections and MCP browse", async () => {
+  const { registerCogitoRoutes } = await import("../src/cogito/cogito_routes.js");
+  const { registerBoardItemRoutes } = await import("../src/board/board_item_routes.js");
+  const { registerFolderRoutes } = await import("../src/folders/folder_routes.js");
+  const { createLiveFolderProvider } = await import("../src/runtime/live_folder_route_provider.js");
+  const { createLiveBoardItemRouteProvider } = await import("../src/runtime/live_board_item_route_provider.js");
+  const { createLiveCogitoSearchAccessProvider } = await import("../src/runtime/live_cogito_search_access_provider.js");
+  const { createBoardLocalPorts } = await import("../src/mcp/board_local_ports.js");
+  const { FolderContentRepository } = await import("../src/board/folder_content_repository.js");
+  const { readFolderPolicy } = await import("../src/board/folder_policy.js");
+  const { sql, url } = db;
+  const [owner, member, admin] = await sql<{ id: string; is_admin: boolean }[]>`
+    INSERT INTO users (email, is_admin) VALUES ('privacy-owner@test',false), ('privacy-member@test',false),
+      ('privacy-admin@test',true) RETURNING id, is_admin
+  `;
+  const people = [owner!,member!,admin!];
+  await sql`INSERT INTO folders (id,name) VALUES ('privacy','Shared')`;
+  const [role] = await sql<{ id: string }[]>`INSERT INTO roles (name) VALUES ('Shared editor') RETURNING id`;
+  await sql`INSERT INTO role_entries (role_id,resource_kind,resource_id,level) VALUES (${role!.id},'folder','privacy','edit')`;
+  for (const person of [owner!, member!]) await sql`INSERT INTO role_assignments (role_id,principal_kind,principal_id)
+    VALUES (${role!.id},'user',${person.id})`;
+  await sql`INSERT INTO sessions (session_id,folder_id,display_name,session_type,status,summary_run,agent_owner_user_id)
+    VALUES ('privacy-summary','privacy','privacyquery secret title','claude','completed',true,${owner!.id}),
+      ('privacy-normal','privacy','privacyquery ordinary title','claude','completed',false,${owner!.id})`;
+  await sql`INSERT INTO events (session_id,id,event_type,payload,searchable_text)
+    VALUES ('privacy-summary',1,'assistant_message','{"content":"privacyquery secret excerpt"}','privacyquery secret excerpt'),
+      ('privacy-normal',1,'assistant_message','{"content":"privacyquery ordinary excerpt"}','privacyquery ordinary excerpt')`;
+  const scoped = Fastify();
+  const resolver = { resolveSql: async () => sql as unknown as LivePostgresSql, close: async () => {} };
+  const folders = createLiveFolderProvider(resolver);
+  const items = new FolderContentRepository(resolver);
+  const sessions = createLiveCogitoSearchProvider({ searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl: url }) });
+  async function accessFor(id: string) {
+    if (id === admin!.id) return { restricted: false, allowedFolderIds: [] };
+    const policy = await readFolderPolicy(sql, id);
+    return { restricted: true, allowedFolderIds: [...policy.visible], policy };
+  }
+  const access = (req: { headers: Record<string, unknown> }) => accessFor(String(req.headers.person));
+  const searchAccess = createLiveCogitoSearchAccessProvider({
+    accessProvider: {
+      resolveAccess: ({ request }) => access(request as { headers: Record<string, unknown> }),
+      requireSessionAccess: async () => {}, requireFolderAccess: async () => {},
+    },
+    repository: { listFoldersForAccess: async () => folders.listFolders(), getSessionAccessRecord: async () => null },
+  });
+  registerCogitoRoutes(scoped, { searchProvider: sessions, accessProvider: searchAccess,
+    provider: {} as never, briefCollector: {} as never });
+  registerTeamSearch(scoped, {
+    sql, sessions, access: request => searchAccess.resolveAccess(request),
+    cards: async () => new CardMcpReadService(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql)),
+    person: async request => {
+      const p = people.find(person => person.id === request.headers.person);
+      return p ? { id: p.id, isAdmin: p.is_admin } : null;
+    },
+  });
+  registerBoardItemRoutes(scoped, { provider: createLiveBoardItemRouteProvider(resolver, folders),
+    accessProvider: { resolveAccess: access }, host: {} as never });
+  registerFolderRoutes(scoped, {
+    provider: folders, accessProvider: { resolveAccess: access }, nodeCredentials: null,
+  });
+  try {
+    for (const person of people) {
+      const hidden = person.id === member!.id;
+      for (const [path, ordinary, summary] of [
+        ["/cogito/search?q=privacyquery&include_session_results=true&top_k=10", "privacy-normal", "privacy-summary"],
+        ["/api/team-search?q=privacyquery", "privacy-normal", "privacy-summary"],
+        ["/api/board-items?folderId=privacy", "session:privacy-normal", "session:privacy-summary"],
+        ["/api/folders", "privacy-normal", "privacy-summary"],
+      ] as const) {
+        const response = await scoped.inject({ url: path, headers: { person: person.id } });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.body, path).toContain(ordinary);
+        if (hidden) {
+          expect(response.body, path).not.toContain(summary);
+          expect(response.body, path).not.toContain("secret excerpt");
+          expect(response.body, path).not.toContain("secret title");
+        } else expect(response.body, path).toContain(summary);
+      }
+      const { store } = createBoardLocalPorts({
+        board: { host: { reads: items } }, cards: { resolveAccess: () => accessFor(person.id) },
+      } as unknown as Parameters<typeof createBoardLocalPorts>[0], { principal: "internal", callerSessionId: null, nodeId: "local" });
+      for (const query of [null, "privacyquery"]) {
+        const result = await store.listFolderItems({
+          folderId: "privacy", query, includeArchived: false, itemTypes: ["session"], limit: 20, cursor: 0,
+        });
+        expect(result.total).toBe(hidden ? 1 : 2);
+        expect(JSON.stringify(result)).toContain("privacy-normal");
+        expect(JSON.stringify(result).includes("privacy-summary")).toBe(!hidden);
+      }
+    }
+  } finally {
+    await scoped.close();
+  }
+}, 30_000);

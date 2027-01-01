@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { searchTeam } from "./search_team.js";
 import { visibleSessionResults } from "./owner_access.js";
 import { z } from "zod";
@@ -75,7 +76,7 @@ export const sessionQueryHandlers = {
       const maxChars = max_text_chars ?? 2000;
       const access = await options.cards.resolveAccess();
       const { rows, total } = await runtime.db.listUserMessages({
-        ...(access.restricted && {allowedFolderIds:access.allowedFolderIds ?? []}),
+        ...(access.restricted && {allowedFolderIds:access.allowedFolderIds ?? [],summaryViewer:summaryViewer(access)}),
         since: sinceDate,
         until: untilDate,
         sources: sources ?? null,

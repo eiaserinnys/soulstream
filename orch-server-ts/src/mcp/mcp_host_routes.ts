@@ -3,7 +3,7 @@ import { SessionResourceAccessError } from "../session/session_resource_access.j
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { extractBearerToken, isLegacySystemRequest, isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
-import { matchesSoulstreamMcpTool, verifySandboxSessionMcpToken } from "@soulstream/mcp-contract";
+import { matchesSoulstreamMcpTool, summaryReadTools, verifySandboxSessionMcpToken } from "@soulstream/mcp-contract";
 import { isSessionActive } from "../session/state/session_state_classifiers.js";
 import type { McpHostOptions } from "./types.js";
 import { executeMcpTool, findMcpTool } from "./tool_executor.js";
@@ -15,7 +15,7 @@ const requestSchema = z.object({
   context: z.object({ principal: z.literal("internal"), caller_session_id: z.string().nullish(), node_id: z.string().min(1),
     execution: z.object({ registrationId: z.string().min(1), executionCommandId: z.string().min(1) }).strict().optional() }),
 });
-const restrictedSessionTools = new Set(["load_skill", "search_skills", "ask_assistant", "ask_person", "librarian", "ask_team", "offer_knowledge", "suggest_knowledge", "draft_answer"]);
+const restrictedSessionTools = new Set(["invoke_summary_agent", "load_skill", "search_skills", "ask_assistant", "ask_person", "librarian", "ask_team", "offer_knowledge", "suggest_knowledge", "draft_answer"]);
 const workerAuditRefusal = z.object({
   tool: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
   check: z.enum(["isolation_policy", "isolation_guard", "session_profile"]),
@@ -62,7 +62,7 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     if (worker && (system || restricted?.ok || (!developmentScope && !isWorkerRequest(request.headers, authorization)) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
       return reply.code(403).send({ detail: "Worker credential required" });
     if (!definition && !worker) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
-    if (restricted?.ok && !restrictedSessionTools.has(request.params.tool))
+    if (restricted?.ok && !restrictedSessionTools.has(request.params.tool) && !summaryReadTools.has(request.params.tool))
       return reply.code(403).send({ detail: "Tool unavailable to restricted sessions" });
     const { args, context } = parsed.data;
     const sessionId = restricted?.ok ? restricted.sessionId : context.caller_session_id?.trim() ?? null;
@@ -93,6 +93,9 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
       if (owner.access?.restricted && ["list_turn_usage", "summarize_turn_usage"].includes(request.params.tool))
         return reply.code(403).send({ detail: "Tool unavailable to restricted sessions" });
       if (restricted?.ok) {
+        const available = owner.summaryRun ? summaryReadTools : restrictedSessionTools;
+        if (!available.has(request.params.tool))
+          return reply.code(403).send({ detail: "Tool unavailable to restricted sessions" });
         if (!owner.access?.restricted || !session.agent_id)
           return reply.code(403).send({ detail: "Restricted session access required" });
         const profile = await options.cluster.centralAgentProfiles.repository.get(session.agent_id);

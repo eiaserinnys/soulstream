@@ -23,8 +23,8 @@ it("intersects live profile, owner and invoker permissions", async () => {
     await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
       VALUES (${role!.id}, 'user', ${member!.id}), (${role!.id}, 'user', ${admin!.id})`;
     const [profile] = await sql<{principal_id: string}[]>`
-      INSERT INTO agent_profiles (agent_id, name, owner_user_id)
-      VALUES ('agent', 'Agent', ${admin!.id}) RETURNING principal_id`;
+      INSERT INTO agent_profiles (agent_id, name, owner_user_id, summary_mode)
+      VALUES ('agent', 'Agent', ${admin!.id}, true) RETURNING principal_id`;
     await sql`INSERT INTO role_assignments (role_id, principal_kind, principal_id)
       SELECT id, 'agent_profile', ${profile!.principal_id} FROM roles WHERE system_key = 'admin'`;
     await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id, caller_session_id)
@@ -58,6 +58,15 @@ it("intersects live profile, owner and invoker permissions", async () => {
       VALUES ('execution', 'execute-card', '{}', 'card', 'card-session', 'create', '{}', 'todo', 'member@example.test', 'succeeded'),
         ('legacy-execution', 'execute-legacy-card', '{}', 'card', 'legacy-session', 'create', '{}', 'todo', NULL, 'succeeded')`;
     const resolve = (id: string) => resolveAgentEffectivePermission(sql, id);
+    await sql`INSERT INTO sessions (session_id, agent_id, created_by_user_id, caller_session_id, summary_run)
+      VALUES ('summary', 'agent', ${member!.id}, 'member', true)`;
+    await sql`INSERT INTO sessions (session_id, agent_id, pas_kind) VALUES ('team-summary-profile', 'agent', 'team')`;
+    expect((await resolve("team-summary-profile")).summaryRun).toBe(false);
+    const summary = await resolve("summary");
+    expect(summary.summaryRun).toBe(true);
+    expect(summary.explain("B").level).toBe("view");
+    expect(summary.access.policy?.allows("B", "use")).toBe(false);
+    expect((await summary.resolveProfileUse())("agent")).toBe(false);
     expect((await resolve("admin")).access.restricted).toBe(false);
     const steered = await resolveAgentEffectivePermission(sql, "admin", undefined, [
       { kind: "user", userId: member!.id },
@@ -98,6 +107,9 @@ it("intersects live profile, owner and invoker permissions", async () => {
     await sql`UPDATE users SET is_admin = false WHERE id = ${admin!.id}`;
     expect((await resolve("admin")).explain("A").decidingTerm).toBe("owner");
     await sql`UPDATE users SET disabled = true WHERE id = ${admin!.id}`;
+    const disabledSummary = await resolve("summary");
+    expect(disabledSummary.access.allowedFolderIds).toEqual([]);
+    expect(disabledSummary.ownerEmail).toBeNull();
     const disabled = await resolve("admin");
     expect(disabled.access.allowedFolderIds).toEqual([]);
     expect(disabled.ownerEmail).toBeNull();

@@ -442,6 +442,7 @@ export interface ObservedClaudeContextUsage {
 export interface Task {
   accountScopeByBackend?: import("../security/host_access.js").BackendScopes;
   explicitTools?: string[];
+  summaryRun?: boolean;
   agentSessionId: string;
   prompt: string;
   status: TaskStatus;

@@ -6,7 +6,7 @@ import zh from "../../../packages/i18n/src/locales/zh-Hans/agents.json" with { t
 import policy from "../policies/session-isolation.json" with { type: "json" };
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { Task } from "../task/task_models.js";
-import { matchesSoulstreamMcpTool } from "@soulstream/mcp-contract";
+import { matchesSoulstreamMcpTool, summaryReadTools } from "@soulstream/mcp-contract";
 
 export class TurnAccessUnavailableError extends Error {}
 
@@ -35,6 +35,7 @@ export interface HostDecision {
   deniedDeliveryIds?: string[];
   accountScopeByBackend?: BackendScopes;
   nonAdminOwner: boolean;
+  summaryRun?: boolean;
   profileAllowListed: boolean;
   requiredTier?: "restricted";
   scopedSteering?: boolean;
@@ -42,10 +43,14 @@ export interface HostDecision {
 
 export function explicitTools(decision: HostDecision, backend: string, agent: AgentProfile,
   task: Pick<Task, "allowedTools" | "disallowedTools" | "replyLanguage">): string[] | undefined {
-  if (!decision.nonAdminOwner || (decision.profileAllowListed && !decision.requiredTier)) return undefined;
+  if (decision.summaryRun && (decision.profileAllowListed || decision.requiredTier !== "restricted")) {
+    throw new Error(hostMessages(task.replyLanguage).hostUnavailable);
+  }
+  if (!decision.summaryRun && (!decision.nonAdminOwner || (decision.profileAllowListed && !decision.requiredTier))) return undefined;
   if (backend !== "claude") throw new Error(`${backend}: ${hostMessages(task.replyLanguage).hostRequired}`);
   return Object.entries(policy.tools).filter(([name, rule]) =>
-    "unlisted" in rule && rule.unlisted === true
+    (decision.summaryRun ? rule.category === "allow" && summaryReadTools.has(name)
+      : "unlisted" in rule && rule.unlisted === true)
     && [agent.allowed_tools, task.allowedTools].every(list => !list || list.some(t => matchesSoulstreamMcpTool(t, name)))
     && ![agent.disallowed_tools, task.disallowedTools].some(list => list?.some(t => matchesSoulstreamMcpTool(t, name)))
   ).map(([name]) => name);

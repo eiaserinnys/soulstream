@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callAtomAsPerson } from "../atom/atom_person_keys.js";
+import { callAtomAsPerson, readAtomPageLinkAsPerson } from "../atom/atom_person_keys.js";
 import { resolveAgentEffectivePermission } from "../session/agent_effective_permission.js";
 import { readSteeringDeliveryInvokers } from "../session/steering_delivery_invoker.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
@@ -45,10 +45,10 @@ async function readBatch(deps: Dependencies, service: PageYjsService, node: stri
   const [bound] = await sql`SELECT 1 FROM sessions WHERE session_id=${session} AND node_id=${node}`;
   if (!bound) return [];
   const invokers = await readSteeringDeliveryInvokers(sql as unknown as SqlClient, session, deliveryIds);
-  const { access, runPeople } = await resolveAgentEffectivePermission(sql, session, undefined, invokers);
-  const user = singleRunPerson(runPeople);
+  const { access, runPeople, summaryRun, agentOwnerUserId } = await resolveAgentEffectivePermission(sql, session, undefined, invokers);
+  const user = summaryRun ? agentOwnerUserId : singleRunPerson(runPeople);
   if (!access.restricted || !user) return [];
-  const [member] = await sql`SELECT 1 FROM users WHERE id=${user} AND NOT disabled AND NOT is_admin AND email <> 'owner@local'`;
+  const [member] = await sql`SELECT 1 FROM users WHERE id=${user} AND NOT disabled AND (${summaryRun} OR NOT is_admin) AND email <> 'owner@local'`;
   if (!member) return [];
   const permissions = await service.pageAccess();
   return pageCall.run({ access, email: null }, async () => {
@@ -67,11 +67,11 @@ async function readBatch(deps: Dependencies, service: PageYjsService, node: stri
         const render = mode ?? (titlesOnly ? "titles" : "full");
         async function compile(level: number, titles: boolean) {
           if (signal.aborted || !user) return null;
-          const output = await callAtomAsPerson(deps, user, "page_links", {
-            name: "compile_subtree",
-            arguments: { node_id: nodeId, depth: level, titles_only: titles, include_ids: true, max_chars: 50000,
-              ...(limit === undefined ? {} : { limit }) },
-          }, signal);
+          const args = { node_id: nodeId, depth: level, titles_only: titles, include_ids: true, max_chars: 50000,
+            ...(limit === undefined ? {} : { limit }) };
+          const output = summaryRun
+            ? await readAtomPageLinkAsPerson(deps, user, args, signal)
+            : await callAtomAsPerson(deps, user, "page_links", { name: "compile_subtree", arguments: args }, signal);
           // A helper failure applies to the batch. An invalid Atom answer affects only this link.
           if ("reason" in output) return null;
           return answer.safeParse(output.result).data?.content[0]?.text;

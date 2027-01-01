@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { isBuiltInFolder } from "../board/folder_policy.js";
 import { protectedFolder } from "./folder_project_identity_repository.js";
 import { registerCardRoutes, cardRouteAuthRequirements } from "../cards/card_routes.js";
@@ -42,7 +43,7 @@ export type FolderRouteProvider = {
   multiUserEnabled?: () => Promise<boolean>;
   findHomeFolderId?: (email: string) => Promise<string | null>;
   listFolders: () => Promise<readonly FolderRecord[]> | readonly FolderRecord[];
-  listSessionAssignments: (includeSessions?: boolean) =>
+  listSessionAssignments: (includeSessions?: boolean, viewer?: string) =>
     | Promise<Record<string, CatalogSessionAssignment>>
     | Record<string, CatalogSessionAssignment>;
   listProjectPageStates?: (
@@ -157,7 +158,7 @@ export function registerFolderRoutes(
         folderRootLevel: policy.explain(null).level,
       } : undefined;
     const [assignments, pageStates, homeId] = await Promise.all([
-      options.provider.listSessionAssignments(includeSessions),
+      options.provider.listSessionAssignments(includeSessions, summaryViewer(access)),
       loadProjectPageStates(options.provider.listProjectPageStates, visibleFolders, await options.personalStars?.(request,visibleFolders.map(f=>f.id))),
       email && hasHome ? options.provider.findHomeFolderId?.(email) : null,
     ]);

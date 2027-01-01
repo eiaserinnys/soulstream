@@ -1,6 +1,6 @@
 import { requireTurn } from "../session/turn_access.js";
-import { SessionResourceAccessError } from "../session/session_resource_access.js";
-import type { McpToolName } from "@soulstream/mcp-contract";
+import { SessionResourceAccessError, summaryViewer } from "../session/session_resource_access.js";
+import { summaryReadTools, type McpToolName } from "@soulstream/mcp-contract";
 import { folderPolicy } from "../board/board_access.js";
 import type { McpCallContext, McpHostOptions } from "./types.js";
 import { auditMcp } from "../audit/mcp_audit.js";
@@ -41,7 +41,7 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
       ...(cogito && { cogito: { ...cogito, accessProvider: {
         ...cogito.accessProvider,
         resolveAccess: () => access.restricted
-          ? { restricted: true, allowedFolderIds: folderPolicy(access)!.visible }
+          ? { restricted: true, summaryViewer: summaryViewer(access), allowedFolderIds: folderPolicy(access)!.visible }
           : { restricted: false },
       } } }),
     } }),
@@ -80,6 +80,9 @@ async function checkTool(
   context: McpCallContext,
 ) {
   if (!options.resolveOwnerAccess) return;
+  if (context.callerSessionId && !context.systemCaller &&
+      (await options.resolveSessionOwner?.(context.callerSessionId))?.summaryRun &&
+      !summaryReadTools.has(name)) deny();
   const access = await options.cards.resolveAccess();
   if (!access.restricted) return;
   const policy = folderPolicy(access)!;
@@ -90,6 +93,10 @@ async function checkTool(
     if (typeof id !== "string") deny();
     const row = await options.cluster.readSession(id);
     if (!row) deny();
+    if (row.summary_run === true) {
+      if (action !== "view" || !row.agent_owner_user_id || row.agent_owner_user_id !== policy.userId) deny();
+      return row;
+    }
     check(row.folder_id, action);
     return row;
   };
@@ -209,6 +216,7 @@ async function checkTool(
       // The ask run intentionally lacks use access to the recipient's home.
       if (!context.callerSessionId || !await options.isAskRun?.(context.callerSessionId)) deny();
       break;
+    case "invoke_summary_agent":
     case "ask_assistant":
     case "search_skills":
     case "load_skill":
@@ -299,7 +307,9 @@ export async function visibleSessionResults<T extends { session_id?: unknown }>(
   for (const id of new Set(results.map((row) => row.session_id))) {
     if (typeof id !== "string") continue;
     const session = await options.cluster.readSession(id);
-    if (session && policy?.allows(session.folder_id ?? null, "view")) allowed.add(id);
+    if (session && (session.summary_run === true
+      ? !!session.agent_owner_user_id && session.agent_owner_user_id === policy?.userId
+      : policy?.allows(session.folder_id ?? null, "view"))) allowed.add(id);
   }
   return results.filter((row) => typeof row.session_id === "string" && allowed.has(row.session_id));
 }

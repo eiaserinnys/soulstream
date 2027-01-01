@@ -33,13 +33,13 @@ export interface PatchCustomViewRecordInput {
 export interface BoardProjectionHost {
   getBoardItems(): Promise<CatalogBoardItemRow[]>;
   getBoardItemsByFolder(
-    folderId: string,
+    folderId: string, viewer?: string,
   ): Promise<CatalogBoardItemRow[]>;
-  getBoardItemById(boardItemId: string): Promise<CatalogBoardItemRow | null>;
-  getPrimarySessionBoardItem(sessionId: string): Promise<CatalogBoardItemRow | null>;
+  getBoardItemById(boardItemId: string, viewer?: string): Promise<CatalogBoardItemRow | null>;
+  getPrimarySessionBoardItem(sessionId: string, viewer?: string): Promise<CatalogBoardItemRow | null>;
   getMarkdownDocumentBoardItem(documentId: string): Promise<CatalogBoardItemRow | null>;
   getBoardItemIdsForSession(sessionId: string): Promise<string[]>;
-  listFolderItems(params: ListFolderItemsParams): Promise<ListFolderItemsResult>;
+  listFolderItems(params: ListFolderItemsParams, visibleIds?: readonly string[], viewer?: string): Promise<ListFolderItemsResult>;
   getMarkdownDocument(documentId: string): Promise<MarkdownDocumentRow | null>;
   getCustomView(customViewId: string): Promise<CustomViewWithBoardItem | null>;
   listCustomViews(params: {

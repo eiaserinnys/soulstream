@@ -2748,6 +2748,35 @@
     "name": "get_session_turn_summaries"
   },
   {
+    "description": "Ask a summary-enabled agent one question and receive its validated fixed-form result.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "request": {
+          "maxLength": 16000,
+          "minLength": 1,
+          "pattern": "^[^\\0]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "request"
+      ],
+      "type": "object"
+    },
+    "name": "invoke_summary_agent"
+  },
+  {
     "description": "Only the selected Librarian. List open questions and suggestions first. Knowledge suggestions require a person’s approval. Ask with every Atom card ID used in the text, title, and options. Settle by Soulstream card_id with a short note.",
     "execution": {
       "taskSupport": "forbidden"

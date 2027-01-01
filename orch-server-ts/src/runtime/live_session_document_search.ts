@@ -64,7 +64,7 @@ export class LiveSessionDocumentSearch {
           left(prompt, 2000) AS prompt,
           left(last_assistant_text, 400) AS last_assistant_text,
           created_at,
-          agent_id
+          agent_id, summary_run, agent_owner_user_id
         FROM sessions
         WHERE COALESCE(session_type, '') <> 'llm'
       `, signal, deadlineAt, connection.sql, deadlineAt - Date.now()) as readonly SessionSourceRow[];
@@ -156,7 +156,7 @@ export class LiveSessionDocumentSearch {
           left(prompt, 2000) AS prompt,
           left(last_assistant_text, 400) AS last_assistant_text,
           created_at,
-          agent_id
+          agent_id, summary_run, agent_owner_user_id
         FROM sessions
         WHERE session_id = ANY(${refreshIds}::text[])
           AND COALESCE(session_type, '') <> 'llm'
@@ -302,6 +302,8 @@ export async function loadSessionDocumentCandidateRows(input: {
     JOIN sessions session ON session.session_id = requested.session_id
 ${input.sql.unsafe(SESSION_LINK_JOINS_SQL)}
     WHERE COALESCE(session.session_type, '') <> 'llm'
+      AND (${input.params.summaryViewer ?? null}::text IS NULL OR NOT session.summary_run
+        OR session.agent_owner_user_id::text = ${input.params.summaryViewer ?? null})
       AND (${allowedFolders}::text[] IS NULL OR COALESCE(session.folder_id,'') = ANY(${allowedFolders}::text[]))
       AND (${filters?.node_id ?? null}::text IS NULL OR session.node_id = ${filters?.node_id ?? null}::text)
       AND (${statuses}::text[] IS NULL OR session.status = ANY(${statuses}::text[]))

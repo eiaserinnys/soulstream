@@ -122,13 +122,13 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
       expect((await agentRead("admin", suffix)).statusCode).toBe(200);
     }
     metadata.mockClear();
-    const read = async (suffix = "") => {
+    const read = async (suffix = "", allowPrivate = false) => {
       const result = await app.inject({
         url: "/api/session-statistics" + suffix,
         headers: { authorization: "Bearer test" },
       });
       expect(result.statusCode, result.body.slice(0, 200)).toBe(200);
-      expect(result.body).not.toMatch(/secret-folder|Private plans|private@example.org/);
+      if (!allowPrivate) expect(result.body).not.toMatch(/secret-folder|Private plans|private@example.org/);
       return result.json();
     };
     const eventReads = new EventReadRepository(sql);
@@ -183,6 +183,30 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     expect((await call("summarize_turn_usage")).totals.turns).toBe(1);
     expect((await call("list_turn_usage", {}, true)).total).toBe(4);
     expect(metadata).toHaveBeenCalledTimes(1);
+
+    const accountOption = { value: teamId, label: "pool@example.org" };
+    await sql`UPDATE sessions SET summary_run=true, agent_owner_user_id=${other!.id} WHERE session_id='secret-session-0'`;
+    const payerOnly = await read();
+    expect(payerOnly.totals.metrics.total_tokens).toBeNull();
+    expect(payerOnly.options.attribution.account).not.toContainEqual(accountOption);
+    await sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id) VALUES (${role!.id},'user',${person!.id})`;
+    service.clearCache();
+    const viewAll = await read();
+    expect(viewAll.totals.metrics.total_tokens).toBe(36);
+    expect(viewAll.options.attribution.account).not.toContainEqual(accountOption);
+    await sql`UPDATE session_statistics_facts SET account_kind='team',account_id=${teamId} WHERE session_id='secret-session-2'`;
+    service.clearCache();
+    expect((await read()).options.attribution.account).toContainEqual(accountOption);
+    await sql`UPDATE session_statistics_facts SET account_id='team-2' WHERE session_id='secret-session-2'`;
+    await sql`DELETE FROM role_assignments WHERE role_id=${role!.id}`;
+    await sql`UPDATE sessions SET agent_owner_user_id=${person!.id} WHERE session_id='secret-session-0'`;
+    expect((await read()).options.attribution.account).toContainEqual(accountOption);
+    await sql`UPDATE sessions SET agent_owner_user_id=${other!.id} WHERE session_id='secret-session-0'`;
+    await sql`UPDATE users SET is_admin=true WHERE id=${person!.id}`;
+    expect((await read("?payer=" + person!.id, true)).options.attribution.account).toContainEqual(accountOption);
+    await sql`UPDATE users SET is_admin=false WHERE id=${person!.id}`;
+    await sql`UPDATE sessions SET summary_run=false WHERE session_id='secret-session-0'`;
+
     await sql`UPDATE system_settings SET value='{"enabled":false}' WHERE setting_key='multi_user'`;
     expect((await agentRead("limited")).statusCode).toBe(200);
     const denied = await execute("list_turn_usage");
@@ -193,6 +217,18 @@ it("attributes completed turns once, filters raw usage and rechecks access on ev
     const admin = await execute("list_turn_usage");
     expect(admin.isError).toBeFalsy();
     expect(JSON.parse((admin.content[0] as { text: string }).text).total).toBe(4);
+    await sql`UPDATE sessions SET summary_run=true, agent_owner_user_id=${other!.id} WHERE session_id='secret-session-0'`;
+    const payerScope = {
+      query: { period: "week" as const, anchor: "2026-10-19", payer: String(person!.id) },
+      timezone: "UTC", asOf: now().toISOString(), day: null,
+      access: { restricted: true, allowedFolderIds: ["secret-folder"] },
+      visibleFolders: [{ id: "secret-folder", name: "Private plans", parentFolderId: null }],
+      viewer: { id: String(person!.id), all: true },
+    };
+    expect((await repository.readMetadata(payerScope)).sessions).toEqual([]);
+    expect((await repository.readMetadata({
+      ...payerScope, access: { restricted: false, allowedFolderIds: [] },
+    })).sessions.map(session => session.sessionId)).toEqual(["secret-session-0"]);
   } finally {
     await app.close();
     await h.cleanup();

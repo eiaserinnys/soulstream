@@ -61,11 +61,13 @@ export class SessionCommandTransportBridge {
     TResponse extends NodeCommandResponse,
   >(
     routed: RoutedPendingSessionCommand<TPayload, TResponse>,
+    onDispatchAttempt?: () => void,
   ): Promise<TResponse> {
     try {
       const message = this.prepareExecutionCommand
         ? await this.prepareExecutionCommand(routed.node, routed.command.message)
         : routed.command.message;
+      onDispatchAttempt?.();
       await this.sendMessage(routed.node, message);
     } catch (error) {
       this.registry.rejectCommand(

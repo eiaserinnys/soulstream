@@ -1,7 +1,7 @@
 import { authorizeLocalTool, reportWorkerRefusal } from "./worker_scope.js";
 import { withVisibleWorktrees } from "./request_context.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
+import { callWithReferenceTranslation, type CallToolResult, errorResult, summaryReadTools } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { McpRuntime } from "./runtime.js";
 import { runIsolationToolGuard } from "./isolation_tool_guards.js";
@@ -38,6 +38,7 @@ const REGISTERED_TOOL_NAMES_BY_RUNTIME = new WeakMap<McpRuntime, Set<string>>();
  */
 export interface McpToolAccess {
   explicitTools?: readonly string[];
+  summaryRun?: boolean;
   principal: McpPrincipal;
   /** restricted principal의 격리 도구 정책. full principal에는 없다. */
   policy?: IsolationPolicy;
@@ -118,7 +119,7 @@ function restrictedPolicyAccess(access: McpToolAccess | undefined): RestrictedPo
 export function isToolAllowed(access: McpToolAccess, toolName: string): boolean {
   if (access.principal.tier === "restricted" && access.principal.sandbox) {
     const rule = access.policy?.tools[toolName];
-    if (rule?.category !== "allow" || rule.unlisted !== true) return false;
+    if (rule?.category !== "allow" || (access.summaryRun ? !summaryReadTools.has(toolName) : rule.unlisted !== true)) return false;
   }
   if (access.explicitTools && !access.explicitTools.includes(toolName)) return false;
   if (access.disallowedTools?.has(toolName)) return false;

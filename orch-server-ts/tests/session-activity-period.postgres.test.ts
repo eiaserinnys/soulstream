@@ -18,7 +18,7 @@ describe("session activity period repositories", () => {
   });
 
   it("lists event-active sessions by recent update, pages without overlap, and filters events and summaries by UTC boundaries", async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ summarySessions: true });
     const { sql } = harness;
     await sql.unsafe(`
       ALTER TABLE sessions

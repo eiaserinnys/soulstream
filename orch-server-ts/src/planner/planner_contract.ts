@@ -63,6 +63,7 @@ export const PLANNER_READ_PAGE_LIMITS = {
 export interface PlannerReader {
   visible: string[] | null;
   sessions: string[] | null;
+  summaryViewer?: string;
   viewer: import("./person_stars.js").StarViewer | undefined;
   can: (id: string, action: "view" | "edit") => Promise<boolean>;
 }

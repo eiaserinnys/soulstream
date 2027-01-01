@@ -193,6 +193,12 @@ export async function executeCreateSessionRoute(
   oauthPerson?: import("../audit/board_audit_actor.js").McpOAuthAuditIdentity,
   trustedHomeId?: string,
 ): Promise<SessionCreateRouteResponse> {
+  // A missing row after acknowledgement loss cannot rule out a later registration.
+  let dispatchStarted = false;
+  const response = await create();
+  return dispatchStarted ? response : { ...response, creationRejected: true };
+
+  async function create(): Promise<SessionCreateRouteResponse> {
     const parsedBody = parseObjectBody(input);
     if (!parsedBody.ok) {
       return sessionCreateBadRequest(parsedBody.message);
@@ -322,8 +328,11 @@ export async function executeCreateSessionRoute(
       });
       let result: NodeCommandResponse;
       try {
-        result = await options.bridge.sendPendingCommand(routed);
+        result = await options.bridge.sendPendingCommand(routed, () => { dispatchStarted = true; });
       } catch (error) {
+        if (error instanceof PendingNodeCommandRejectedError && error.response && isErrorAck(error.response)) {
+          return { ...sendMappedError(error), creationRejected: true };
+        }
         const outcome = await observeCreateAckLoss(
           options,
           logger,
@@ -348,7 +357,7 @@ export async function executeCreateSessionRoute(
         throw error;
       }
       if (isErrorAck(result)) {
-        return sendCreateAckError(result);
+        return { ...sendCreateAckError(result), creationRejected: true };
       }
       const agentSessionId = payload.agentSessionId;
       if (
@@ -369,6 +378,7 @@ export async function executeCreateSessionRoute(
     } catch (error) {
       return sendMappedError(error);
     }
+  }
 }
 
 type CreateAckLossOutcome =

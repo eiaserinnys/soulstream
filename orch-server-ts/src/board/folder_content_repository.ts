@@ -50,7 +50,7 @@ export class FolderContentRepository {
   }
 
   async getBoardItemsByFolder(
-    folderId: string,
+    folderId: string, viewer?: string,
   ): Promise<CatalogBoardItemRow[]> {
     const sql = await this.sqlResolver.resolveSql();
     const rows = await sql<readonly BoardItemDbRow[]>`
@@ -59,6 +59,7 @@ export class FolderContentRepository {
           'session'::text AS item_type, s.session_id AS item_id, 0::float8 AS x, 0::float8 AS y,
           '{}'::jsonb AS metadata, s.created_at, s.updated_at
         FROM sessions s WHERE s.folder_id = ${folderId}
+          AND (${viewer ?? null}::text IS NULL OR NOT s.summary_run OR s.agent_owner_user_id::text = ${viewer ?? null})
         ORDER BY s.updated_at DESC NULLS LAST, s.session_id ASC LIMIT ${BOARD_SESSIONS_BY_FOLDER_LIMIT})
         UNION ALL
         SELECT COALESCE(b.id, 'markdown:' || md.id), md.folder_id, 'primary'::text, 'markdown'::text,
@@ -93,20 +94,24 @@ export class FolderContentRepository {
     return rows.map(toCatalogBoardItemRow);
   }
 
-  async getBoardItemById(boardItemId: string): Promise<CatalogBoardItemRow | null> {
+  async getBoardItemById(boardItemId: string, viewer?: string): Promise<CatalogBoardItemRow | null> {
     const sql = await this.sqlResolver.resolveSql();
     const rows = await sql<readonly BoardItemDbRow[]>`
       SELECT bi.id, bi.folder_id, bi.membership_kind, bi.item_type, bi.item_id, bi.x, bi.y, bi.metadata, bi.created_at, bi.updated_at
       FROM board_items bi LEFT JOIN markdown_documents md ON bi.item_type = 'markdown' AND md.id = bi.item_id
       WHERE bi.id = ${boardItemId}
+        AND (${viewer ?? null}::text IS NULL OR bi.item_type <> 'session' OR EXISTS (
+          SELECT 1 FROM sessions s WHERE s.session_id = bi.item_id
+            AND (NOT s.summary_run OR s.agent_owner_user_id::text = ${viewer ?? null})
+        ))
         AND (bi.item_type <> 'markdown' OR bi.membership_kind = 'reference' OR md.folder_id = bi.folder_id) LIMIT 1
     `;
     if (rows[0]?.membership_kind === "reference") return toCatalogBoardItemRow(rows[0]);
     if (rows[0]?.item_type === "markdown") return await this.getMarkdownDocumentBoardItem(rows[0].item_id);
-    if (rows[0]?.item_type === "session") return await this.getPrimarySessionBoardItem(rows[0].item_id);
+    if (rows[0]?.item_type === "session") return await this.getPrimarySessionBoardItem(rows[0].item_id, viewer);
     if (rows[0] && rows[0].item_type !== "subfolder") return toCatalogBoardItemRow(rows[0]);
     if (boardItemId.startsWith("markdown:")) return await this.getMarkdownDocumentBoardItem(boardItemId.slice("markdown:".length));
-    if (boardItemId.startsWith("session:")) return await this.getPrimarySessionBoardItem(boardItemId.slice("session:".length));
+    if (boardItemId.startsWith("session:")) return await this.getPrimarySessionBoardItem(boardItemId.slice("session:".length), viewer);
     if (rows[0]?.item_type === "subfolder" || boardItemId.startsWith("subfolder:")) {
       const folderId = rows[0]?.item_id ?? boardItemId.slice("subfolder:".length);
       const folders = await sql<readonly BoardItemDbRow[]>`
@@ -120,13 +125,14 @@ export class FolderContentRepository {
     return null;
   }
 
-  async getPrimarySessionBoardItem(sessionId: string): Promise<CatalogBoardItemRow | null> {
+  async getPrimarySessionBoardItem(sessionId: string, viewer?: string): Promise<CatalogBoardItemRow | null> {
     const sql = await this.sqlResolver.resolveSql();
     const rows = await sql<readonly BoardItemDbRow[]>`
       SELECT 'session:' || session_id AS id, folder_id, 'primary'::text AS membership_kind,
         'session'::text AS item_type, session_id AS item_id, 0::float8 AS x, 0::float8 AS y,
         '{}'::jsonb AS metadata, created_at, updated_at
       FROM sessions WHERE session_id = ${sessionId} AND folder_id IS NOT NULL
+        AND (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
       LIMIT 1
     `;
     return rows[0] ? toCatalogBoardItemRow(rows[0]) : null;
@@ -199,7 +205,7 @@ export class FolderContentRepository {
   }
 
   async listFolderItems(
-    params: ListFolderItemsParams, visibleIds?: readonly string[],
+    params: ListFolderItemsParams, visibleIds?: readonly string[], viewer?: string,
   ): Promise<ListFolderItemsResult> {
     const sql = await this.sqlResolver.resolveSql();
     const itemTypes = params.itemTypes ?? [];
@@ -211,6 +217,7 @@ export class FolderContentRepository {
           'session'::text AS item_type, s.session_id AS item_id, 0::float8 AS x, 0::float8 AS y,
           '{}'::jsonb AS metadata, s.created_at, s.updated_at
         FROM sessions s WHERE s.folder_id = ${params.folderId}
+          AND (${viewer ?? null}::text IS NULL OR NOT s.summary_run OR s.agent_owner_user_id::text = ${viewer ?? null})
         UNION ALL
         SELECT COALESCE(b.id, 'markdown:' || md.id), md.folder_id, 'primary'::text, 'markdown'::text,
           md.id, COALESCE(b.x, 0), COALESCE(b.y, 0),

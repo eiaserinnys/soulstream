@@ -11,9 +11,10 @@ import {
   type BoardAccessFolderRecord,
 } from "../board/board_access.js";
 import type { SessionStreamEvent } from "../sse/replay_broadcaster.js";
-import type {
-  SessionResourceAccessProvider,
-  SessionResourceAccessRepository,
+import {
+  canReadSummarySession,
+  type SessionResourceAccessProvider,
+  type SessionResourceAccessRepository,
 } from "./session_resource_access.js";
 import {
   projectSessionFeedSummary,
@@ -169,9 +170,13 @@ async function filterCatalogUpdatedEvent(
       }
       if (targets.length) {
         const folders = await repository.boardTargetFolders?.(targets);
-        for (const {key} of targets) {
+        const hidden = await repository.hiddenSummarySessionIds?.(
+          targets.filter(target => target.kind === "session").map(target => target.id),
+          folderPolicy(access)?.userId || null,
+        );
+        for (const {key, kind, id} of targets) {
           const target = folders?.get(key);
-          if (!target || !visibleFolderIds.has(target)) items[key] = null;
+          if (!target || !visibleFolderIds.has(target) || (kind === "session" && hidden?.has(id))) items[key] = null;
         }
       }
     }
@@ -179,7 +184,7 @@ async function filterCatalogUpdatedEvent(
       ...event,
       folders: scopedFolders,
       sessions_delta: filterCatalogDeltaEntries(
-        event.sessions_delta,
+        await hideSummaryAssignments(event.sessions_delta, access, repository),
         (value) => assignmentFolderId(value),
         visibleFolderIds,
         feedExcludedFolderIds,
@@ -193,7 +198,7 @@ async function filterCatalogUpdatedEvent(
     ? catalog.folders
     : await repository.listFoldersForAccess();
   const folderRecords = folderAccessRecords(catalogFolders);
-  const sessions = isRecord(catalog.sessions) ? catalog.sessions : {};
+  const sessions = await hideSummaryAssignments(isRecord(catalog.sessions) ? catalog.sessions : {}, access, repository);
   const scopedFolders = access.restricted
     ? filterFoldersForAccess(access, catalogFolders)
     : catalogFolders;
@@ -211,6 +216,12 @@ async function filterCatalogUpdatedEvent(
       sessions: scopedSessions,
     },
   };
+}
+
+async function hideSummaryAssignments(sessions: Record<string, unknown>, access: BoardAccess, repository: SessionResourceAccessRepository) {
+  if (!access.restricted || !repository.hiddenSummarySessionIds) return sessions;
+  const hidden = await repository.hiddenSummarySessionIds(Object.keys(sessions), folderPolicy(access)?.userId || null);
+  return Object.fromEntries(Object.entries(sessions).filter(([id]) => !hidden.has(id)));
 }
 
 function filterCatalogDeltaEntries(
@@ -287,6 +298,7 @@ async function filterSessionUpsertEvent(
   ) {
     const row = await repository.getSessionAccessRecord(sessionId);
     if (row !== null) {
+      if (row.summaryRun) return canReadSummarySession(access, row) ? event : null;
       folderId = row.folderId;
       sessionType = row.sessionType ?? null;
     } else if (access.restricted) {
@@ -343,6 +355,7 @@ async function filterSessionDeletedEvent(
 
   const row = await repository.getSessionAccessRecord(sessionId);
   if (row === null) return access.restricted ? null : event;
+  if (row.summaryRun) return canReadSummarySession(access, row) ? event : null;
 
   const folders = await repository.listFoldersForAccess();
   if (access.restricted && !isBoardFolderAllowed(access, folders, row.folderId)) {

@@ -919,3 +919,29 @@ it.each([true,false])("refuses a delivery once and preserves the next input (mix
   expect(refused).toHaveBeenCalledTimes(1);
   expect(refused).toHaveBeenCalledWith(expect.objectContaining({deliveryId:"delivery-next-turn"}),expect.stringContaining("BACKEND_ACCOUNT_USE_DENIED"));
 });
+
+it("uses the same restricted tool policy for an Admin-owned summary at launch and recheck", async () => {
+  const turns: EngineExecuteParams[] = [];
+  const gate = makeGate(null);
+  const factory = Object.assign(
+    vi.fn(() => createInProcessTaskRunnerRuntime(makeEngine(turns))),
+    { isolationSupported: true as const },
+  );
+  const turnAccess = vi.fn().mockResolvedValue({
+    nonAdminOwner: false, profileAllowListed: false, summaryRun: true, requiredTier: "restricted",
+  });
+  const task = makeTask({ interventionQueue: [makeQueuedNextTurn()] });
+  const executor = makeTaskExecutor({
+    ...makeMocks(), engineFactory: () => makeEngine([]), sessionIsolation: gate,
+    runnerProcessFactory: factory, turnAccess, sandboxReady: () => true,
+  });
+  await runExecution(executor, task, claudeAgent);
+  expect(turnAccess.mock.calls.length).toBeGreaterThanOrEqual(2);
+  expect(task.error).toBeUndefined();
+  expect(task.executionSecurity).toMatchObject({ tier: "restricted", reason: "effective-permission" });
+  expect(turns).toHaveLength(1);
+  expect(task.explicitTools).toContain("get_card");
+  expect(task.explicitTools).toContain("read_atom_rule");
+  expect(task.explicitTools).not.toContain("invoke_summary_agent");
+  expect(task.explicitTools).not.toContain("add_card_note");
+});

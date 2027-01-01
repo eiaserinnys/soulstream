@@ -3,6 +3,7 @@ import type { DashboardAccess, DashboardUserRepository } from "../runtime/live_d
 
 export type SessionOwner = {
   team?: boolean;
+  summaryRun?: boolean;
   ownerEmail: string;
   callerInfo: Record<string, unknown>;
   access?: DashboardAccess;

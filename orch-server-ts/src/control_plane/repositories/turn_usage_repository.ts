@@ -13,6 +13,7 @@ import {
 interface TurnUsageAccess extends UsageFilters {
   viewerEmail?: string;
   requireUsageViewer?: boolean;
+  summaryViewerId?: string;
 }
 
 async function resolveTurnUsageViewer(sql: SqlClient, query: TurnUsageAccess) {
@@ -92,6 +93,7 @@ export interface TurnUsageSessionRow {
 }
 
 type TurnUsageScope = UsageFilters & {
+  summaryViewerId?: string;
   sessionId?: string;
   since?: Date;
   until?: Date;
@@ -534,6 +536,10 @@ function createTurnUsageCtes(sql: SqlClient, scope: TurnUsageScope, viewer?: Usa
         WHERE session_id=t.session_id AND event_id=t.event_id ORDER BY part_key LIMIT 1
       ) f ON true
       WHERE ${usagePredicate(sql, scope, viewer) as ReturnType<typeof sql>}
+        ${scope.summaryViewerId === undefined ? sql`` : sql`AND NOT EXISTS (
+          SELECT 1 FROM sessions s WHERE s.session_id = t.session_id AND s.summary_run
+            AND s.agent_owner_user_id::text IS DISTINCT FROM ${scope.summaryViewerId}
+        )`}
     )
   `;
 }

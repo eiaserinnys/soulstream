@@ -284,6 +284,14 @@
     {
       "id": "071_audit_partition_owner_rights.sql",
       "sha256": "9250b6ded88bc595bae0c57f19722c5686199566b575584c4239b343749ae1a8"
+    },
+    {
+      "id": "072_summary_agent_callers.sql",
+      "sha256": "e1312867b8996a02018ff423c03ef534d9ee8a354c426a92dcd616654919ad9c"
+    },
+    {
+      "id": "073_summary_search_visibility.sql",
+      "sha256": "8e001cd6b557c6766d8e21a9e24c42cb36eb6b93f08fb878de2494d24527ffe3"
     }
   ]
 }

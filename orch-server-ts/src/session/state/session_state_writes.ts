@@ -218,6 +218,12 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     file: "src/control_plane/repositories/session_mutation_repository.ts",
     statement: "UPDATE",
     writesStatus: false,
+    note: "서버가 예약한 요약 실행과 소유자를 등록한다.",
+  },
+  {
+    file: "src/control_plane/repositories/session_mutation_repository.ts",
+    statement: "UPDATE",
+    writesStatus: false,
     note: "worktree_id와 card_id만 쓴다.",
   },
   {
@@ -378,6 +384,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/schedule/schedule_repository.ts", comparisons: 1, lists: 0, sql: 1, note: "정기 작업 상태." },
   { file: "src/session/child_session_check_repository.ts", comparisons: 0, lists: 0, sql: 1, note: "세션 상태 읽기." },
   { file: "src/session/session_start_abort_repository.ts", comparisons: 0, lists: 0, sql: 2, note: "세션 상태 읽기." },
+  { file: "src/summary-agent/summary_invocation.ts", comparisons: 2, lists: 0, sql: 0, note: "완료된 실행 결과만 검증한다." },
   { file: "src/session/recurring_session_creation.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_action_command_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_background_schedule_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },

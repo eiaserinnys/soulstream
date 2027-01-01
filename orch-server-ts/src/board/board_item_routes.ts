@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { MoveAccessLossError } from "./move_access_loss.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -36,10 +37,10 @@ export type BoardItemRouteProvider = {
     | Promise<readonly BoardAccessFolderRecord[]>
     | readonly BoardAccessFolderRecord[];
   listBoardItems: (
-    query: BoardItemListQuery,
+    query: BoardItemListQuery, viewer?: string,
   ) => Promise<readonly BoardItemRecord[]> | readonly BoardItemRecord[];
   getBoardItemById: (
-    boardItemId: string,
+    boardItemId: string, viewer?: string,
   ) => Promise<BoardItemRecord | null> | BoardItemRecord | null;
   getPrimarySessionBoardItem: (
     sessionId: string,
@@ -97,7 +98,7 @@ export function registerBoardItemRoutes(
     const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
     const folders = access.restricted ? await options.provider.listFolders() : [];
     try {
-      const people = await options.host.previewMove(parsed.data, (id, action) => isBoardFolderAllowed(access, folders, id, action));
+      const people = await options.host.previewMove(parsed.data, (id, action) => isBoardFolderAllowed(access, folders, id, action), summaryViewer(access));
       return reply.send({ people });
     } catch (error) {
       const status = (error as { statusCode?: number })?.statusCode ?? 500;
@@ -110,8 +111,8 @@ export function registerBoardItemRoutes(
 
     const folders = [...(await options.provider.listFolders())];
     if ("sessionId" in query.value) {
-      const boardItems = await options.provider.listBoardItems(query.value);
       const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
+      const boardItems = await options.provider.listBoardItems(query.value, summaryViewer(access));
       if (boardItems.some((item) => (
         !isBoardFolderAllowed(access, folders, stringOrNull(item.folderId)) ||
         (item.itemType === "subfolder" && !isBoardFolderAllowed(access, folders, String(item.itemId)))
@@ -122,7 +123,7 @@ export function registerBoardItemRoutes(
     }
     const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
     if (!isBoardFolderAllowed(access, folders, query.value.folderId)) return folderAccessDenied(reply);
-    const boardItems = await options.provider.listBoardItems(query.value);
+    const boardItems = await options.provider.listBoardItems(query.value, summaryViewer(access));
     return reply.send({ boardItems:boardItems.filter(item=>item.itemType!=="subfolder" || isBoardFolderAllowed(access,folders,String(item.itemId))) });
   });
 
@@ -135,7 +136,7 @@ export function registerBoardItemRoutes(
       const boardItemId = boardItemParams(request).board_item_id;
       const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
       const folders = access.restricted ? await options.provider.listFolders() : [];
-      const boardItem = await options.provider.getBoardItemById(boardItemId);
+      const boardItem = await options.provider.getBoardItemById(boardItemId, summaryViewer(access));
       if (boardItem === null) return boardItemNotFound(reply);
       if (!isBoardFolderAllowed(access, folders, stringOrNull(boardItem.folderId), "manage") ||
           (boardItem.itemType === "subfolder" && !isBoardFolderAllowed(access, folders, String(boardItem.itemId), "manage"))) {

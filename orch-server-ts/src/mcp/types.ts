@@ -46,6 +46,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  invokeSummary?: ReturnType<typeof import("../summary-agent/summary_invocation.js").createSummaryInvocation>;
   audit?: import("../auth/auth_routes.js").AuthRouteOptions["audit"];
   isAskRun?: (id: string) => Promise<boolean>;
   librarian?: import("../librarian/librarian.js").LibrarianOptions & { issuer: string };
@@ -98,7 +99,7 @@ export interface McpHostOptions {
     };
     cogito: CogitoRouteOptions;
     sessions: SessionCommandRouteOptions;
-    readSession(sessionId: string): Promise<{ status?: string | null; folder_id?: string | null; node_id?: string | null; agent_id?: string | null } | null>;
+    readSession(sessionId: string): Promise<{ status?: string | null; folder_id?: string | null; node_id?: string | null; agent_id?: string | null; summary_run?: boolean; agent_owner_user_id?: string | null } | null>;
     /** event ingress 읽기 전용 조회 도구의 자리. 없는 host는 그 도구에서만 오류를 낸다. */
     eventIngress?: {
       listDeadLetters(input: EventIngressDeadLetterListInput): Promise<EventIngressDeadLetterListResult>;

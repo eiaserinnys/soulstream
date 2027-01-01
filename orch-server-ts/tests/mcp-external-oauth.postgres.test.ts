@@ -483,23 +483,30 @@ it("lists and summarizes paid turns through OAuth with live grant changes", asyn
       source_event_type,normalization_version,provider,payer_kind,payer_id)
       VALUES (${sid},2,'usage','usage',${since},'complete',1,'claude',${folder==="a"?"user":"system"},${folder==="a"?accountId:null})`;
   }
-  async function verify(count: number) {
+  async function verify(count: number, visibleSummaryTurn = true) {
     for (const name of names) {
-      const result = (await tool(name, {since,until},mcp.access_token)).json().result;
+      const result = (await tool(name, {since,until,...(name === "list_turn_usage" ? { limit: 1 } : {})},mcp.access_token)).json().result;
       expect(result.isError,JSON.stringify(result)).toBeFalsy();
       const data = JSON.parse(result.content[0].text);
       expect(JSON.stringify(data)).not.toContain("usage-b");
       if(name==="list_turn_usage") {
         expect(data.total).toBe(count);
-        expect(data.turns[0].injection_chars).toBe(123);
-        if(count===2) expect(data.turns[1]).not.toHaveProperty("injection_chars");
-      } else expect(data.totals.turns).toBe(count);
+        expect(data.next_cursor).toBe(count > 1 ? 1 : null);
+        expect(data.turns).toHaveLength(Math.min(count, 1));
+        if (count && visibleSummaryTurn) expect(data.turns[0].injection_chars).toBe(123);
+        if (count && !visibleSummaryTurn) expect(data.turns[0]).toMatchObject({ session_id: null, event_id: null, input_tokens: 10, output_tokens: 2 });
+      } else expect(data.totals).toMatchObject({ turns: count, sessions: count });
     }
   }
   await verify(1);
   await sql`INSERT INTO role_entries(role_id,resource_kind,settings_id,effect,level)
     VALUES (${roleId},'settings_tab','usage_view_all','allow','view')`;
   await verify(2);
+  const [otherOwner] = await sql`INSERT INTO users(email) VALUES ('usage-summary-owner@example.org') RETURNING id`;
+  await sql`UPDATE sessions SET summary_run=true, agent_owner_user_id=${otherOwner!.id} WHERE session_id='usage-a'`;
+  await verify(1, false);
   await sql`DELETE FROM role_entries WHERE role_id=${roleId} AND settings_id='usage_view_all'`;
+  await verify(0);
+  await sql`UPDATE sessions SET agent_owner_user_id=${accountId} WHERE session_id='usage-a'`;
   await verify(1);
 });

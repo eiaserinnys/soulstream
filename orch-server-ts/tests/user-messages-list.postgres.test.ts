@@ -40,7 +40,7 @@ describe("EventReadRepository.listUserMessages (real Postgres)", () => {
   const ids = (rows: { session_id: string; event_id: number }[]) => rows.map((r) => `${r.session_id}#${r.event_id}`);
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness({ summarySessions: true });
     repository = new EventReadRepository(h.sql);
     await h.sql`INSERT INTO sessions(session_id, display_name, node_id, agent_id)
       VALUES ('sess-a', '세션 A', 'node-m', 'agent-q'), ('sess-b', NULL, 'session-b-node', NULL)`;

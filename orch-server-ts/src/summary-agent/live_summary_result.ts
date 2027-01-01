@@ -5,17 +5,22 @@ import { validateResult, type ItemLink, type ResultForm } from "./result_form.js
 
 export async function filterSummaryResult(
   sql: PostgresQuerySql,
-  viewerId: string,
+  viewer: string | FolderPolicy | undefined,
   form: ResultForm,
   output: unknown,
 ) {
   const result = validateResult(form, output);
   if (result === null) return null;
-  const [user] = await sql<{ is_admin: boolean }[]>`
-    SELECT is_admin FROM users WHERE id = ${viewerId} AND NOT disabled
-  `;
-  if (!user) return null;
-  const policy = user.is_admin ? undefined : await readFolderPolicy(sql, viewerId);
+  let policy: FolderPolicy | undefined;
+  if (typeof viewer === "string") {
+    const [user] = await sql<{ is_admin: boolean }[]>`
+      SELECT is_admin FROM users WHERE id = ${viewer} AND NOT disabled
+    `;
+    if (!user) return null;
+    policy = user.is_admin ? undefined : await readFolderPolicy(sql, viewer);
+  } else {
+    policy = viewer;
+  }
   for (const [name, value] of Object.entries(result)) {
     if (typeof value === "object" && !await canViewLink(sql, policy, value)) delete result[name];
   }

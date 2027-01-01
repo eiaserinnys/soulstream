@@ -5,7 +5,7 @@ import { evaluateFolders, levels, readFolderGrants, type Folder, type FolderPoli
 import type { DashboardAccess } from "../runtime/live_dashboard_access_provider.js";
 import { canUseProfile, readProfileUsePolicy, readProfileUseResources } from "./profile_use_policy.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { askPrefix, readActiveSteeringInvokers, readSteeringLaunchInvokers } from "./steering_delivery_invoker.js";
+import { askPrefix, summaryLaunchPrefix, readActiveSteeringInvokers, readSteeringLaunchInvokers } from "./steering_delivery_invoker.js";
 
 type Query = Parameters<typeof readFolderGrants>[0];
 type FolderDecision = ReturnType<FolderPolicy["explain"]>;
@@ -22,6 +22,7 @@ type Term = {
 };
 type SessionTerms = {
   ask_run: boolean;
+  summary_run: boolean;
   team: boolean;
   personal: boolean;
   profile_id: string | null;
@@ -329,6 +330,7 @@ export async function resolveAgentEffectivePermission(
   let launchPasOwnerUserId: string | null = null;
   let originalInvoker = "";
   let ask = false;
+  let summaryRun = false;
   let creatorShortcutAllowed = true;
   const launches = new Map<string, { parentId: string | null; invoker: Term | null }>();
 
@@ -408,17 +410,19 @@ export async function resolveAgentEffectivePermission(
     const [row] = await sessionRows(id, async () => sql<SessionTerms[]>`
       WITH session_input AS (
         SELECT session_id, agent_id, caller_session_id, folder_id, card_id, metadata,
-          agent_owner_user_id, created_by_user_id, pas_kind, registered_starter_user_id
+          agent_owner_user_id, created_by_user_id, pas_kind, registered_starter_user_id, summary_run
         FROM sessions WHERE session_id = ${id}
         UNION ALL
         SELECT ${id}, ${input?.profileId ?? null}, ${input?.callerSessionId ?? null},
           ${input?.folderId ?? null}, ${input?.cardId ?? null}, NULL::jsonb, NULL::uuid,
           creation_owner(${input?.callerEmail ?? null}, ${input?.callerSessionId ?? null},
-            ${input?.predecessorSessionId ?? null}), NULL::text, NULL::uuid
+            ${input?.predecessorSessionId ?? null}), NULL::text, NULL::uuid, EXISTS (SELECT 1 FROM steering_launch_invokers
+            WHERE launch_kind = 'session' AND launch_id = ${summaryLaunchPrefix + id})
         WHERE ${input !== undefined} AND NOT EXISTS (SELECT 1 FROM sessions WHERE session_id = ${id})
       )
-      SELECT s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
-        CASE WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
+      SELECT s.summary_run, s.pas_kind='team' AS team, s.agent_id AS profile_id, p.principal_id, COALESCE(pas.enabled, false) AS personal,
+        CASE WHEN s.summary_run THEN COALESCE(s.agent_owner_user_id, p.owner_user_id)
+          WHEN pas.enabled THEN s.agent_owner_user_id ELSE p.owner_user_id END AS owner_id,
         ${launchParentId(sql)} AS parent_id,
         EXISTS (SELECT 1 FROM steering_launch_invokers marker
           WHERE marker.launch_kind='session' AND marker.launch_id=${askPrefix} || s.session_id) AS ask_run,
@@ -454,6 +458,22 @@ export async function resolveAgentEffectivePermission(
       agentProfileId = row.profile_id;
       agentOwnerUserId = row.owner_id;
       personOwnedPas = ownedPasUserId !== null;
+    }
+    if (row.summary_run && !row.team) {
+      // Summary execution can use the profile's live authority only on its own turn.
+      if (id !== sessionId || !receiving) {
+        return [{ kind: "parent", principalId: id, admin: false, sessionId: id }];
+      }
+      summaryRun = true;
+      const owner = await userTerm(sql, folders, "owner", row.owner_id, undefined, users);
+      ownerEmail = owner.email ?? null;
+      recordInvoker(id);
+      const terms: Term[] = [
+        { ...owner, sessionId: id },
+        { ...await profileTerm(sql, row.principal_id, owner.principalId, profiles), sessionId: id },
+      ];
+      launchTerms.push(...terms);
+      return terms;
     }
     if (row.team) {
       runPeople.push(null);
@@ -522,7 +542,7 @@ export async function resolveAgentEffectivePermission(
     return terms;
   }
   const collected = await collectRun(sessionId, true);
-  const steered = await steeringTerms(sessionId, [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers]);
+  const steered = summaryRun ? [] : await steeringTerms(sessionId, [...await readActiveSteeringInvokers(db, sessionId), ...steeringInvokers]);
   const invokerChain = [...(firstInvoker ? [firstInvoker] : []), ...laterInvokers.values()];
   const terms = distinctTerms([...collected, ...steered]);
   for (const term of terms) {
@@ -530,7 +550,7 @@ export async function resolveAgentEffectivePermission(
       runPeople.push(term.policy ? term.principalId : null);
     }
   }
-  const admin = !ask && terms.every(term => term.admin);
+  const admin = !summaryRun && !ask && terms.every(term => term.admin);
   const homeTerms = ask ? terms.map(term =>
     term.kind === "profile" || term.kind === "owner" ? term : { ...term, admin: false }) : terms;
   const byId = new Map(ask ? folders.map(folder => [folder.id, folder] as const) : []);
@@ -544,10 +564,15 @@ export async function resolveAgentEffectivePermission(
   }
   // Hold one level per folder. Explanations list every term, so build them on request.
   const limits = limitingPolicies(terms), homeLimits = limitingPolicies(homeTerms);
-  const folderLevels = new Map([null, ...folders.map(folder => folder.id)].map(id =>
-    [id, folderLevel(ask && inHome(id) ? homeLimits : limits, id)] as const));
+  const folderLevels = new Map([null, ...folders.map(folder => folder.id)].map(id => {
+    const level = folderLevel(ask && inHome(id) ? homeLimits : limits, id);
+    return [id, summaryRun && level !== "none" ? "view" : level] as const;
+  }));
   const visible = [...folderLevels].filter(([, level]) => level !== "none").map(([id]) => id ?? "");
-  const explain = (id: string | null) => folderLevels.has(id) ? explainTerms(ask && inHome(id) ? homeTerms : terms, id) : {
+  const explain = (id: string | null) => folderLevels.has(id) ? {
+    ...explainTerms(ask && inHome(id) ? homeTerms : terms, id),
+    level: folderLevels.get(id)!,
+  } : {
     level: "none" as const, decidingTerm: null, decidingSessionId: undefined, principalId: null, decidingEntry: null, nearestEntries: [], denyingEntries: [], unavailable: null, terms: [],
   };
   const access: DashboardAccess = {
@@ -569,19 +594,19 @@ export async function resolveAgentEffectivePermission(
   if (teamLaunch && personOwnedPas && agentOwnerUserId) {
     invokerChain[0] = {sessionId, userId: agentOwnerUserId};
   }
-  return {runPeople, team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
+  return {runPeople, summaryRun, team, teamLaunch, launchPasOwnerUserId, access, explain, ownerEmail, agentProfileId, agentOwnerUserId, ownerUserIds, invokerChain,
     explainBackend: backendExplanation(sql, terms),
     resolveAccountScopes: (resolve: ReturnType<typeof createBackendPermissionResolver>) => resolveAccountScopes(terms, resolve),
-    resolveProfileUse: () => resolveProfileUse(sql, terms)};
+    resolveProfileUse: () => summaryRun ? Promise.resolve(() => false) : resolveProfileUse(sql, terms)};
 }
 
 // Tools need the launch-chain identity even when the receiving session is
 // itself an ordinary child. Its profile owner still limits access.
 export function sessionToolOwner(permission: Awaited<ReturnType<typeof resolveAgentEffectivePermission>>, hasSteering: boolean) {
-  const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain, teamLaunch} = permission;
+  const {ownerEmail, access, agentProfileId, agentOwnerUserId, invokerChain, teamLaunch, summaryRun} = permission;
   if (!ownerEmail && !teamLaunch) return null;
   return {
-    ownerEmail: ownerEmail ?? "", team: teamLaunch, access, agentProfileId, agentOwnerUserId, invokerChain,
+    ownerEmail: ownerEmail ?? "", team: teamLaunch, ...(summaryRun ? { summaryRun } : {}), access, agentProfileId, agentOwnerUserId, invokerChain,
     scopedSteering: hasSteering && access.restricted,
     callerInfo: {source: "agent", email: ownerEmail},
   };

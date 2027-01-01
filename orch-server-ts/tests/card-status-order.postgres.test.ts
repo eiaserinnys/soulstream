@@ -8,7 +8,7 @@ import { PlannerRepository } from "../src/planner/planner_repository.js";
 let h: PagePostgresHarness;
 let repo: CardControlPlaneService;
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
+  h = await createPagePostgresHarness({ summarySessions: true });
   repo = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: async () => 1 });
   await h.sql`INSERT INTO folders(id,name) VALUES ('order-a','A'),('order-b','B')`;
   await h.sql`INSERT INTO cards(id,folder_id,title,request,position_key,status,queue_position_key,updated_at,status_changed_at) VALUES

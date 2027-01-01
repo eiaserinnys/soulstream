@@ -20,6 +20,39 @@ export function callAtomAsPerson(deps: Dependencies, id: string, use: keyof type
   return run(deps, id, { name: tools[use], arguments: call.arguments }, undefined, signal);
 }
 
+/** Summary reads use an existing owner key exclusively. They never provision or repair it. */
+export async function readAtomPageLinkAsPerson(deps: Dependencies, id: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Output> {
+  if (signal?.aborted) return unavailable;
+  return withAtomAccess(id, async () => {
+    const config = await deps.config();
+    const url = config.atom_server_url.trim().replace(/\/+$/, "");
+    if (!config.atom_enabled || !url) return unavailable;
+    const [row] = await (await deps.sql())<{ secret: string }[]>`
+      SELECT k.secret FROM atom_person_keys k
+      JOIN users u ON u.id = k.user_id JOIN atom_connection c ON c.server_url = k.server_url
+      WHERE k.user_id = ${id} AND NOT u.disabled AND c.server_url = ${url}
+        AND k.admin_off_at IS NULL AND k.turned_off_at IS NULL AND k.secret IS NOT NULL
+    `;
+    return row && !signal?.aborted ? sendAtomCall(url, row.secret, { name: tools.page_links, arguments: args }, signal) : unavailable;
+  });
+}
+
+async function sendAtomCall(url: string, secret: string, call: Call, signal?: AbortSignal): Promise<Output> {
+  const response = await fetch(url + "/mcp", {
+    method: "POST", redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
+    headers: { "x-api-key": secret, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: call }),
+  });
+  if (!response.ok) return unavailable;
+  const data = response.headers.get("content-type")?.includes("text/event-stream")
+    ? (await response.text()).split("\n").find(line => line.startsWith("data: "))?.slice(6)
+    : await response.text();
+  if (!data) return unavailable;
+  const payload = JSON.parse(data) as { error?: unknown; result?: unknown };
+  if (payload.error || payload.result === undefined || JSON.stringify(payload).includes(secret)) return unavailable;
+  return { result: payload.result };
+}
+
 export function restorePersonKey(deps: Dependencies, id: string, actor: string) {
   return run(deps, id, undefined, actor);
 }
@@ -75,19 +108,7 @@ function run(deps: Dependencies, id: string, call?: Call, actor?: string, signal
         WHERE k.user_id=${id} AND NOT u.disabled AND c.server_url=${url}
         AND k.admin_off_at IS NULL AND k.turned_off_at IS NULL AND k.secret IS NOT NULL`;
       if (!row || signal?.aborted) return unavailable;
-      const response = await fetch(url + "/mcp", {
-        method: "POST", redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
-        headers: { "x-api-key": row.secret, "content-type": "application/json", accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: call }),
-      });
-      if (!response.ok) return unavailable;
-      const data = response.headers.get("content-type")?.includes("text/event-stream")
-        ? (await response.text()).split("\n").find(line => line.startsWith("data: "))?.slice(6)
-        : await response.text();
-      if (!data) return unavailable;
-      const payload = JSON.parse(data) as { error?: unknown; result?: unknown };
-      if (payload.error || payload.result === undefined || JSON.stringify(payload).includes(row.secret)) return unavailable;
-      return { result: payload.result };
+      return sendAtomCall(url, row.secret, call, signal);
     }
     const cache = old?.atom_key_id;
     if (call && cache && old.secret && !old.turned_off_at && Date.now() - (checked.get(cache) ?? 0) < 60000) return send();

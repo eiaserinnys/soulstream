@@ -28,7 +28,7 @@ export function createProfileUseAccess(
     const sql = transaction ?? await db.resolveSql();
     if ("sessionId" in actor) {
       const effective = await resolveAgentEffectivePermission(sql, actor.sessionId);
-      return { allows: await effective.resolveProfileUse(), agentSessionId: actor.sessionId };
+      return { allows: await effective.resolveProfileUse(), agentSessionId: actor.sessionId, invokerChain: effective.invokerChain };
     }
     const [user] = await sql<{ id: string; is_admin: boolean }[]>`
       SELECT id, is_admin FROM users WHERE NOT disabled AND (

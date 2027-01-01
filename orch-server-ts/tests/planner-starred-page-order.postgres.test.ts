@@ -9,7 +9,7 @@ describe("folder planner PostgreSQL", () => {
   let h: PagePostgresHarness;
   let repo: PlannerRepository;
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness({ summarySessions: true });
     repo = new PlannerRepository(createLiveDbSqlResolver({ sql: h.liveSql }));
     for (const n of ["a", "b", "claude"] as const) {
       await h.sql`INSERT INTO pages(id,title,version,metadata) VALUES (${`p-${n}`},${`Folder ${n}`},1,'{"starred":true}')`;

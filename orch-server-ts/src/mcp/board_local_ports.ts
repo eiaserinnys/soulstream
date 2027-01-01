@@ -1,3 +1,4 @@
+import { summaryViewer } from "../session/session_resource_access.js";
 import { mcpOAuthAuditActor } from "../audit/board_audit_actor.js";
 import { MoveAccessLossError } from "../board/move_access_loss.js";
 import {folderPolicy} from "../board/board_access.js";
@@ -56,10 +57,13 @@ export function createBoardLocalPorts(options: McpHostOptions, context: McpCallC
     getSessionAssignmentsByIds: sessionIds => folderRead("get_session_assignments", async () =>
       await (await options.folders.serviceProvider()).getSessionAssignmentsByIds(sessionIds)),
     getSession: async id => wire(await options.board.getSession(id)),
-    listFolderItems: async params => host.reads.listFolderItems(params,(await scope())?.visible),
-    getBoardItemsByFolder: folderId => host.reads.getBoardItemsByFolder(folderId),
-    getBoardItemById: boardItemId => host.reads.getBoardItemById(boardItemId),
-    getPrimarySessionBoardItem: sessionId => host.reads.getPrimarySessionBoardItem(sessionId),
+    listFolderItems: async params => {
+      const access = await options.cards.resolveAccess();
+      return host.reads.listFolderItems(params, access.restricted ? folderPolicy(access)?.visible : undefined, summaryViewer(access));
+    },
+    getBoardItemsByFolder: async folderId => host.reads.getBoardItemsByFolder(folderId, summaryViewer(await options.cards.resolveAccess())),
+    getBoardItemById: async boardItemId => host.reads.getBoardItemById(boardItemId, summaryViewer(await options.cards.resolveAccess())),
+    getPrimarySessionBoardItem: async sessionId => host.reads.getPrimarySessionBoardItem(sessionId, summaryViewer(await options.cards.resolveAccess())),
     getMarkdownDocument: documentId => host.reads.getMarkdownDocument(documentId),
     getMarkdownDocumentBoardItem: documentId => host.reads.getMarkdownDocumentBoardItem(documentId),
   };

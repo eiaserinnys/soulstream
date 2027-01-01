@@ -5,6 +5,7 @@ import { SessionStatisticsRepository } from "../src/usage/session_statistics_rep
 import type { FolderContentSql } from "../src/board/folder_content_sql.js";
 import type { SessionStatisticsReadRequest } from "../src/usage/session_statistics_types.js";
 import { createSessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
+import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
@@ -71,5 +72,33 @@ describe("daily statistics PostgreSQL storage", () => {
       ('node-a', '00000000-0000-4000-8000-000000000001', 2, 'probe-session', ${hash}, 1, '2026-10-21T00:00:00Z')`;
     expect((await probe("2026-10-20T00:00:00Z")).changed).toBe(true);
     expect((await probe("2026-10-21T00:00:01Z")).changed).toBe(false);
+  });
+
+  it("excludes hidden summary sessions from scoped usage and cached totals", async () => {
+    const sql = harness.sql;
+    const [owner] = await sql<{ id: string }[]>`INSERT INTO users(email) VALUES ('usage-summary-owner@test') RETURNING id`;
+    await sql`INSERT INTO folders(id,name) VALUES ('usage-shared','Shared usage')`;
+    await sql`INSERT INTO sessions(session_id,folder_id,summary_run,agent_owner_user_id,created_at)
+      VALUES ('usage-private-summary','usage-shared',true,${owner!.id},'2026-10-19T12:00:00Z'),
+        ('usage-ordinary','usage-shared',false,${owner!.id},'2026-10-19T12:00:00Z')`;
+    const input: SessionStatisticsReadRequest = {
+      query: { period: "week", anchor: "2026-10-19" }, asOf: "2026-10-20T00:00:00Z", timezone: "UTC", day: null,
+      access: { restricted: true, allowedFolderIds: ["usage-shared"] },
+      visibleFolders: [{ id: "usage-shared", name: "Shared usage", parentFolderId: null }],
+    };
+    const repository = new SessionStatisticsRepository(sql as unknown as FolderContentSql);
+    const metadata = await repository.readMetadata(input);
+    expect(metadata.sessions.map(s => s.sessionId)).toEqual(["usage-ordinary"]);
+    const daily = new SessionStatisticsDailyRepository(sql as unknown as FolderContentSql);
+    const ids = ["usage-ordinary", "usage-private-summary"];
+    const state = createSessionStatisticsDailyState(read(
+      ids.map(session_id => usageRow({ session_id })), {},
+      new Map(ids.map(id => [sessionStatisticsSourceKey(id, 20, "usage:aggregate"), "0.1"])),
+      ids.map(sessionId => ({ sessionId, folderId: "usage-shared", cardFolderId: null, projectId: null, projectLabel: "Shared" })),
+    ), "2026-10-19", CATALOG);
+    await daily.save(state, "20");
+    const visible = await daily.loadOverview("2026-10-19", "2026-10-20", state.version, input, ["usage-ordinary"]);
+    expect(visible[0]?.groups).toBeUndefined();
+    expect(visible[0]?.sessions.map(s => s.sessionId)).toEqual(["usage-ordinary"]);
   });
 });

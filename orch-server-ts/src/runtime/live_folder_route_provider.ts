@@ -45,11 +45,12 @@ export function createLiveFolderProvider(
       `;
       return rows.flatMap(serializeFolderRow);
     },
-    async listSessionAssignments(includeSessions = true) {
+    async listSessionAssignments(includeSessions = true, viewer) {
       if (!includeSessions) return {};
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
         SELECT session_id, folder_id, display_name FROM sessions
+        WHERE (${viewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${viewer ?? null})
       `;
       return Object.fromEntries(rows.flatMap(sessionAssignmentEntry));
     },
@@ -106,6 +107,7 @@ export function createLiveFolderProvider(
       const rows = await sql`
         SELECT folder_id, COUNT(*)::int AS count
         FROM sessions
+        WHERE NOT summary_run
         GROUP BY folder_id
       `;
       return new Map(

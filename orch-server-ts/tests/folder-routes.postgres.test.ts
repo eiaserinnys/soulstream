@@ -133,7 +133,7 @@ describe("unified folder HTTP and host contracts", () => {
     expect((await app.inject("/api/folders")).json().sessions).toEqual({ a: { folderId: "f", displayName: null } });
     const noAssignments = await app.inject("/api/folders?sessions=false");
     expect(noAssignments.json().sessions).toEqual({});
-    expect(listSessionAssignments).toHaveBeenLastCalledWith(false);
+    expect(listSessionAssignments).toHaveBeenLastCalledWith(false, "");
     const payload = { expectedVersion: 3, idempotencyKey: "status", status: "completed" };
     expect((await app.inject({ method: "POST", url: "/api/folders/f/checklist/items/wrong/status", payload })).statusCode).toBe(404);
     const loggedOut = setup({ user: "" });
@@ -160,7 +160,7 @@ describe("unified folder HTTP and host contracts", () => {
     const { app, listSessionAssignments } = setup();
     const response = await app.inject("/api/folders");
     expect(response.json().sessions).toEqual({ a: { folderId: "f", displayName: null }, b: { folderId: "other", displayName: null } });
-    expect(listSessionAssignments).toHaveBeenCalledWith(true);
+    expect(listSessionAssignments).toHaveBeenCalledWith(true, undefined);
   });
   it("returns version conflicts and rejects old fields at the boundary", async () => {
     const { app, mutate } = setup();

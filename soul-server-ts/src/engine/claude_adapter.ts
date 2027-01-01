@@ -173,6 +173,7 @@ export interface ClaudeRunOptions {
   systemPromptBlocks?: string[];
   /** Python `agent profile.allowed_tools` → Claude SDK `ClaudeAgentOptions.allowedTools`. */
   explicitTools?: string[];
+  summaryRun?: boolean;
   sandboxAllowedTools?: string[];
   allowedTools?: string[];
   /** Python `agent profile.disallowed_tools` → Claude SDK `disallowedTools`. */
@@ -1266,9 +1267,10 @@ export class ClaudeEngineAdapter
       ...(params.claudeAutoMemoryEnabled !== undefined
         ? { autoMemoryEnabled: params.claudeAutoMemoryEnabled }
         : {}),
-      ...(params.explicitTools ? {
+      ...(params.summaryRun ? { summaryRun: true } : {}),
+      ...(params.explicitTools || params.summaryRun ? {
         resolvedMcpServers: (this.resolvedMcpServers ?? []).filter(server => isSoulstreamInternalMcpServer(server) ||
-          (this.isolation?.spec.systemFilesOnly === true && server.type !== "stdio" && server.allow_in_sandbox === true)),
+          (!params.summaryRun && this.isolation?.spec.systemFilesOnly === true && server.type !== "stdio" && server.allow_in_sandbox === true)),
       } : {}),
       env,
       ...(params.scheduleToolUseEnabled && params.agentSessionId && channel && signal

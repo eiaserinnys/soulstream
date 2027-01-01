@@ -65,6 +65,7 @@ export class PlannerRepository implements PlannerReadProvider {
     const sql = await this.resolver.resolveSql();
     const review =
       await sql`SELECT session_id FROM sessions WHERE review_state = 'needs_review' AND (${reader.sessions}::text[] IS NULL OR COALESCE(folder_id,'')=ANY(${reader.sessions}::text[]))
+      AND (${reader.summaryViewer ?? null}::text IS NULL OR NOT summary_run OR agent_owner_user_id::text = ${reader.summaryViewer ?? null})
       ORDER BY updated_at DESC, session_id DESC LIMIT 50`;
     const cards = await projectCardActivity(
       sql,
@@ -98,6 +99,7 @@ export class PlannerRepository implements PlannerReadProvider {
       AND (b.block_type <> 'session_ref' OR ${reader.sessions}::text[] IS NULL OR EXISTS (
         SELECT 1 FROM sessions s WHERE s.session_id=b.properties->>'sessionId'
           AND COALESCE(s.folder_id,'')=ANY(${reader.sessions}::text[])
+          AND (${reader.summaryViewer ?? null}::text IS NULL OR NOT s.summary_run OR s.agent_owner_user_id::text = ${reader.summaryViewer ?? null})
       )) ORDER BY b.position_key, b.id`;
     const cards = await projectCardActivity(
       sql,
@@ -149,7 +151,8 @@ export class PlannerRepository implements PlannerReadProvider {
       FROM sessions s WHERE (${reader.sessions}::text[] IS NULL OR COALESCE(s.folder_id,'')=ANY(${reader.sessions}::text[])) AND (s.folder_id = ${folderId} OR EXISTS (
         SELECT 1 FROM folders f JOIN blocks b ON b.page_id = f.project_page_id
         WHERE f.id = ${folderId} AND b.page_id=${refs} AND b.block_type = 'session_ref' AND b.properties->>'sessionId' = s.session_id
-      )) AND (${c?.first ?? null}::text IS NULL OR (s.updated_at, s.session_id) < (${c?.first ?? null}::timestamptz, ${c?.second ?? ""}))
+
+      )) AND (${reader.summaryViewer ?? null}::text IS NULL OR NOT s.summary_run OR s.agent_owner_user_id::text = ${reader.summaryViewer ?? null}) AND (${c?.first ?? null}::text IS NULL OR (s.updated_at, s.session_id) < (${c?.first ?? null}::timestamptz, ${c?.second ?? ""}))
       ORDER BY s.updated_at DESC, s.session_id DESC LIMIT ${input.limit + 1}`;
     return sliceRows(
       rows,

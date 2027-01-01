@@ -266,8 +266,8 @@ describe("live DB SSE replay snapshots", () => {
       .filter((call) => call.text.includes("session_"))
       .map((call) => (call.values[0] as { jsonValue: unknown }).jsonValue);
     expect(filterValues).toEqual([
-      { folder_id: "root", feed_only: true },
-      { folder_id: "root", feed_only: true },
+      { folder_id: "root", feed_only: true, summary_viewer: null },
+      { folder_id: "root", feed_only: true, summary_viewer: null },
     ]);
   });
 

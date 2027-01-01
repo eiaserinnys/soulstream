@@ -3,6 +3,7 @@ import type { SteeringInvoker } from "./agent_effective_permission.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
 
 export const askPrefix = "ask:";
+export const summaryLaunchPrefix = "summary:";
 
 export async function reserveAskRun(sql: SqlClient, id: string, recipient: string, asker?: string) {
   // The launch grants only the recipient's additional restrictions. The separate

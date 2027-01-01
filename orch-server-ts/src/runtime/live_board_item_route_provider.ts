@@ -10,13 +10,13 @@ export function createLiveBoardItemRouteProvider(
   const boardItems = new FolderContentRepository(sqlResolver);
   return {
     listFolders: folderProvider.listFolders,
-    async listBoardItems(query) {
-      if ("folderId" in query) return (await boardItems.getBoardItemsByFolder(query.folderId)).map(item => ({ ...item }));
-      const item = await boardItems.getPrimarySessionBoardItem(query.sessionId);
+    async listBoardItems(query, viewer) {
+      if ("folderId" in query) return (await boardItems.getBoardItemsByFolder(query.folderId, viewer)).map(item => ({ ...item }));
+      const item = await boardItems.getPrimarySessionBoardItem(query.sessionId, viewer);
       return item ? [{ ...item }] : [];
     },
-    async getBoardItemById(id) {
-      const item = await boardItems.getBoardItemById(id);
+    async getBoardItemById(id, viewer) {
+      const item = await boardItems.getBoardItemById(id, viewer);
       return item ? { ...item } : null;
     },
     async getPrimarySessionBoardItem(sessionId) {

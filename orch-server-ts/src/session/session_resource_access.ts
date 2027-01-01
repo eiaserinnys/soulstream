@@ -24,14 +24,26 @@ export type SessionAccessPolicyProvider = {
 
 export type SessionAccessRecord = {
   readonly creator?:string;
+  readonly summaryRun?: boolean;
+  readonly summaryOwnerId?: string | null;
   readonly sessionId: string;
   readonly folderId: string | null;
   readonly sessionType?: string | null;
 };
 
+export function summaryViewer(access: BoardAccess): string | undefined {
+  return access.restricted ? folderPolicy(access)?.userId ?? "" : undefined;
+}
+
+export function canReadSummarySession(access: BoardAccess, session: SessionAccessRecord): boolean {
+  return !session.summaryRun || !access.restricted ||
+    (session.summaryOwnerId != null && folderPolicy(access)?.userId === session.summaryOwnerId);
+}
+
 export type SessionResourceAccessRepository = {
   readonly pageUpdateTarget?: (id: string) => Promise<{ kind: "page" | "document" | "project"; folder: string | null } | null>;
   readonly boardTargetFolders?: (targets: {key:string; kind:string; id:string}[]) => Promise<Map<string,string | null>>;
+  readonly hiddenSummarySessionIds?: (sessionIds: string[], viewerId: string | null) => Promise<Set<string>>;
   readonly getSessionAccessRecord: (
     sessionId: string,
   ) => Promise<SessionAccessRecord | null>;
@@ -114,9 +126,17 @@ export function createSessionResourceAccessProvider(
           accessEmail: input.accessEmail,
         }),
       );
-      if (!access.restricted) return;
-
       const session = await options.repository.getSessionAccessRecord(input.sessionId);
+      if (session?.summaryRun) {
+        const request = input.request as FastifyRequest;
+        const readPosition = request.method === "PUT" && request.routeOptions?.url === "/api/sessions/:session_id/read-position";
+        const write = !readPosition && !["GET", "HEAD"].includes(request.method);
+        if (write || !canReadSummarySession(access, session)) {
+          throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Session access denied", 403);
+        }
+        return;
+      }
+      if (!access.restricted) return;
       if (session === null) {
         throw new SessionResourceAccessError(
           "SESSION_NOT_FOUND",

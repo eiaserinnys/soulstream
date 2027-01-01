@@ -156,7 +156,7 @@ export function createPersistentContextCandidateRepositories(options: {
             SELECT completed.session_id, completed.display_name, completed.last_assistant_text,
               completed.termination_event_id, completed.updated_at
             FROM sessions completed
-            WHERE completed.status = 'completed'
+            WHERE completed.status = 'completed' AND NOT completed.summary_run
               AND completed.session_id <> ${sessionId}
               AND COALESCE(completed.session_type, 'claude') <> 'llm'
               AND COALESCE(completed.folder_id,'') = ANY(${allowedFolderIds}::text[])

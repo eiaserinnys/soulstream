@@ -1,6 +1,6 @@
 import { guardRegistration } from "../../cards/detached_session.js";
 import { fixedName } from "../../session/main_pas.js";
-import { captureSteeringLaunchInvokers } from "../../session/steering_delivery_invoker.js";
+import { captureSteeringLaunchInvokers, summaryLaunchPrefix } from "../../session/steering_delivery_invoker.js";
 import {
   captureNodeStartupTargets, reconcileNodeStartup, mapReconciledSessionRow,
   type NodeStartupTarget, type ReconciledSessionRow,
@@ -156,8 +156,12 @@ export class SessionMutationRepository {
       const reviewPolicy = hasCentralCallerInfo
         ? await readSessionReviewPolicy(sql, { lock: "share" })
         : undefined;
-      const review = reviewPolicy
-        ? evaluateInitialSessionReview(sanitizedInput.callerInfo, reviewPolicy)
+      const [summaryLaunch] = await sql<{ owner_id: string }[]>`
+        SELECT user_ids[1] AS owner_id FROM steering_launch_invokers
+        WHERE launch_kind = 'session' AND launch_id = ${summaryLaunchPrefix + sanitizedInput.sessionId}
+      `;
+      const review = summaryLaunch ? { reviewRequired: false, reviewState: "not_required" as const }
+        : reviewPolicy ? evaluateInitialSessionReview(sanitizedInput.callerInfo, reviewPolicy)
         : {
             reviewRequired: sanitizedInput.reviewRequired ?? false,
             reviewState: sanitizedInput.reviewState ?? "not_required",
@@ -177,6 +181,11 @@ export class SessionMutationRepository {
           ${sanitizedInput.reasoningEffort ?? null},
             ${sanitizedInput.callerInfo?.email ?? null}::text
         )
+      `;
+      if (summaryLaunch) await sql`
+        UPDATE sessions SET summary_run = true, agent_owner_user_id = ${summaryLaunch.owner_id},
+          notify_completion = false
+        WHERE session_id = ${sanitizedInput.sessionId}
       `;
       if (sanitizedInput.callerSessionId) {
         await captureSteeringLaunchInvokers(sql, "session", sanitizedInput.sessionId, sanitizedInput.callerSessionId);

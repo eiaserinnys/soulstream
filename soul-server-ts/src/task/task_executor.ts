@@ -1084,8 +1084,9 @@ export class TaskExecutor {
       }
     }
     if (decision || requiresIsolation) {
+      task.summaryRun = decision?.summaryRun;
       const tools = explicitTools(
-        requiresIsolation
+        requiresIsolation && !decision?.summaryRun
           ? { nonAdminOwner: true, profileAllowListed: false, requiredTier: "restricted" }
           : decision!,
         backend, agent, task,
@@ -2312,6 +2313,9 @@ export class TaskExecutor {
           throw new SessionIsolationUnavailableError("The session now requires the Claude sandbox runner");
         }
         const next = explicitTools(decision, runner.engine.backendId, agent, task);
+        if (Boolean(decision.summaryRun) !== Boolean(task.summaryRun)) {
+          throw new Error(hostMessages(task.replyLanguage).hostChanged);
+        }
         if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
           if (!firstTurn && (scopedSteering || previousSteeringTurn?.restricted)) {
             task.interventionQueue = [...currentTurnInterventions, ...task.interventionQueue];

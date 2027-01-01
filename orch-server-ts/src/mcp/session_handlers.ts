@@ -113,4 +113,12 @@ const sessionSearchHandlers = {
 function sdkError(error: unknown) {
   return { content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }], isError: true };
 }
-export const sessionHandlers = { ask_team:askTeam, offer_knowledge:offerKnowledge, draft_answer:draftAnswer, suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };
+const invokeSummaryAgent: McpToolHandler = async (options, args, context) => {
+  if (!options.invokeSummary || !context.callerSessionId || context.systemCaller || context.principal !== "internal") {
+    return errorResult("Summary agent unavailable");
+  }
+  const result = await options.invokeSummary(String(args.agent_id), String(args.request), { sessionId: context.callerSessionId }, "mcp");
+  return result.status === 200 ? jsonResult(result.result) : errorResult(result.error);
+};
+
+export const sessionHandlers = { invoke_summary_agent: invokeSummaryAgent, ask_team:askTeam, offer_knowledge:offerKnowledge, draft_answer:draftAnswer, suggest_knowledge:suggestKnowledge, librarian, ask_assistant: askAssistant, ask_person: askPerson, ...sessionQueryHandlers, ...sessionNameHandlers, ...sessionSearchHandlers };
