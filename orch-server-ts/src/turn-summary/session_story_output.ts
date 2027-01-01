@@ -1,8 +1,32 @@
 import type { SessionStoryTurnSummary } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { TurnSummaryConfig, TurnSummaryLogger } from "./turn_summary_config.js";
+import type { StoryEdit } from "./session_story_edits.js";
 
 const MARKER_PATTERN = /\[T(\d+)(?:-T(\d+))?\]/g;
+
+export const STORY_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["edits", "append", "highlight"],
+  properties: {
+    edits: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["evidence", "find", "replace"],
+        properties: {
+          evidence: { type: "string" },
+          find: { type: "string" },
+          replace: { type: "string" },
+        },
+      },
+    },
+    append: { type: "string" },
+    highlight: { type: "string" },
+  },
+} as const;
 
 export function markerOrderStats(narrative: string): {
   readonly markerCount: number;
@@ -21,7 +45,6 @@ export function markerOrderStats(narrative: string): {
 
 export function buildSessionStoryPrompt(
   instruction: string,
-  narrativeMaxChars: number,
   existingNarrative: string | null,
   summaries: readonly SessionStoryTurnSummary[],
 ): string {
@@ -29,9 +52,11 @@ export function buildSessionStoryPrompt(
   const turns = summaries
     .map((summary) => `[T${summary.turnNumber}] ${summary.content}`)
     .join("\n");
+  const pieceLimit = Math.min(summaries.length + 2, 20);
   return [
     instruction,
-    `narrative는 공백 포함 ${narrativeMaxChars}자 이내로 쓴다. 넘칠 것 같으면 오래된 턴을 더 줄여 쓴다.`,
+    `append는 구절 ${pieceLimit}개 안팎까지 쓴다. 사용자의 결정, 정책, 금지는 이 수에 넣지 않는다. 넘칠 것 같으면 이미 끝난 일의 경과부터 뺀다. 글자 수는 코드가 재므로 세지 않는다.`,
+    "다 쓴 뒤, 새 턴 요약에서 달라졌는데 옛 상태로 남은 구절이 없는지, evidence에 나오지 않은 일을 함께 지우지 않았는지, 덧붙인 글에서 조건이나 주어가 빠지지 않았는지 한 번 확인한다.",
     "",
     "[기존 줄거리]",
     narrative,
@@ -41,27 +66,56 @@ export function buildSessionStoryPrompt(
   ].join("\n");
 }
 
-export type SessionStoryOutput = {
-  readonly narrative: string;
+export type SessionStoryWriteOutput = {
+  readonly edits: readonly StoryEdit[];
+  readonly append: string;
   readonly highlight: string;
 };
 
-export function parseSessionStoryOutput(content: string): SessionStoryOutput {
+export function parseSessionStoryOutput(content: string): SessionStoryWriteOutput {
   const value = JSON.parse(content) as unknown;
   if (!isRecord(value)) throw new Error("story output must be an object");
-  const narrative = stringValue(value.narrative);
-  const highlight = stringValue(value.highlight);
-  if (narrative === null || highlight === null) {
-    throw new Error("story output requires narrative and highlight strings");
+  if (!Array.isArray(value.edits)) {
+    throw new Error("story output requires an edits array");
   }
-  if (markerOrderStats(narrative).markerCount === 0) {
+  const edits = value.edits.map((item): StoryEdit => {
+    if (!isRecord(item)) throw new Error("story edit must be an object");
+    return {
+      evidence: stringField(item.evidence, "evidence"),
+      find: stringField(item.find, "find"),
+      replace: stringField(item.replace, "replace"),
+    };
+  });
+  return {
+    edits,
+    append: stringField(value.append, "append").trim(),
+    highlight: stringField(value.highlight, "highlight").trim(),
+  };
+}
+
+export function assertStoryWriteShape(
+  joined: string,
+  append: string,
+  highlight: string,
+): void {
+  if (append.length > 0 && markerOrderStats(append).markerCount === 0) {
+    throw new Error("story append contains no parseable turn marker");
+  }
+  if (markerOrderStats(joined).markerCount === 0) {
     throw new Error("story narrative contains no parseable turn marker");
+  }
+  if (highlight.length === 0) {
+    throw new Error("story highlight is empty");
   }
   if (markerOrderStats(highlight).markerCount > 0) {
     throw new Error("story highlight must not contain turn markers");
   }
-  return { narrative, highlight };
 }
+
+export type SessionStoryOutput = {
+  readonly narrative: string;
+  readonly highlight: string;
+};
 
 export function observeOutputShape(
   output: SessionStoryOutput,
@@ -88,15 +142,16 @@ export function observeOutputShape(
   }
 }
 
+function stringField(value: unknown, name: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`story output requires a ${name} string`);
+  }
+  return value;
+}
+
 function countSentences(value: string): number {
   return value
     .split(/(?<=[.!?。！？])\s*/)
     .filter((sentence) => sentence.trim().length > 0)
     .length;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : null;
 }

@@ -462,7 +462,7 @@ describe("TurnSummaryConfigService", () => {
       storyCompletionGraceMs: 1_800_000,
       storyCompletionMinSummaries: 5,
       storyCompletionSweepIntervalMs: 60_000,
-      storyNarrativeMaxChars: 1_500,
+      storyNarrativeMaxChars: 2_000,
       storyTimeoutMs: 90_000,
       fallbackTimeoutMs: 90_000,
       storyFoldFailureCooldownMs: 900_000,
@@ -483,13 +483,13 @@ describe("TurnSummaryConfigService", () => {
       "PR 번호·P0/P1·내부 계약",
     ]) expect(instruction).toContain(phrase);
     for (const phrase of [
+      "기존 줄거리에 새 턴 요약을 이어라",
       "[T12]",
       "[T12-T15]",
-      "모델 선정·정책·보안 관련 결정은 연령과 무관하게 보존",
-      "결정이 번복된 경우 번복 이력을 시간 순서대로 남긴다",
-      "narrative와 highlight의 서두에는 무엇이 달라졌는지 결과와 현재 상태를 먼저",
-      "절차와 경과는 그 뒤에",
-      "PR 번호·P0/P1·내부 계약",
+      "모델 선정·정책·보안 관련 결정과 사용자의 결정은 오래됐다는 까닭으로 지우지 않는다",
+      "결정이 번복되면 옛 결정이 아직 유효한 것처럼 남지 않게 edits로 고치고",
+      "highlight는 고친 뒤의 상태를 기준으로",
+      "PR 번호·P0/P1·내부 계약 등 세션 재개에 필요한 기술 정보는 입력에 있으면 append와 highlight에 보존하라",
     ]) expect(storyInstruction).toContain(phrase);
   });
 
