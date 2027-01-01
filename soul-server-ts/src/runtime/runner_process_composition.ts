@@ -13,6 +13,11 @@ import {
   createRunnerProcessRuntimeFactory,
   type RunnerProcessRuntimeFactoryOptions,
 } from "../runner/runner_process_runtime_factory.js";
+import { prepareWorkloadCgroup } from "../runner/workload_cgroup.js";
+import {
+  defaultRunnerProcessSpawnDependencies,
+  RunnerProcessSpawner,
+} from "../runner/runner_process_spawn.js";
 import { RunnerRecoveryCoordinator } from "../runner/runner_recovery_coordinator.js";
 import type { RunnerCentralSessionRow } from "../runner/runner_central_check.js";
 import type { RunnerSettlementPendingProbe } from "../runner/runner_registration_control.js";
@@ -54,7 +59,9 @@ export type RunnerReconciliationReporter = {
 
 export async function composeRunnerProcessRuntime(
   enabled: boolean,
-  options: Omit<RunnerProcessRuntimeFactoryOptions, "releasePool">,
+  options: Omit<RunnerProcessRuntimeFactoryOptions, "releasePool"> & {
+    env: RunnerProcessRuntimeFactoryOptions["env"] & Pick<Env, "SESSION_WORKLOAD_MEMORY_MAX">;
+  },
 ): Promise<RunnerProcessComposition | undefined> {
   if (!enabled) return undefined;
   const artifactDirectory = required(
@@ -75,11 +82,23 @@ export async function composeRunnerProcessRuntime(
       ? releasePool.describe(options.releaseManifest.runner_release_id)
       : await releasePool.resolveCurrentRelease();
     await releasePool.ensureRelease(release);
+    const workloadCgroup = await prepareWorkloadCgroup({
+      memoryMax: options.env.SESSION_WORKLOAD_MEMORY_MAX,
+      logger: options.logger,
+    });
     return {
       runtimeFactory: createRunnerProcessRuntimeFactory({
         ...options,
         releasePool,
         recoveryStorage,
+        ...(workloadCgroup
+          ? {
+              spawner: new RunnerProcessSpawner({
+                ...defaultRunnerProcessSpawnDependencies(),
+                placeWorkload: (pid) => workloadCgroup.placePid(pid),
+              }, options.logger),
+            }
+          : {}),
       }),
       releaseGarbageCollector: new RunnerReleaseGarbageCollector(
         releasePool,
