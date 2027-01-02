@@ -252,6 +252,7 @@ export function AttachmentViewer({
       mediaFailureKey !== previewKey || !mediaSource || mediaSource.startsWith("blob:") || emptyMedia
     ) return;
     const controller = new AbortController();
+    if (playback) playbackCache.delete(playback);
     const diagnosticSource = playback ? contentUrl(playback) : mediaSource;
     void fetch(diagnosticSource, { method: "HEAD", credentials: "same-origin", signal: controller.signal })
       .then(async response => {
@@ -500,6 +501,7 @@ export function AttachmentViewer({
                   setMediaFailureKey(null);
                   setMediaErrorMessageKey(null);
                   setMediaRetryKey(null);
+                  setResolved(null);
                   setMediaAttempt(value => value + 1);
                 }}>{t("ui.common.retry")}</Button>}
               </div>

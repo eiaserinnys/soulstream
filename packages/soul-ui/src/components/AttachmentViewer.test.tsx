@@ -508,7 +508,9 @@ describe("AttachmentViewer", () => {
   });
 
   it("retries failed remote media and clears the failure on loaded data", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })).mockResolvedValueOnce(signed()));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(signed())
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ url: direct + "?renewed", expires_at: new Date(Date.now() + 3600000).toISOString() })));
     await act(async () => root.render(<ViewerHarness items={[remoteMedia("clip.mp4", "video/mp4")]} />));
     const firstPlayer = document.body.querySelector("video")!;
     await act(async () => firstPlayer.dispatchEvent(new Event("error")));
@@ -521,6 +523,7 @@ describe("AttachmentViewer", () => {
     await act(async () => retry.click());
     const nextPlayer = document.body.querySelector("video")!;
     expect(nextPlayer).not.toBe(firstPlayer);
+    expect(nextPlayer.src).toBe(direct + "?renewed");
     expect(document.body.querySelector(".chat-attachment-state")).toBeNull();
     await act(async () => nextPlayer.dispatchEvent(new Event("loadeddata")));
     expect(document.body.querySelector(".chat-attachment-state")).toBeNull();

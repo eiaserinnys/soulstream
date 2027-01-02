@@ -129,9 +129,11 @@ type AttachmentContentInput = {
   readonly variant?: "poster";
 };
 
+type AttachmentSignedRead = (actor: AttachmentReadActor, id: string, context: AttachmentReadContext) => Promise<{ url: string; expires_at: string } | null>;
+
 export type AttachmentReadService = {
-  readonly download: AttachmentReadService["playback"];
-  readonly playback: (actor: AttachmentReadActor, id: string, context: AttachmentReadContext) => Promise<{ url: string; expires_at: string } | null>;
+  readonly download: AttachmentSignedRead;
+  readonly playback: AttachmentSignedRead;
   readonly metadata: (
     actor: AttachmentReadActor,
     id: string,
@@ -197,7 +199,7 @@ export function createAttachmentReadService(
   };
 
   const downloadByAttachment = new Map<string, { readonly url: string; readonly expiresAtMs: number }>();
-  const signedRead = (download: boolean): AttachmentReadService["playback"] => async (actor, id, context) => {
+  const signedRead = (download: boolean): AttachmentSignedRead => async (actor, id, context) => {
     const cache = download ? downloadByAttachment : playbackByAttachment;
     const asset = await getReadableAttachment(options.repository, id);
     await authorize(options, actor, asset, context);
