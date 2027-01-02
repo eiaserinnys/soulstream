@@ -79,3 +79,21 @@ test('다운로드 오류에서 HTTP 상태를 읽는다', () => {
   expect(attachmentDownloadStatus({ status: 401 })).toBe(401);
   expect(attachmentDownloadStatus(new Error('network down'))).toBeUndefined();
 });
+
+test('상한보다 큰 보존 대상은 남기고 다른 캐시만 지운다', async () => {
+  writeAttachmentCacheText('old', 'text', 'a');
+  writeAttachmentCacheText('new', 'text', 'large');
+  pruneAttachmentCache(2, attachmentCacheFile('new', 'text').uri);
+  await expect(readAttachmentCacheText('old', 'text')).resolves.toBeNull();
+  await expect(readAttachmentCacheText('new', 'text')).resolves.toBe('large');
+});
+
+test('128MiB를 넘는 다운로드도 반환한 파일을 읽을 수 있다', async () => {
+  writeAttachmentCacheText('old', 'text', 'a');
+  jest.spyOn(File.prototype, 'size', 'get').mockImplementation(function (this: File) {
+    return this.uri.endsWith('.mp4') ? ATTACHMENT_CACHE_MAX_BYTES + 1 : 1;
+  });
+  const uri = await attachmentCacheDownload({ uri: SERVER + '/movie', extension: 'mp4' });
+  expect(new File(uri).exists).toBe(true);
+  await expect(readAttachmentCacheText('old', 'text')).resolves.toBeNull();
+});

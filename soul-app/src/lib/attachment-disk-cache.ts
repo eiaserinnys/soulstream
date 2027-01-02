@@ -73,7 +73,7 @@ function cachedAttachmentFile(cacheKey: string, extension: string): File | null 
   }
 }
 
-export function pruneAttachmentCache(maxBytes = ATTACHMENT_CACHE_MAX_BYTES): void {
+export function pruneAttachmentCache(maxBytes = ATTACHMENT_CACHE_MAX_BYTES, preserveUri?: string): void {
   try {
     const directory = new Directory(Paths.cache, ATTACHMENT_CACHE_DIRECTORY);
     if (!directory.exists || typeof (directory as { list?: unknown }).list !== 'function') return;
@@ -108,6 +108,7 @@ export function pruneAttachmentCache(maxBytes = ATTACHMENT_CACHE_MAX_BYTES): voi
     for (const file of ordered) {
       if (total <= maxBytes) break;
       const uri = (file as { uri?: string }).uri;
+      if (uri === preserveUri) continue;
       try {
         file.delete();
         total -= sizes.get(file) ?? 0;
@@ -153,7 +154,7 @@ export async function attachmentCacheDownload({
       ? downloaded
       : (downloaded as { uri?: string } | null)?.uri ?? file.uri;
     touch(file);
-    pruneAttachmentCache();
+    pruneAttachmentCache(ATTACHMENT_CACHE_MAX_BYTES, downloadedUri);
     return downloadedUri;
   } catch (error) {
     try {
