@@ -29,3 +29,31 @@ jobs:
         run: mkdir -p soul-desktop/dist
       - name: Test
         run: cargo test --manifest-path soul-desktop/src-tauri/Cargo.toml --locked
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: soul-desktop/src-tauri
+      - run: pnpm install --filter soul-desktop... --frozen-lockfile
+      - name: Build Soulstream Verify
+        working-directory: soul-desktop
+        run: |
+          '{"identifier":"me.eiaserinnys.soulstream.verify","productName":"Soulstream Verify","version":"99.0.0"}' | Set-Content verify.json
+          pnpm exec tauri build --no-bundle --config verify.json -- --locked
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: soulstream-verify-windows
+          path: soul-desktop/src-tauri/target/release/soul-desktop.exe
+          if-no-files-found: error
+          retention-days: 1

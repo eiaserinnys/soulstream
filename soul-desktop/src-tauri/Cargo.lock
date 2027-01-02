@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "soul-desktop"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "base64 0.22.1",
  "open",
@@ -3122,6 +3122,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "windows",
 ]
 
 [[package]]
