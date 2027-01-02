@@ -104,6 +104,7 @@ describe("SessionStoryFoldService story condense", () => {
 
     expect(generator.generate).toHaveBeenCalledTimes(2);
     const condensePrompt = generator.generate.mock.calls[1]?.[0] as string;
+    expect(condensePrompt).toContain("마커로 보아 가장 새로운 20턴 안의 조각은 완료 기록이라도 drop의 뒤쪽에 둔다. 그 안에서는 단순 경과와 카드 상태 변화보다 장애, 약속과 예정 확인, 작업별 결정과 지시를 더 뒤쪽에 두고, 답을 기다리는 질문은 drop의 맨 뒤에 둔다.");
     expect(condensePrompt).toContain(
       `[조각]\n1. [T1]\n2. ${"가".repeat(400)} [T2]\n3. ${"나".repeat(400)} [T3]\n4. ${"다".repeat(100)}`,
     );
@@ -166,6 +167,20 @@ describe("SessionStoryFoldService story condense", () => {
       narrative: "새 일이 끝났다 [T4].",
       highlight: "완료.",
     }));
+  });
+
+  it("drops stale keep overflow before recent drop while protecting 1500 characters", () => {
+    const kept = "가".repeat(1494) + " [T1] ";
+    const recent = "최근 [T30]";
+    const story = kept + "경과 [T2] " + recent;
+    expect(applyKeepDrop(story, splitStory(story), [1, 2], [3], 1700 + recent.length, "")).toBe(kept + recent);
+  });
+
+  it("shares the range maximum across split pieces at the recent window boundary", () => {
+    const block = "앞".repeat(300) + "; 뒤 [T15-T25] ";
+    const story = block + "경계 [T24] 최신 [T44]";
+    const expected = block + "최신 [T44]";
+    expect(applyKeepDrop(story, splitStory(story), [], [1, 2, 3], expected.length + 200, "")).toBe(expected);
   });
 
   it("drops pieces in drop order until reaching the target length and keeps a keep piece even when it is also listed in drop", () => {
