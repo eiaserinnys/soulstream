@@ -114,12 +114,18 @@ describe("node resource presets", () => {
 });
 
 describe("low-load candidate notifications", () => {
-  async function notifiedNode() {
+  async function sampledNode(previous?: string) {
     let now = 0;
     const definition = presetDefinition(parsePreset("node-resource-low-load@1"));
-    const sql = Object.assign(async () => [{ rule_id: "rule-a", definition }], {
-      json: JSON.stringify,
-    }) as unknown as Sql;
+    const payloads: unknown[] = [];
+    const sql = Object.assign(async (query: TemplateStringsArray, ...values: unknown[]) => {
+      if (query[0]?.includes("INSERT INTO automation_events")) {
+        payloads.push(JSON.parse(String(values.at(-1))));
+        return [{ event_id: payloads.length }];
+      }
+      if (query.join("").includes("FROM automation_events")) return previous ? [{ sig: previous }] : [];
+      return [{ rule_id: "rule-a", definition }];
+    }, { json: JSON.stringify }) as unknown as Sql;
     const wake = vi.fn();
     let cards = [1];
     const evaluator = new NodeResourceAutomationEvaluator({
@@ -148,10 +154,30 @@ describe("low-load candidate notifications", () => {
       for (let i = 0; i < 30; i++) await sample();
     }
     for (let i = 0; i <= 5; i++) await sample();
-    expect(wake).toHaveBeenCalledTimes(1);
-    wake.mockClear();
-    return { sample, cooldown, wake, setCards: (next: number[]) => { cards = next; } };
+    return { sample, cooldown, wake, payloads, setCards: (next: number[]) => { cards = next; } };
   }
+
+  async function notifiedNode() {
+    const node = await sampledNode();
+    expect(node.wake).toHaveBeenCalledTimes(1);
+    node.wake.mockClear();
+    return node;
+  }
+
+  it("suppresses unchanged candidates after restart", async () => {
+    const node = await sampledNode("0:1:card-1:queued");
+    expect(node.payloads).toHaveLength(0);
+  });
+
+  it("emits changed candidates after restart", async () => {
+    const node = await sampledNode("0:1:card-2:queued");
+    expect(node.wake).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores the candidate signature in the event payload", async () => {
+    const node = await sampledNode();
+    expect(node.payloads[0]).toMatchObject({ resumableSignature: "0:1:card-1:queued" });
+  });
 
   it("only sends changed candidates after a busy sample", async () => {
     const node = await notifiedNode();
