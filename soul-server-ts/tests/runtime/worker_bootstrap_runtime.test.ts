@@ -217,6 +217,11 @@ describe("WorkerRuntimeConfigSource waiting without a cache", () => {
 });
 
 describe("bootstrap-only effective worker env", () => {
+  it("preserves shared browsers when a runner installs Playwright", () => {
+    const child = buildRunnerChildProcessEnv({}, { LOG_LEVEL: "info" });
+    expect(child.PLAYWRIGHT_SKIP_BROWSER_GC).toBe("1");
+  });
+
   it("keeps effective settings, child env, tool env and reflection when only bootstrap keys remain", async () => {
     await withoutProcessEnvKeys([
       AGENT_COMMON_FILES_DIR_ENV,

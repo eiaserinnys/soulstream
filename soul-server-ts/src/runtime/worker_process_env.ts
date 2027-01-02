@@ -27,7 +27,11 @@ export function buildRunnerChildProcessEnv(
   base: NodeJS.ProcessEnv,
   env: RunnerChildEnvSource,
 ): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = { ...base, LOG_LEVEL: env.LOG_LEVEL };
+  const out: NodeJS.ProcessEnv = {
+    ...base,
+    LOG_LEVEL: env.LOG_LEVEL,
+    PLAYWRIGHT_SKIP_BROWSER_GC: "1",
+  };
   setOrDelete(out, "CODEX_API_KEY", env.CODEX_API_KEY);
   return out;
 }
