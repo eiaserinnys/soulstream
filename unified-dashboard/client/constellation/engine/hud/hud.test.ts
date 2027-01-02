@@ -401,3 +401,27 @@ it("조준선은 즉시 붙이고 처음 보이는 위성의 이름표와 선만
   await Promise.resolve();
   expect(labels()).toHaveLength(0);
 });
+
+it("remeasures labels only after resize", () => {
+  const hud = styledHud();
+  hud.setModels([makeSystem(system("test"))], ["run"]);
+  hud.width = 1440;
+  hud.height = 900;
+  hud.points = [[610, 415, 1], [100, 100, 1]];
+  const label = hud.springs[0]!.b;
+  const rect = vi.spyOn(label, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 24));
+  const width = vi.spyOn(label, "offsetWidth", "get");
+  const height = vi.spyOn(label, "offsetHeight", "get");
+  hud.annotate([]);
+  expect(rect).toHaveBeenCalled();
+  rect.mockClear();
+  width.mockClear();
+  height.mockClear();
+  hud.annotate([]);
+  expect(rect).not.toHaveBeenCalled();
+  expect(width).not.toHaveBeenCalled();
+  expect(height).not.toHaveBeenCalled();
+  hud.width++;
+  hud.annotate([]);
+  expect(rect).toHaveBeenCalled();
+});

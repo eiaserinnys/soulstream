@@ -346,3 +346,13 @@ it("R8 opens the existing loading surface before metadata resolves",async()=>{
  await act(async()=>{resolve(metadataResponse("pending","완료.txt"));await new Promise(done=>setTimeout(done,0));});
  expect(title()).toBe("완료.txt");
 });
+
+it("shows the selected original while a sibling is pending",async()=>{
+ const fetchMock=vi.fn(async(input:RequestInfo|URL)=>String(input).includes("slow")?new Promise<Response>(()=>{}):metadataResponse("fast","선택.txt"));
+ vi.stubGlobal("fetch",fetchMock);
+ await draw(()=>root.render(<CardTimeline card={{...card,request:"[앞](/api/attachments/slow/content) [뒤](/api/attachments/fast/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await act(async()=>container.querySelectorAll<HTMLAnchorElement>("a")[1]!.click());
+ expect(fetchMock).toHaveBeenCalledTimes(2);
+ expect(title()).toBe("선택.txt");
+ expect(document.querySelector(".chat-image-viewer-popup")?.textContent).toContain("원본");
+});

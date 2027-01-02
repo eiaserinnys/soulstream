@@ -4,6 +4,7 @@ import type { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { acquireUiRestPause } from "../hooks/useUiRest";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -63,6 +64,29 @@ function textErrorKey(error: unknown): AttachmentMessageKey {
     if (error.status !== null && error.status >= 500) return "ui.attachment.fetchFailed";
   }
   return "ui.attachment.previewFailed";
+}
+
+const playbackCache = new Map<string, { url: string; expiresAtMs: number }>();
+
+export function clearAttachmentPlaybackUrlCache() {
+  playbackCache.clear();
+}
+
+function contentUrl(playback: string) {
+  return playback.replace(/\/playback(?=\?|$)/, "/content");
+}
+
+async function resolvePlayback(playback: string, signal: AbortSignal) {
+  const cached = playbackCache.get(playback);
+  if (cached && cached.expiresAtMs - Date.now() >= 600_000) return cached.url;
+  const response = await fetch(playback, { headers: { Accept: "application/json" }, credentials: "same-origin", signal });
+  if (response.status === 501) return contentUrl(playback);
+  if (response.status !== 200) return response.status;
+  const body = await response.json();
+  if (typeof body?.url !== "string" || !URL.canParse(body.url) || new URL(body.url).protocol !== "https:") return 200;
+  const expiresAtMs = Date.parse(body.expires_at);
+  if (!signal.aborted && Number.isFinite(expiresAtMs)) playbackCache.set(playback, { url: body.url, expiresAtMs });
+  return body.url as string;
 }
 
 function mediaError(status: number): { messageKey: AttachmentMessageKey; retryable: boolean } {
@@ -168,12 +192,41 @@ export function AttachmentViewer({
   const imageSource = item?.previewUrl
     ?? (item?.source.kind === "markdown-image" ? item.source.src : undefined)
     ?? (localPreview?.key === previewKey ? localPreview.url : undefined);
-  const mediaSource = localFile
+  const originalSource = localFile
     ? (localPreview?.key === previewKey ? localPreview.url : undefined)
     : item ? attachmentMediaSourceUrl(item) ?? undefined : undefined;
   const emptyMedia = mediaFormat !== null && (
     item?.byteSize === 0 || localFile?.size === 0
   );
+  const open = Boolean(item && index !== null);
+  useEffect(() => {
+    if (open) return acquireUiRestPause();
+  }, [open]);
+
+  const playback = item?.source.kind === "asset" && !item.previewUrl && mediaFormat !== null && !emptyMedia
+    ? originalSource : undefined;
+  const [resolved, setResolved] = useState<{ playback: string; url: string } | null>(null);
+  const mediaSource = playback ? (resolved?.playback === playback ? resolved.url : undefined) : originalSource;
+  useEffect(() => {
+    setResolved(null);
+    if (!playback) return;
+    const controller = new AbortController();
+    void resolvePlayback(playback, controller.signal)
+      .catch(error => error instanceof TypeError ? 503 : 200)
+      .then(result => {
+        if (controller.signal.aborted) return;
+        if (typeof result === "string") {
+          setResolved({ playback, url: result });
+          return;
+        }
+        const failure = mediaError(result);
+        setMediaErrorMessageKey(failure.messageKey);
+        setMediaRetryKey(failure.retryable ? previewKey : null);
+        setMediaFailureKey(previewKey);
+      });
+    return () => controller.abort();
+  }, [playback, mediaAttempt, previewKey]);
+
   const imageViewer = useAttachmentViewerImage({
     popupRef,
     mediaRef: imageMediaRef,
@@ -199,8 +252,8 @@ export function AttachmentViewer({
       mediaFailureKey !== previewKey || !mediaSource || mediaSource.startsWith("blob:") || emptyMedia
     ) return;
     const controller = new AbortController();
-    const diagnosticSource = item?.source.kind === "asset" && !item.previewUrl
-      ? mediaSource.replace("/playback?", "/content?") : mediaSource;
+    if (playback) playbackCache.delete(playback);
+    const diagnosticSource = playback ? contentUrl(playback) : mediaSource;
     void fetch(diagnosticSource, { method: "HEAD", credentials: "same-origin", signal: controller.signal })
       .then(async response => {
         if (!controller.signal.aborted) {
@@ -217,7 +270,7 @@ export function AttachmentViewer({
         }
       });
     return () => controller.abort();
-  }, [mediaFailureKey, mediaSource, previewKey, emptyMedia, item]);
+  }, [mediaFailureKey, mediaSource, previewKey, emptyMedia, playback]);
 
   useEffect(() => {
     setMediaFailureKey(null);
@@ -245,7 +298,7 @@ export function AttachmentViewer({
     }
     : null;
   const hasFooter = Boolean(multiItem || canSave || saveMessage);
-  const showMedia = mediaFormat !== null && !emptyMedia && !mediaFailure && (mediaSource !== undefined || !!localFile);
+  const showMedia = mediaFormat !== null && !emptyMedia && !mediaFailure && (originalSource !== undefined || !!localFile);
   const frame = panelContent != null || !canPreview ? undefined
     : textFormat === "html" && text?.state === "ready" && text.result.text.length ? "html"
       : showMedia ? "media" : undefined;
@@ -448,10 +501,11 @@ export function AttachmentViewer({
                   setMediaFailureKey(null);
                   setMediaErrorMessageKey(null);
                   setMediaRetryKey(null);
+                  setResolved(null);
                   setMediaAttempt(value => value + 1);
                 }}>{t("ui.common.retry")}</Button>}
               </div>
-            ) : mediaSource === undefined && !localFile ? (
+            ) : playback && !mediaSource ? null : mediaSource === undefined && !localFile ? (
               <div className="chat-attachment-state chat-image-status" role="status" data-slot="dialog-error-message">{t("ui.attachment.previewFailed")}</div>
             ) : (
               <div className="chat-attachment-media-frame">
@@ -460,7 +514,7 @@ export function AttachmentViewer({
                     key={`${previewKey}:${mediaAttempt}`}
                     controls
                     playsInline
-                    preload="metadata"
+                    preload="auto"
                     src={mediaSource}
                     aria-label={item.name ?? t("ui.attachment.video")}
                     className="chat-attachment-video-player"

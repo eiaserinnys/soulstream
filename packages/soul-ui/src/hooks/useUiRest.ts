@@ -39,13 +39,33 @@ function setResting(value: boolean) {
   for (const listener of listeners) listener(value);
 }
 
+let pauseCount = 0;
+
+function isViewportCollapsed() {
+  return typeof window !== "undefined" && (window.innerWidth === 0 || window.innerHeight === 0);
+}
+
+function syncRest() {
+  const next = pauseCount > 0 || document.visibilityState === "hidden" || isViewportCollapsed();
+  if (next !== resting) setResting(next);
+}
+
+export function acquireUiRestPause() {
+  pauseCount++;
+  syncRest();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    pauseCount--;
+    syncRest();
+  };
+}
+
 export function startUiRest() {
   if (started) return;
   started = true;
-  function syncVisibility() {
-    const hidden = document.visibilityState === "hidden";
-    if (hidden !== resting) setResting(hidden);
-  }
-  document.addEventListener("visibilitychange", syncVisibility);
-  syncVisibility();
+  document.addEventListener("visibilitychange", syncRest);
+  window.addEventListener("resize", syncRest);
+  syncRest();
 }

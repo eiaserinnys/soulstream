@@ -121,7 +121,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   setImageAttachments([]);
   setAttachmentStates({});
  },[]);
- const openReference=useCallback(async(reference:CardAttachmentReference,references:readonly CardAttachmentReference[],trigger?:HTMLElement)=>{
+ const openReference=useCallback((reference:CardAttachmentReference,references:readonly CardAttachmentReference[],trigger?:HTMLElement)=>{
   attachmentRequest.current?.abort();
   const controller=new AbortController();
   attachmentRequest.current=controller;
@@ -132,18 +132,19 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   setImageAttachments(placeholders);
   setAttachmentStates(Object.fromEntries(references.map(item=>[item.key,{message:t("cards.previewLoading")}])));
   setImage({src:reference.url,alt:reference.label,attachment:placeholder});
-  try{
-   const results=await Promise.all(references.map(item=>loadCardAttachmentReference(item,controller.signal,t)));
-   if(controller.signal.aborted)return;
-   const items=results.map(result=>result.item);
-   const selected=items.find(item=>item.key===reference.key);
-   if(!selected)return;
-   setImageAttachments(items);
-   setAttachmentStates(Object.fromEntries(results.map(result=>[result.item.key,result.status])));
-   setImage({src:selected.previewUrl??selected.originalUrl??reference.url,alt:reference.label,attachment:selected});
-  }catch(error){
-   if(!controller.signal.aborted)throw error;
-  }
+  const load=async(entry:CardAttachmentReference)=>{
+   try{
+    const {item,status}=await loadCardAttachmentReference(entry,controller.signal,t);
+    if(controller.signal.aborted)return;
+    setImageAttachments(current=>current.map(previous=>previous.key===item.key?item:previous));
+    setAttachmentStates(current=>({...current,[item.key]:status}));
+    if(item.key===reference.key)setImage(current=>current?.attachment?.key===item.key
+     ?{src:item.previewUrl??item.originalUrl??reference.url,alt:reference.label,attachment:item}:current);
+   }catch(error){if(!controller.signal.aborted)throw error;}
+  };
+  const selected=load(reference);
+  for(const entry of references)if(entry.key!==reference.key)void load(entry);
+  return selected;
  },[t]);
  const retryReference=async(key:string)=>{
   const reference=openedReferences.current.find(item=>item.key===key);

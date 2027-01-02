@@ -70,3 +70,27 @@ it("이미 숨겨진 문서에서는 시작부터 쉰다", async () => {
   expect(listener).toHaveBeenLastCalledWith(true);
   expect(loop.playState).toBe("paused");
 });
+
+it("keeps nested pauses until the last release", async () => {
+  const { listener } = await start();
+  const { acquireUiRestPause } = await import("./useUiRest");
+  const first = acquireUiRestPause(), second = acquireUiRestPause();
+  first();
+  first();
+  expect(listener).toHaveBeenLastCalledWith(true);
+  second();
+  expect(listener).toHaveBeenLastCalledWith(false);
+});
+it("rests when minimized", async () => {
+  const { listener } = await start();
+  const width = window.innerWidth;
+  try {
+    vi.stubGlobal("innerWidth", 0);
+    window.dispatchEvent(new Event("resize"));
+    expect(listener).toHaveBeenLastCalledWith(true);
+  } finally {
+    vi.stubGlobal("innerWidth", width);
+    window.dispatchEvent(new Event("resize"));
+  }
+  expect(listener).toHaveBeenLastCalledWith(false);
+});
