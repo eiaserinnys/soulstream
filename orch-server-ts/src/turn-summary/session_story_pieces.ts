@@ -4,6 +4,7 @@ const SPLIT_OVER = 300;
 const OPENING_BRACKETS = "([「『（";
 const CLOSING_BRACKETS = ")]」』）";
 const PROTECT_CHARS = 1_500;
+const RECENT_WINDOW_TURNS = 20;
 const TARGET_BELOW_LIMIT_CHARS = 200;
 
 export type StoryPiece = {
@@ -196,11 +197,29 @@ export function applyKeepDrop(
     list.filter((no) => !newNos.has(no));
   const fresh = (list: readonly number[]): number[] =>
     list.filter((no) => newNos.has(no));
+  const groupMaxTurns = parts.groups.map(({ suffix }) => {
+    const turns = Array.from((suffix ?? "").matchAll(/T(\d+)/g), (match) => Number(match[1]));
+    return turns.length ? Math.max(...turns) : null;
+  });
+  const turns = groupMaxTurns.filter((turn): turn is number => turn !== null);
+  const storyMaxTurn = turns.length ? Math.max(...turns) : null;
+  const recentNos = new Set<number>();
+  for (const piece of parts.pieces) {
+    const groupMaxTurn = groupMaxTurns[piece.block] ?? null;
+    if (storyMaxTurn !== null && groupMaxTurn !== null && groupMaxTurn > storyMaxTurn - RECENT_WINDOW_TURNS) {
+      recentNos.add(piece.no);
+    }
+  }
+  const stale = (list: readonly number[]) => old(list).filter((no) => !recentNos.has(no));
+  const recent = (list: readonly number[]) => old(list).filter((no) => recentNos.has(no));
   const back = [...unprotected].reverse();
   const order = [
-    ...old(dropList),
-    ...old(missing),
-    ...old(back),
+    ...stale(dropList),
+    ...stale(missing),
+    ...stale(back),
+    ...recent(dropList),
+    ...recent(missing),
+    ...recent(back),
     ...fresh(dropList),
     ...fresh(missing),
     ...fresh(back),
