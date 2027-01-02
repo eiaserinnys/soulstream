@@ -411,6 +411,32 @@ def labels(page, ctx):
     return dialog_shot(page, ctx)
 
 
+def sweep(state):
+    def run(page, ctx):
+        tab = open_tab(page, ctx, "&runtimeSave=failure" if state == "error" else "")
+        aside_button(tab, "sample-node").click()
+        toggle = tab.get_by_role("switch", name="끝난 카드 폴더 자동 정리")
+        expect(toggle).to_be_checked()
+        if state == "en":
+            tab = open_tab(page, ctx, language="en", title='Runtime settings')
+            aside_button(tab, "sample-node").click()
+            toggle = tab.get_by_role("switch", name="Auto-clean finished card folders")
+        elif state != "on":
+            toggle.click()
+            expect(toggle).to_be_focused()
+            if state == "resize":
+                page.set_viewport_size({"width": 390, "height": 800})
+            if state in ("saved", "error"):
+                tab.get_by_role("button", name="저장", exact=True).click()
+                if state == "saved":
+                    expect(tab.get_by_role("status")).to_contain_text("저장했습니다.")
+                else:
+                    expect(tab.get_by_role("alert")).to_contain_text("런타임 설정 서비스를 사용할 수 없습니다")
+            expect(toggle).not_to_be_checked()
+        return dialog_shot(page, ctx, toggle)
+    return run
+
+
 def checked(fn):
     def run(page, ctx):
         result = fn(page, ctx)
@@ -441,6 +467,9 @@ def scenario(probe):
         {"rule": "small-target", "selector": f"{TAB} {FIELD_ROW} button[role='switch']", "why": "대상 밖 기존 SettingFieldWidget 스위치의 36×20px 누름 자리"},
     ]
     states = [
+        *((f"sweep-{state}", sweep(state), [1440, 390], ["light"]) for state in ("on", "off", "saved", "en")),
+        ("sweep-error", sweep("error"), [390], ["light"]),
+        ("sweep-resize", sweep("resize"), [1440], ["light"]),
         ("outcomes", outcomes, [390, 1440], ["light"]),
         ("overrides", overrides, [1440, 390], ["dark"]),
         ("labels", labels, [1440, 390], ["light"]),

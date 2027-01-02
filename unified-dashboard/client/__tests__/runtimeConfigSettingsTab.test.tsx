@@ -467,7 +467,7 @@ describe("runtime config settings tab", () => {
     expect(view.container.querySelector('[role="alert"]')).toBeNull();
     expect(buttonByText("저장", view.container).disabled).toBe(false);
     expect((fieldInput(view.container, "워크트리 생성 제한 시간(ms)") as HTMLInputElement).value).toBe("120000");
-
+    await click(view.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="끝난 카드 폴더 자동 정리"]')!);
     await click(view.container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="워크트리 MCP 사용"]')!);
     const save = buttonByText("저장", view.container);
     await click(save);
@@ -482,7 +482,7 @@ describe("runtime config settings tab", () => {
     expect(calls.filter(call => call.method === "PUT")).toHaveLength(1);
     const put = calls.find(call => call.method === "PUT")!;
     expect(put.path).toBe("/api/admin/settings/node-runtime-configs/sample-new");
-    expect(put.body).toEqual({ expectedVersion: 5, config: { worktreeMcpEnabled: true } });
+    expect(put.body).toEqual({ expectedVersion: 5, config: { worktreeMcpEnabled: true, unitFolderSweepEnabled: false } });
     expect(rowButton("sample-new", view.container)).toBeDefined();
     expect(calls.filter(call => call.method === "GET")).toHaveLength(2);
 
