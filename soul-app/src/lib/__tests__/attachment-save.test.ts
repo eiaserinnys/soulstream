@@ -131,16 +131,13 @@ type MockFs = {
   File: { downloadFileAsync: jest.Mock };
 };
 
-const endpoint = jest.fn();
-const originalFetch = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = originalFetch;
   jest.restoreAllMocks();
 });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  globalThis.fetch = endpoint.mockResolvedValue({ status: 501 });
+  jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 501 }));
   const fs = require('expo-file-system') as MockFs;
   clearAttachmentDiskCache();
   fs.files.clear();
@@ -178,10 +175,10 @@ test('원본 URL과 캡처된 JWT로 캐시에 내려받고 임시 사본을 원
 });
 
 test.each([501, 404])('HTTP %i 폴백 시 같은 첨부 원본은 맥락이 바뀌어도 캐시에서 복사해 다시 내려받지 않는다', async (status) => {
-  endpoint.mockResolvedValue({ status });
+  jest.mocked(globalThis.fetch).mockResolvedValue(new Response(null, { status }));
   const fs = require('expo-file-system') as MockFs;
   await expect(saveAttachmentOriginal({ view, scope })).resolves.toBe('shared');
-  expect(endpoint).toHaveBeenCalledTimes(1);
+  expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   expect(fs.File.downloadFileAsync).toHaveBeenCalledWith(
     expect.stringContaining('/asset-1/content?'), expect.anything(),
     expect.objectContaining({ headers: { Authorization: 'Bearer captured-jwt' } }),
@@ -321,11 +318,11 @@ test('대용량 원본은 서명 URL에서 인증 헤더와 캐시 복사 없이
   const fs = require('expo-file-system') as MockFs;
   const copy = jest.spyOn(File.prototype, 'copy');
   const url = 'https://storage.test/movie?signature=test';
-  endpoint.mockResolvedValue({ status: 200, json: async () => ({ url }) });
+  jest.mocked(globalThis.fetch).mockResolvedValue(new Response(JSON.stringify({ url })));
   fs.state.downloadSize = 129 * 1024 * 1024;
   const movie = { ...view, name: 'movie.mp4', byteSize: fs.state.downloadSize };
   await expect(saveAttachmentOriginal({ view: movie, scope })).resolves.toBe('shared');
-  expect(endpoint).toHaveBeenCalledWith(
+  expect(globalThis.fetch).toHaveBeenCalledWith(
     `${scope.serverUrl}/api/attachments/asset-1/download?context_type=card&context_id=card-1`,
     { headers: { Accept: 'application/json', Authorization: 'Bearer captured-jwt' } },
   );
@@ -338,7 +335,7 @@ test('대용량 원본은 서명 URL에서 인증 헤더와 캐시 복사 없이
 });
 
 test.each([401, 403, 503])('서명 요청 HTTP %i 실패는 원본을 받지 않는다', async status => {
-  endpoint.mockResolvedValue({ status });
+  jest.mocked(globalThis.fetch).mockResolvedValue(new Response(null, { status }));
   await expect(saveAttachmentOriginal({ view, scope })).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' });
   expect(clearAuthForScope).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
   expect(File.downloadFileAsync).not.toHaveBeenCalled();
@@ -349,7 +346,7 @@ test.each(['/api/attachments/files?path=a', '/api/sessions/s/workspace/file?path
   '%s 원본은 서명 조회 없이 캐시를 쓴다', async originalUrl => {
     const source = { kind: 'ready' as const, attachmentId: '', originalUrl, previewUrl: originalUrl };
     await expect(saveAttachmentOriginal({ view: { ...view, source }, scope })).resolves.toBe('shared');
-    expect(endpoint).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(File.downloadFileAsync).toHaveBeenCalledWith(
       scope.serverUrl + originalUrl, expect.objectContaining({ uri: expect.stringContaining('/attachment-cache/') }),
       expect.objectContaining({ headers: { Authorization: 'Bearer captured-jwt' } }),
