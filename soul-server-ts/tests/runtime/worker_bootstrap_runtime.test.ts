@@ -99,6 +99,7 @@ function centralConfig(): ResolvedWorkerRuntimeConfig {
       modelCatalogGroups: [],
       worktreeMcpEnabled: false,
       worktreeCreateTimeoutMs: 120_000,
+      unitFolderSweepEnabled: true,
       maxConcurrentSessions: null,
       soulRunnerProcessEnabled: false,
       sessionIsolationMode: "enforce",

@@ -68,6 +68,7 @@
     "MCP_INTERNAL_PORT": { "owner": "mcp", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "MCP_REQUIRE_AUTH": { "owner": "mcp", "kind": "non_secret", "identity_scope": "ambient" },
     "MCP_ALLOWED_HOSTS": { "owner": "mcp", "kind": "non_secret", "identity_scope": "ambient" },
+    "UNIT_FOLDER_SWEEP_ENABLED": { "owner": "worktree", "kind": "non_secret", "identity_scope": "ambient" },
     "WORKTREE_MCP_ENABLED": { "owner": "worktree", "kind": "non_secret", "identity_scope": "ambient" },
     "WORKTREE_CREATE_TIMEOUT_MS": { "owner": "worktree", "kind": "non_secret", "identity_scope": "ambient" },
     "WORKTREE_PROJECTS_ROOT": { "owner": "worktree", "kind": "non_secret", "identity_scope": "ambient" },

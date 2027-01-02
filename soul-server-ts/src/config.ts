@@ -226,6 +226,10 @@ const WorkerEnvFieldsSchema = z
      * Node-local Git worktree MCP. Disabled by default so older deployments can
      * consume the release before their projects root is configured.
      */
+    UNIT_FOLDER_SWEEP_ENABLED: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("true")
+      .transform((v) => v === "true"),
     WORKTREE_MCP_ENABLED: z
       .union([z.literal("true"), z.literal("false")])
       .default("false")

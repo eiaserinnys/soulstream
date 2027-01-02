@@ -34,7 +34,14 @@ describe("unit folder sweep", () => {
       number, status, status_changed_at: new Date(now - days * day).toISOString(),
     })));
 
-    await sweepUnitFolders({ workspaceDirs: [workspace, workspace], projectsRoot: projects, fetchCards, logger, now });
+    let enabled = false;
+    const input = { workspaceDirs: [workspace, workspace], projectsRoot: projects, fetchCards, logger, now, isEnabled: () => enabled };
+    await sweepUnitFolders(input);
+    expect(fetchCards).not.toHaveBeenCalled();
+    expect(await readdir(first)).toContain("card100");
+
+    enabled = true;
+    await sweepUnitFolders(input);
 
     expect(fetchCards).toHaveBeenCalledOnce();
     expect(fetchCards.mock.calls[0]![0].sort((a, b) => a - b)).toEqual([100, 101, 102, 103, 104, 105, 106, 107]);
@@ -46,7 +53,7 @@ describe("unit folder sweep", () => {
     const root = await mkdtemp(join(tmpdir(), "unit-sweep-")); roots.push(root);
     const tmp = join(root, ".local", "tmp"); await mkdir(join(tmp, "card100"), { recursive: true });
     const fetchCards = vi.fn(async () => { throw new Error("orch unavailable"); });
-    await expect(sweepUnitFolders({ workspaceDirs: [root], projectsRoot: join(root, ".projects"), fetchCards, logger, now })).rejects.toThrow("orch unavailable");
+    await expect(sweepUnitFolders({ isEnabled: () => true, workspaceDirs: [root], projectsRoot: join(root, ".projects"), fetchCards, logger, now })).rejects.toThrow("orch unavailable");
     expect(await readdir(tmp)).toEqual(["card100"]);
   });
 });

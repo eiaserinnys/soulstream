@@ -73,6 +73,7 @@ export function extractWorkerSeedPayloadFromEnv(
   const nodeConfig: NonNullable<WorkerSeedPayload["nodeConfig"]> = {
     soulstreamBackends,
     modelCatalogGroups: parseCsv(env.MODEL_CATALOG_GROUPS),
+    unitFolderSweepEnabled: env.UNIT_FOLDER_SWEEP_ENABLED,
     worktreeMcpEnabled: env.WORKTREE_MCP_ENABLED,
     worktreeCreateTimeoutMs: env.WORKTREE_CREATE_TIMEOUT_MS,
     maxConcurrentSessions: env.MAX_CONCURRENT_SESSIONS ?? null,
@@ -99,6 +100,7 @@ export function extractWorkerSeedPayloadFromEnv(
   if (presentOnly) {
     if (!present("SOULSTREAM_BACKENDS")) delete nodeConfig.soulstreamBackends;
     if (!present("MODEL_CATALOG_GROUPS")) delete nodeConfig.modelCatalogGroups;
+    if (!present("UNIT_FOLDER_SWEEP_ENABLED")) delete nodeConfig.unitFolderSweepEnabled;
     if (!present("WORKTREE_MCP_ENABLED")) delete nodeConfig.worktreeMcpEnabled;
     if (!present("WORKTREE_CREATE_TIMEOUT_MS")) delete nodeConfig.worktreeCreateTimeoutMs;
     if (!present("MAX_CONCURRENT_SESSIONS")) delete nodeConfig.maxConcurrentSessions;

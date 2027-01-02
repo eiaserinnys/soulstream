@@ -66,7 +66,6 @@ import { buildMcpServerOptions } from "./mcp_server_options.js";
 import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspace } from "./worktree_runtime_composition.js";
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
-
 export function createNotificationScopeResolver(
   config: ReturnType<typeof buildOrchProxyConfig>,
   logger: Pick<Logger, "warn" | "info">,
@@ -265,7 +264,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
     () => { const projectsRoot = env.WORKTREE_PROJECTS_ROOT; if (projectsRoot) invalidateEnvMaskScanRoot(projectsRoot); });
   const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger, env.WORKTREE_PROJECTS_ROOT,
-    () => agentRegistry.list().map(profile => profile.workspace_dir), orchHostClientDeps);
+    () => agentRegistry.list().map(profile => profile.workspace_dir), orchHostClientDeps,
+    () => params.workerRuntimeConfigSource?.get()?.node.unitFolderSweepEnabled ?? env.UNIT_FOLDER_SWEEP_ENABLED);
   const sessionIsolation = await composeCentralSessionIsolation({ env, logger, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));

@@ -14,7 +14,7 @@ import {
 } from "../../src/runtime/worker_runtime_config_merge.js";
 import { extractWorkerSeedPayloadFromEnv } from "../../src/runtime/worker_seed_payload.js";
 import { WorkerRuntimeConfigSource } from "../../src/runtime/worker_runtime_config_source.js";
-import type { ResolvedWorkerRuntimeConfig } from "../../src/runtime/worker_runtime_config_types.js";
+import { workerRuntimeNodeConfigSchema, type ResolvedWorkerRuntimeConfig } from "../../src/runtime/worker_runtime_config_types.js";
 import {
   deriveInternalMcpHealthUrl,
   verifyReleaseHealth,
@@ -81,6 +81,7 @@ function centralConfig(): ResolvedWorkerRuntimeConfig {
       modelCatalogGroups: [],
       worktreeMcpEnabled: false,
       worktreeCreateTimeoutMs: 120_000,
+      unitFolderSweepEnabled: true,
       maxConcurrentSessions: null,
       soulRunnerProcessEnabled: false,
       sessionIsolationMode: "enforce",
@@ -121,6 +122,12 @@ describe("WorkerRuntimeConfigSource", () => {
 
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it("defaults missing unit folder sweep settings to enabled and preserves false", () => {
+    const { unitFolderSweepEnabled: _enabled, ...node } = centralConfig().node;
+    expect(workerRuntimeNodeConfigSchema.parse(node).unitFolderSweepEnabled).toBe(true);
+    expect(workerRuntimeNodeConfigSchema.parse({ ...node, unitFolderSweepEnabled: false }).unitFolderSweepEnabled).toBe(false);
   });
 
   it("starts a new node with GET 404 missing row, POST, and GET, seeding only env-present keys", async () => {

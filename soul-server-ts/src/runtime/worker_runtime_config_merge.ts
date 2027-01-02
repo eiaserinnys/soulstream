@@ -61,6 +61,7 @@ const PORTABLE_OVERRIDE_KEYS = [
   "MCP_PATH",
   "MCP_REQUIRE_AUTH",
   "MCP_ALLOWED_HOSTS",
+  "UNIT_FOLDER_SWEEP_ENABLED",
   "WORKTREE_MCP_ENABLED",
   "WORKTREE_CREATE_TIMEOUT_MS",
   "MAX_CONCURRENT_SESSIONS",
@@ -175,6 +176,7 @@ export function applyCentralWorkerRuntimeConfig(
     MCP_PATH: workerDefaults.mcpPath,
     MCP_REQUIRE_AUTH: String(workerDefaults.mcpRequireAuth),
     MCP_ALLOWED_HOSTS: workerDefaults.mcpAllowedHosts.join(","),
+    UNIT_FOLDER_SWEEP_ENABLED: String(node.unitFolderSweepEnabled),
     WORKTREE_MCP_ENABLED: String(node.worktreeMcpEnabled),
     WORKTREE_CREATE_TIMEOUT_MS: String(node.worktreeCreateTimeoutMs),
     MAX_CONCURRENT_SESSIONS: node.maxConcurrentSessions === null

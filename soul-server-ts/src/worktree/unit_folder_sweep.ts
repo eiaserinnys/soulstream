@@ -7,12 +7,17 @@ export type CardSweepStatus = { number: number; status: string; status_changed_a
 const CARD_RETENTION_MS = 3 * 24 * 60 * 60_000;
 
 export async function sweepUnitFolders(input: {
+  isEnabled: () => boolean;
   workspaceDirs: string[];
   projectsRoot: string;
   fetchCards: (numbers: number[]) => Promise<CardSweepStatus[]>;
   logger: Pick<Logger, "info" | "warn">;
   now?: number;
 }): Promise<void> {
+  if (!input.isEnabled()) {
+    input.logger.info("Unit folder sweep skipped (disabled by node runtime config)");
+    return;
+  }
   const roots = new Set([...input.workspaceDirs, dirname(input.projectsRoot)].map(root => resolve(root, ".local", "tmp")));
   const folders: Array<{ path: string; number: number }> = [];
   for (const root of roots) {
