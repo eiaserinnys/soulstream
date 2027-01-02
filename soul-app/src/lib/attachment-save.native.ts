@@ -6,6 +6,7 @@ import {
   attachmentSaveFilename,
   attachmentSaveHeaders,
   AttachmentSaveError,
+  resolveAttachmentDownloadEndpointUrl,
   resolveAttachmentOriginalUrl,
   type AttachmentSaveInput,
   type AttachmentSaveResult,
@@ -22,40 +23,42 @@ export async function saveAttachmentOriginal({ view, scope, signal, anchor }: At
   }
   if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
 
-  const url = resolveAttachmentOriginalUrl(view, scope);
-  const extension = view.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? 'bin';
-  let temporaryDirectory: Directory | null = null;
-  let temporaryFile: File | null = null;
+  const endpoint = resolveAttachmentDownloadEndpointUrl(view, scope);
+  const temporaryDirectory = new Directory(Paths.cache, 'attachment-save', createOperationId());
+  const temporaryFile = new File(temporaryDirectory, attachmentSaveFilename(view.name));
+  const cancelled = () => signal?.aborted || !isAuthScopeCurrent(scope);
 
   try {
-    let cachedUri: string;
     try {
-      cachedUri = await attachmentCacheDownload({
-        uri: url,
-        headers: attachmentSaveHeaders(scope),
-        cacheKey: attachmentDiskCacheKey(url),
-        extension,
-        signal,
-      });
-    } catch (error) {
-      if (signal?.aborted || !isAuthScopeCurrent(scope)
-        || (error instanceof Error && error.name === 'AbortError')) {
-        return 'cancelled';
+      const signedUrl = endpoint ? await requestDownloadUrl(endpoint, scope, signal) : null;
+      if (cancelled()) return 'cancelled';
+      if (signedUrl) {
+        temporaryDirectory.create({ idempotent: true, intermediates: true });
+        await File.downloadFileAsync(signedUrl, temporaryFile, {
+          idempotent: true,
+          ...(signal ? { signal } : {}),
+        });
+      } else {
+        const uri = resolveAttachmentOriginalUrl(view, scope);
+        const cachedUri = await attachmentCacheDownload({
+          uri,
+          headers: attachmentSaveHeaders(scope),
+          cacheKey: attachmentDiskCacheKey(uri),
+          extension: view.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? 'bin',
+          signal,
+        });
+        if (cancelled()) return 'cancelled';
+        temporaryDirectory.create({ idempotent: true, intermediates: true });
+        new File(cachedUri).copy(temporaryFile, { overwrite: true });
       }
+    } catch (error) {
+      if (cancelled() || (error instanceof Error && error.name === 'AbortError')) return 'cancelled';
       throw downloadFailure(error, scope);
     }
-    if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
-
-    const cachedFile = new File(cachedUri);
-    if (!cachedFile.exists || (view.byteSize !== null && cachedFile.size !== view.byteSize)) {
+    if (cancelled()) return 'cancelled';
+    if (!temporaryFile.exists || (view.byteSize !== null && temporaryFile.size !== view.byteSize)) {
       throw new AttachmentSaveError('DOWNLOAD_FAILED', translate('app-chat:save.verifyFailed'));
     }
-
-    temporaryDirectory = new Directory(Paths.cache, 'attachment-save', createOperationId());
-    if (!temporaryDirectory.exists) temporaryDirectory.create({ idempotent: true, intermediates: true });
-    temporaryFile = new File(temporaryDirectory, attachmentSaveFilename(view.name));
-    cachedFile.copy(temporaryFile, { overwrite: true });
-    if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
 
     try {
       const shareOptions = anchor === undefined ? undefined : { anchor };
@@ -66,12 +69,12 @@ export async function saveAttachmentOriginal({ view, scope, signal, anchor }: At
     }
   } finally {
     try {
-      if (temporaryFile?.exists) temporaryFile.delete();
+      if (temporaryFile.exists) temporaryFile.delete();
     } catch {
       // Ignore a missing temporary file.
     }
     try {
-      if (temporaryDirectory?.exists) temporaryDirectory.delete();
+      if (temporaryDirectory.exists) temporaryDirectory.delete();
     } catch {
       // Ignore a missing temporary directory.
     }
@@ -89,4 +92,18 @@ function downloadFailure(error: unknown, scope: AuthScopeSnapshot): AttachmentSa
 
 function createOperationId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function requestDownloadUrl(endpoint: string, scope: AuthScopeSnapshot, signal?: AbortSignal): Promise<string | null> {
+  const response = await fetch(endpoint, {
+    headers: { Accept: 'application/json', ...attachmentSaveHeaders(scope) },
+    ...(signal ? { signal } : {}),
+  });
+  if (response.status === 404 || response.status === 501) return null;
+  if (response.status !== 200) throw response;
+  const body = await response.json();
+  if (typeof body?.url !== 'string' || new URL(body.url).protocol !== 'https:') {
+    throw new Error('Invalid download URL');
+  }
+  return body.url;
 }

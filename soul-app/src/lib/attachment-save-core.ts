@@ -53,3 +53,13 @@ export function attachmentSaveFilename(name: string): string {
 export function attachmentSaveHeaders(scope: AuthScopeSnapshot): Record<string, string> {
   return scope.jwt ? { Authorization: `Bearer ${scope.jwt}` } : {};
 }
+
+export function resolveAttachmentDownloadEndpointUrl(view: AttachmentView, scope: AuthScopeSnapshot): string | null {
+  const url = new URL(resolveAttachmentOriginalUrl(view, scope));
+  if (view.source.kind !== 'ready' || !view.source.attachmentId
+    || !/^\/api\/attachments\/[^/]+\/content$/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/\/content$/, '/download');
+  url.searchParams.delete('download');
+  url.searchParams.delete('variant');
+  return url.toString();
+}
