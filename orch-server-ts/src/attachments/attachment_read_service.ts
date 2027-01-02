@@ -8,6 +8,8 @@ import type {
   AttachmentScope,
 } from "@soulstream/wire-schema/attachments";
 import {
+  effectiveContentType,
+  contentDispositionFilename,
   effectiveMediaContentType,
   etagMatches,
   lastModifiedNotNewerThan,
@@ -128,6 +130,7 @@ type AttachmentContentInput = {
 };
 
 export type AttachmentReadService = {
+  readonly download: AttachmentReadService["playback"];
   readonly playback: (actor: AttachmentReadActor, id: string, context: AttachmentReadContext) => Promise<{ url: string; expires_at: string } | null>;
   readonly metadata: (
     actor: AttachmentReadActor,
@@ -193,25 +196,33 @@ export function createAttachmentReadService(
     return value ?? lastModifiedByAttachment.get(id) ?? null;
   };
 
+  const downloadByAttachment = new Map<string, { readonly url: string; readonly expiresAtMs: number }>();
+  const signedRead = (download: boolean): AttachmentReadService["playback"] => async (actor, id, context) => {
+    const cache = download ? downloadByAttachment : playbackByAttachment;
+    const asset = await getReadableAttachment(options.repository, id);
+    await authorize(options, actor, asset, context);
+    if (asset.uploadStatus !== "committed") throw notCommittedError();
+    const contentType = download ? effectiveContentType(asset) : effectiveMediaContentType(asset);
+    if (contentType === null) throw new AttachmentReadError("ATTACHMENT_NOT_MEDIA", "Attachment is not playable media", 415);
+    const now = Date.now();
+    const cached = cache.get(id);
+    if (cached !== undefined && cached.expiresAtMs - now >= PLAYBACK_REUSE_REMAINING_SECONDS * 1000) {
+      return { url: cached.url, expires_at: new Date(cached.expiresAtMs).toISOString() };
+    }
+    const binding = await readAssetBinding(options.resolveReadStorage, asset);
+    if (!binding.storage.createPresignedGetUrl) return null;
+    const expiresAtMs = now + PLAYBACK_TTL_SECONDS * 1000;
+    const url = await binding.storage.createPresignedGetUrl({
+      storageKey: asset.storageKey, expiresSeconds: PLAYBACK_TTL_SECONDS, responseContentType: contentType,
+      responseContentDisposition: download ? "attachment; " + contentDispositionFilename(asset.originalName) : "inline",
+    });
+    cache.set(id, { url, expiresAtMs });
+    return { url, expires_at: new Date(expiresAtMs).toISOString() };
+  };
+
   return {
-    async playback(actor, id, context) {
-      const asset = await getReadableAttachment(options.repository, id);
-      await authorize(options, actor, asset, context);
-      if (asset.uploadStatus !== "committed") throw notCommittedError();
-      const contentType = effectiveMediaContentType(asset);
-      if (contentType === null) throw new AttachmentReadError("ATTACHMENT_NOT_MEDIA", "Attachment is not playable media", 415);
-      const now = Date.now();
-      const cached = playbackByAttachment.get(id);
-      if (cached !== undefined && cached.expiresAtMs - now >= PLAYBACK_REUSE_REMAINING_SECONDS * 1000) {
-        return { url: cached.url, expires_at: new Date(cached.expiresAtMs).toISOString() };
-      }
-      const binding = await readAssetBinding(options.resolveReadStorage, asset);
-      if (!binding.storage.createPresignedGetUrl) return null;
-      const expiresAtMs = now + PLAYBACK_TTL_SECONDS * 1000;
-      const url = await binding.storage.createPresignedGetUrl({ storageKey: asset.storageKey, expiresSeconds: PLAYBACK_TTL_SECONDS, responseContentType: contentType, responseContentDisposition: "inline" });
-      playbackByAttachment.set(id, { url, expiresAtMs });
-      return { url, expires_at: new Date(expiresAtMs).toISOString() };
-    },
+    playback: signedRead(false),
+    download: signedRead(true),
     async metadata(actor, id, context) {
       const asset = await getReadableAttachment(options.repository, id);
       await authorize(options, actor, asset, context);

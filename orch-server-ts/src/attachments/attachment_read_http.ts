@@ -135,7 +135,7 @@ export function effectiveMediaContentType(asset: { readonly originalName: string
   return SAFE_INLINE_MEDIA_MIME_TYPES.has(normalizedMimeType(contentType)) ? contentType : null;
 }
 
-function effectiveContentType(asset: { readonly originalName: string; readonly mimeType: string }): string {
+export function effectiveContentType(asset: { readonly originalName: string; readonly mimeType: string }): string {
   const baseMimeType = normalizedMimeType(asset.mimeType);
   const inferred = baseMimeType === "" || baseMimeType === "application/octet-stream"
     ? inferMediaMimeTypeFromName(asset.originalName) : null;
@@ -188,7 +188,7 @@ function responseMimeType(value: string): string {
   return pattern.test(mimeType) ? mimeType : "application/octet-stream";
 }
 
-function contentDispositionFilename(value: string): string {
+export function contentDispositionFilename(value: string): string {
   const basename = path.posix.basename(value.replace(/\\/g, "/")).replace(/[\r\n\0]/g, "").trim();
   const filename = basename === "" || basename === "." || basename === ".." ? "attachment" : basename;
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");

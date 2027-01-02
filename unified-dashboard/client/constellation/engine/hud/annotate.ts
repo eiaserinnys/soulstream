@@ -46,6 +46,15 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   }
 
   for (const a of tags) {
+    if (!warm && a.measuredW && a.measuredH) continue;
+    const bounds = a.b.getBoundingClientRect();
+    a.measuredW = bounds.width;
+    a.measuredH = bounds.height;
+    if (bounds.width > 0) a.rx = bounds.width / 2;
+    if (bounds.height > 0) a.ry = bounds.height / 2;
+  }
+
+  for (const a of tags) {
     const { b, i } = a;
     if (i === pas && hud.selected >= 0 && !hud.pasSelected) {
       hud.showLabel(a, false);
@@ -60,7 +69,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
       hud.showLabel(a, false);
       continue;
     }
-    if (a.drawn && b.hidden && getComputedStyle(b).visibility === "hidden") a.drawn = null;
+    if (a.drawn && b.hidden) a.drawn = null;
     if (a.drawn && !warm) reserved.push(a.drawn);
     const [x, y] = point;
     const covered = obstacles.some((o) => o.opaque && Math.abs(x! - o.x) < o.rx && Math.abs(y! - o.y) < o.ry);
@@ -84,11 +93,8 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     active.push(a);
   }
   for (const a of active) {
-    const { i, b } = a;
+    const { i } = a;
     const [x, y, z] = hud.points[i]!;
-    const bounds = b.getBoundingClientRect();
-    if (bounds.width > 0) a.rx = bounds.width / 2;
-    if (bounds.height > 0) a.ry = bounds.height / 2;
     const dx = x! - hud.centerOffsetX;
     const dy = y! - hud.height / 2;
     const r = Math.max(1, Math.hypot(dx, dy));
@@ -148,7 +154,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     }
     placed.push(a);
     a.drawn = { i, x, y, rx, ry };
-    const translate = `${x - a.b.offsetWidth / 2}px ${y - a.b.offsetHeight / 2}px`;
+    const translate = `${x - rx}px ${y - ry}px`;
     if (a.b.style.translate !== translate) a.b.style.translate = translate;
     if (a.b.hidden) a.b.hidden = false;
   }

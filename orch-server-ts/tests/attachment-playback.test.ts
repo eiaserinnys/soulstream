@@ -151,3 +151,35 @@ describe("attachment playback", () => {
     } finally { vi.useRealTimers(); await app.close(); }
   });
 });
+
+const download = url.replace("/playback", "/download");
+const headers = { accept: "application/json" };
+it.each(["video/mp4", "image/png"])("downloads %s directly", async mimeType => {
+  const { app, sign } = makeApp(mimeType === "image/png" ? { mimeType } : {});
+  try {
+    const res = await app.inject({ method: "GET", url: download, headers });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ url: signedUrl, expires_at: expect.any(String) });
+    expect(sign).toHaveBeenCalledWith(expect.objectContaining({ responseContentType: mimeType, responseContentDisposition: expect.stringMatching(/^attachment; filename=/) }));
+    const redirect = await app.inject({ method: "GET", url: download });
+    expect(redirect.statusCode).toBe(302);
+    expect(redirect.headers.location).toBe(signedUrl);
+    expect(sign).toHaveBeenCalledTimes(1);
+  } finally { await app.close(); }
+});
+it.each([401, 403])("checks download access %s", async status => {
+  const { app, sign } = makeApp({ unauthenticated: status === 401, denied: true });
+  try {
+    expect((await app.inject({ method: "GET", url: download })).statusCode).toBe(status);
+    expect(sign).not.toHaveBeenCalled();
+  } finally { await app.close(); }
+});
+it("falls back to content for unsigned downloads", async () => {
+  const { app } = makeApp({ signed: false });
+  try {
+    expect((await app.inject({ method: "GET", url: download, headers })).statusCode).toBe(501);
+    const redirect = await app.inject({ method: "GET", url: download });
+    expect(redirect.statusCode).toBe(302);
+    expect(redirect.headers.location).toBe(url.replace("/playback", "/content") + "&download=true");
+  } finally { await app.close(); }
+});

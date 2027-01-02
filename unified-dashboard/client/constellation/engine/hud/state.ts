@@ -20,6 +20,8 @@ export interface TagBase extends Instrument {
   vy: number;
   fx: number;
   fy: number;
+  measuredW?: number;
+  measuredH?: number;
   rx: number;
   ry: number;
   priority: number;
@@ -44,7 +46,7 @@ export interface OrbitTag extends TagBase {
   node: OrbitNode;
 }
 
-export const restingTag = () => ({ x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0 });
+export const restingTag = () => ({ x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, measuredW: 0, measuredH: 0, rx: 0, ry: 0, priority: 0 });
 
 export interface Obstacle {
   x: number;
@@ -181,8 +183,13 @@ export function labelKinds(s: SessionSnapshot): { kind: string; tone: string } {
 }
 
 export function routeTagOf(a: SpringTag | OrbitTag, source: ScreenPoint): RouteTag {
-  const b = a.b.getBoundingClientRect();
-  const rect: [number, number, number, number] = [b.left, b.top, b.right, b.bottom];
+  let rect: [number, number, number, number];
+  if (a.rx > 0 && a.ry > 0) {
+    rect = [a.x - a.rx, a.y - a.ry, a.x + a.rx, a.y + a.ry];
+  } else {
+    const b = a.b.getBoundingClientRect();
+    rect = [b.left, b.top, b.right, b.bottom];
+  }
   const anchor = "i" in a ? { i: a.i } : { j: a.j, node: a.node };
   return { a: anchor, source, radius: a.radius, rect, prev: a.line.corridor as never };
 }

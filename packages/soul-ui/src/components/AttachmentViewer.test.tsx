@@ -2,7 +2,8 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AttachmentViewer } from "./AttachmentViewer";
+import { subscribeUiRest } from "../hooks/useUiRest";
+import { clearAttachmentPlaybackUrlCache, AttachmentViewer } from "./AttachmentViewer";
 import type { ChatAttachmentItem } from "../lib/chat-attachment-model";
 import { clearAttachmentTextPreviewCache } from "../lib/attachment-text-preview";
 import { clearAttachmentContentReadableCache } from "../lib/attachment-download";
@@ -88,12 +89,16 @@ function stubObjectUrls() {
   return { createObjectURL, revokeObjectURL };
 }
 
+const direct = "https://media.test/clip";
+const signed = () => Response.json({ url: direct, expires_at: new Date(Date.now() + 3600000).toISOString() });
+
 describe("AttachmentViewer", () => {
   let root: Root;
   let container: HTMLDivElement;
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", vi.fn(async () => signed()));
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -102,6 +107,7 @@ describe("AttachmentViewer", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    clearAttachmentPlaybackUrlCache();
     clearAttachmentTextPreviewCache();
     clearAttachmentContentReadableCache();
     vi.unstubAllGlobals();
@@ -369,19 +375,55 @@ describe("AttachmentViewer", () => {
     expect(dialog.textContent?.includes("다시 시도")).toBe(failure === 503 || failure === "network");
   });
 
+  it("rests only while open and falls back on 501", async () => {
+    const listener = vi.fn();
+    const stop = subscribeUiRest(listener);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 501 })));
+    const items = [remoteMedia("clip.mp4", "video/mp4")];
+    const show = (index: number | null) => act(async () => root.render(
+      <AttachmentViewer items={items} index={index} onClose={() => {}} onIndexChange={() => {}} returnFocus={null} />
+    ));
+    await show(null);
+    expect(listener).toHaveBeenLastCalledWith(false);
+    await show(0);
+    expect(listener).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector("video")?.getAttribute("src")).toBe("/api/attachments/clip.mp4/content?context_type=session&context_id=sample");
+    await show(null);
+    expect(listener).toHaveBeenLastCalledWith(false);
+    stop();
+  });
+
+  it.each([401, 403, 404, 503, "network"])("fails before loading media on %s", async status => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (typeof status === "string") throw new TypeError();
+      return new Response(null, { status });
+    }));
+    await act(async () => root.render(<ViewerHarness items={[remoteMedia("clip.mp4", "video/mp4")]} />));
+    expect(document.querySelector("video")).toBeNull();
+    expect(document.querySelector('[role="status"]')?.textContent).toContain(
+      status === 404 ? "첨부를 찾을 수 없습니다." : status === 401 || status === 403 ? "첨부를 읽을 수 없습니다." : "첨부를 불러오지 못했습니다."
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("renders remote video and audio from info-kind attachments", async () => {
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn(async () => signed());
     vi.stubGlobal("fetch", fetchMock);
     const videoItem = { ...remoteMedia("clip.mp4", "video/mp4"), source: { kind: "asset" as const, attachmentId: "clip.mp4", context: { type: "card" as const, id: "card-1" } } };
     await act(async () => root.render(<ViewerHarness items={[videoItem]} />));
 
     const video = document.body.querySelector<HTMLVideoElement>("video.chat-attachment-video-player");
-    expect(video?.getAttribute("src")).toBe("/api/attachments/clip.mp4/playback?context_type=card&context_id=card-1");
+    expect(video?.getAttribute("src")).toBe(direct);
+    expect(video?.preload).toBe("auto");
+    expect(fetchMock).toHaveBeenCalledWith("/api/attachments/clip.mp4/playback?context_type=card&context_id=card-1", expect.objectContaining({ headers: { Accept: "application/json" }, credentials: "same-origin" }));
     expect(video?.closest(".chat-image-viewer-popup")?.getAttribute("data-viewer-frame")).toBe("media");
     expect(video?.controls).toBe(true);
     expect(video?.playsInline).toBe(true);
     expect(document.body.querySelector(".chat-attachment-media-frame")).not.toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => root.render(null));
+    await act(async () => root.render(<ViewerHarness items={[videoItem]} />));
+    expect(document.querySelector("video")?.src).toBe(direct);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -392,7 +434,8 @@ describe("AttachmentViewer", () => {
     await act(async () => root.render(<ViewerHarness items={[remoteMedia(name, mimeType)]} />));
 
     const audio = document.body.querySelector<HTMLAudioElement>("audio.chat-attachment-audio-player");
-    expect(audio?.getAttribute("src")).toBe(`/api/attachments/${encodeURIComponent(name)}/playback?context_type=session&context_id=sample`);
+    expect(audio?.getAttribute("src")).toBe(direct);
+    expect(fetch).toHaveBeenCalledWith(`/api/attachments/${encodeURIComponent(name)}/playback?context_type=session&context_id=sample`, expect.anything());
     expect(audio?.controls).toBe(true);
     expect(audio?.preload).toBe("metadata");
   });
@@ -449,6 +492,7 @@ describe("AttachmentViewer", () => {
       if (failure === "network") throw new TypeError("Failed to fetch");
       return new Response(null, { status: failure });
     });
+    fetchMock.mockResolvedValueOnce(signed());
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => root.render(<ViewerHarness items={[remoteMedia("clip.mp4", "video/mp4")]} />));
     const player = document.body.querySelector("video")!;
@@ -464,7 +508,7 @@ describe("AttachmentViewer", () => {
   });
 
   it("retries failed remote media and clears the failure on loaded data", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })).mockResolvedValueOnce(signed()));
     await act(async () => root.render(<ViewerHarness items={[remoteMedia("clip.mp4", "video/mp4")]} />));
     const firstPlayer = document.body.querySelector("video")!;
     await act(async () => firstPlayer.dispatchEvent(new Event("error")));

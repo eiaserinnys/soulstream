@@ -338,6 +338,7 @@ export class Hud implements HudState {
       if (a.line.classList.contains("linked")) this.changeWire(a);
       getComputedStyle(b).opacity;
     }
+    a.measuredW = a.measuredH = 0;
     this.setFace(b, index, owned);
     a.b = b;
   }
@@ -345,6 +346,10 @@ export class Hud implements HudState {
   private setFace(b: HTMLElement, index: number, selected: boolean): void {
     const { owner, no, title } = this.models[index]!.system;
     const heading = `#${no ?? ""} ${title}`;
+    const spring = this.springs[index];
+    if (spring && (selected || b.getAttribute("aria-label") !== heading || b.classList.contains("is-sel") !== selected)) {
+      spring.measuredW = spring.measuredH = 0;
+    }
     b.classList.toggle("is-sel", selected);
     b.classList.toggle("owned", selected && !!owner);
     if (selected && owner) {
