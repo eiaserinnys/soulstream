@@ -19,6 +19,7 @@ export function composeWorktreeSweeper(
   projectsRoot: string | undefined,
   listWorkspaceDirs: () => string[],
   hostConfig: HostClientConfig,
+  isUnitFolderSweepEnabled: () => boolean,
 ): WorktreeSweeper | undefined {
   if (!worktreeService || !projectsRoot) return undefined;
   const host = new PersistenceHostTransport(hostConfig);
@@ -26,6 +27,7 @@ export function composeWorktreeSweeper(
     sweep: async () => {
       try {
         await sweepUnitFolders({ workspaceDirs: listWorkspaceDirs(), projectsRoot, logger,
+          isEnabled: isUnitFolderSweepEnabled,
           fetchCards: numbers => host.request<CardSweepStatus[]>("worktrees", "card_statuses_by_number", [numbers]) });
       } catch (err) {
         logger.warn({ err }, "Unit folder sweep failed");

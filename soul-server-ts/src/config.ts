@@ -222,6 +222,11 @@ const WorkerEnvFieldsSchema = z
           .map((s) => s.trim())
           .filter(Boolean),
       ),
+    UNIT_FOLDER_SWEEP_ENABLED: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("true")
+      .transform((v) => v === "true"),
+
     /**
      * Node-local Git worktree MCP. Disabled by default so older deployments can
      * consume the release before their projects root is configured.

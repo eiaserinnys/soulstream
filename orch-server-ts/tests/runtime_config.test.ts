@@ -272,6 +272,21 @@ describe("central and node CAS updates", () => {
     }
   });
 
+  it("defaults unit folder sweep to enabled and persists a disabled override", async () => {
+    const { sql } = database();
+    const app = adminApp(sql);
+    const url = "/api/admin/settings/node-runtime-configs/node-a";
+    try {
+      for (const [expectedVersion, config] of [{}, { unitFolderSweepEnabled: false }].entries()) {
+        const result = await app.inject({ method: "PUT", url, payload: { expectedVersion, config } });
+        expect(result.statusCode).toBe(200);
+        expect((await getNodeRuntimeConfigs(sql)).nodes["node-a"]?.unitFolderSweepEnabled).toBe(expectedVersion === 0);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it("handles node config CAS updates, secret preservation, and deletion", async () => {
     const { sql } = database();
     const app = adminApp(sql);

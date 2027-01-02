@@ -55,6 +55,7 @@ export const workerRuntimeNodeOverridesSchema = z.object({
 export const workerRuntimeNodeConfigSchema = z.object({
   soulstreamBackends: z.array(z.string()).nullable(),
   modelCatalogGroups: z.array(z.string()),
+  unitFolderSweepEnabled: z.boolean().default(true),
   worktreeMcpEnabled: z.boolean(),
   worktreeCreateTimeoutMs: z.number().int().positive(),
   maxConcurrentSessions: z.number().int().positive().nullable().default(null),

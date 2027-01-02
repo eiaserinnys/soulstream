@@ -158,6 +158,7 @@ export type NodeRuntimeConfigOverrides = z.infer<typeof nodeRuntimeConfigOverrid
 export const nodeRuntimeConfigSchema = z.object({
   soulstreamBackends: z.array(z.enum(SOULSTREAM_BACKENDS)).nullable(),
   modelCatalogGroups: z.array(z.string()),
+  unitFolderSweepEnabled: z.boolean(),
   worktreeMcpEnabled: z.boolean(),
   worktreeCreateTimeoutMs: z.number().int().positive().max(WORKTREE_CREATE_TIMEOUT_MS_MAX),
   maxConcurrentSessions: z.number().int().positive().nullable().default(null),
@@ -339,6 +340,7 @@ export function createDefaultNodeRuntimeConfig(): NodeRuntimeConfig {
   return nodeRuntimeConfigSchema.parse({
     soulstreamBackends: null,
     modelCatalogGroups: [],
+    unitFolderSweepEnabled: true,
     worktreeMcpEnabled: false,
     worktreeCreateTimeoutMs: 120_000,
     maxConcurrentSessions: null,
