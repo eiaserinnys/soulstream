@@ -358,11 +358,7 @@ export class NodeResourceAutomationEvaluator {
   }
 
   private async applyLowLoad(
-    cached: CachedTrigger,
-    nodeId: string,
-    nodeLabel: string,
-    resources: NodeResourceSnapshot,
-    now: number,
+    cached: CachedTrigger, nodeId: string, nodeLabel: string, resources: NodeResourceSnapshot, now: number,
   ): Promise<void> {
     const trigger = cached.trigger;
     const cpuMax = trigger.cpuMaxUsagePercent;
@@ -404,10 +400,22 @@ export class NodeResourceAutomationEvaluator {
       }
       if (this.lowLoadStates.get(key) !== state) return;
       if (summary.onHoldCount + summary.queuedCount <= 0) {
-        this.lastLowLoadSignatures.delete(key);
+        this.lastLowLoadSignatures.set(key, "");
         return;
       }
       const signature = resumableSignature(summary);
+      if (!this.lastLowLoadSignatures.has(key)) {
+        const [row] = await this.sql<{ sig: string | null }[]>`
+          SELECT payload->>'resumableSignature' AS sig FROM automation_events
+          WHERE event_type = 'node.resource_low_load' AND subject_kind = 'node' AND subject_id = ${nodeId}
+            AND payload->>'targetRuleId' = ${cached.ruleId} AND payload->>'targetTriggerId' = ${trigger.id}
+          ORDER BY event_id DESC LIMIT 1`.catch((error) => {
+          this.options.warn?.(`low-load signature lookup failed for ${nodeId}: ${String(error)}`);
+          return [];
+        });
+        if (this.lowLoadStates.get(key) !== state) return;
+        if (row?.sig === signature) this.lastLowLoadSignatures.set(key, signature);
+      }
       if (this.lastLowLoadSignatures.get(key) === signature) return;
       this.lastFiredAtMs.set(key, now);
       this.lastLowLoadSignatures.set(key, signature);
@@ -425,6 +433,7 @@ export class NodeResourceAutomationEvaluator {
         resourcesSummary,
         resumableSummaryBlock: formatResumableSummaryBlock(summary),
       });
+      payload.resumableSignature = signature;
       await this.emitEvent("node.resource_low_load", nodeId, payload);
     } finally {
       this.inFlightLowLoad.delete(key);
